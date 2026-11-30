@@ -197,6 +197,7 @@ Route::middleware(['web', 'noindex:always', 'auth', EnsureAccountIsActive::class
     Route::post('app/referrals/{referral}/not-real/dispute', [App\Domains\Referrals\Http\ReferralController::class, 'disputeNotReal'])->name('referrals.not-real.dispute');
     Route::get('app/team/performance', [App\Domains\Network\Teams\TeamPerformanceController::class, '__invoke'])->name('team.performance');
     Route::get('app/team/report', [App\Domains\Network\Teams\TeamReportController::class, '__invoke'])->name('team.report');
+    Route::get('app/team/report.csv', [App\Domains\Network\Teams\TeamReportController::class, 'csv'])->middleware('throttle:30,60')->name('team.report.csv');
     Route::get('app/referrals/{referral}/files/{attachment}', [App\Domains\Referrals\Http\ReferralController::class, 'attachment'])->middleware('signed')->whereNumber('attachment')->name('referrals.attachment');
     Route::post('app/referrals/{referral}/close/confirm', [App\Domains\Referrals\Http\ReferralController::class, 'confirmClose'])->name('referrals.close.confirm');
     Route::post('app/referrals/{referral}/close/dispute', [App\Domains\Referrals\Http\ReferralController::class, 'disputeClose'])->name('referrals.close.dispute');

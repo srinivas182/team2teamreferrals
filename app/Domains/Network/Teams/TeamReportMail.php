@@ -18,21 +18,21 @@ final class TeamReportMail extends Mailable implements ShouldQueue
 {
     use Queueable;
 
-    /** @param array{out: array<string, mixed>, in: array<string, mixed>, changes: list<array<string, mixed>>, attention: int} $report */
-    public function __construct(public readonly string $team, public readonly string $firstName, public readonly array $report) {}
+    /** @param array{kpis: array<string, int>, networks: list<array<string, mixed>>, attention: list<array<string, string>>, changes: list<array<string, string>>} $report */
+    public function __construct(public readonly string $team, public readonly string $date, public readonly array $report) {}
 
     public function envelope(): Envelope
     {
-        $out = (int) $this->report['out']['tiles']['open'];
-        $in = (int) $this->report['in']['tiles']['open'];
-        $look = $this->report['attention'] > 0 ? " · {$this->report['attention']} need a look" : '';
+        $k = $this->report['kpis'];
+        $look = $k['attention'] > 0 ? " · {$k['attention']} need attention" : '';
+        [$out, $in] = [$k['out'], $k['in']];
 
         return new Envelope(subject: "Team report for {$this->team}: {$out} out, {$in} in{$look}");
     }
 
     public function content(): Content
     {
-        return new Content(view: 'mail.team-report', with: ['team' => $this->team, 'firstName' => $this->firstName, 'report' => $this->report,
-            'url' => url('/app/team/report'), 'settings' => route('settings.notifications').'#team-daily_report', 'limit' => 25]);
+        return new Content(view: 'mail.team-report', with: ['team' => $this->team, 'date' => $this->date, 'report' => $this->report,
+            'url' => url('/app/team/report'), 'settings' => route('settings.notifications').'#team-daily_report', 'limit' => 10]);
     }
 }
