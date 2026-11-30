@@ -4,6 +4,17 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 
 ## [Unreleased]
 
+### Team report: every referral out and in, daily at 7am
+1. **New page, Team report** (`/app/team/report`), for team leaders and assistants (in the menu and on the Team page).
+   - **Referrals out:** who on the team sent it, to which team and who there has it, where it stands now, and for how long.
+   - **Referrals in:** which team sent it and who, who on our team has it (or "Not accepted yet"), where it stands, and for how long.
+   - Tiles: open now, waiting to accept, in progress, closed won (and lost) in the period, and how many need a look.
+   - Open referrals by stage, with a click to show one stage. Statuses: waiting to accept, the network's own stages, then won, lost, declined or not accepted in time.
+   - "Needs a look" flags: reply due within a day, first contact overdue, too long in a stage.
+   - "In the last 24 hours": sent, accepted, declined, passed on, stage moves, closes confirmed or disputed, marked not real.
+   - Filters: last 7, 30 or 90 days (for finished referrals; open ones always show), network, team member.
+2. **Daily email at 7am** in each leader's and assistant's own time zone, on by default ("Team report at 7am" in Notifications to switch off). Same content: totals, since yesterday, and the open referrals out and in (up to 25 each). Clients by short name only, never contact details. Not sent when the team has nothing open and nothing changed. Sent once a day (`team_report_sends`); the job runs hourly (`t2t:team:daily-report`).
+
 ### Library updates (November)
 1. **Website libraries:** the 13 updates from Dependabot PR #159 (all within their current major versions).
 2. **Server libraries:** the minor and patch updates from PR #160, including Laravel 13.44.1, Octane 2.26, Inertia 3.8, Fortify 1.44, Sentry 4.31, spatie/laravel-permission 8.5.1 and the AWS SDK.
