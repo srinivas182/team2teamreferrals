@@ -104,7 +104,11 @@ final class BillingAccounts
         ]);
     }
 
-    /** Daily: tell payers 14, 7 and 1 days before a seat's free trial ends (and whether a card is on file). */
+    /**
+     * Daily: tell payers 14, 7 and 1 days before a seat's free days end (and whether a card is on file). Only where the
+     * fee will simply start: where sending waives it, SendFeeReminders keeps the team informed instead, and small
+     * groups pay nothing.
+     */
     public function trialNotices(): void
     {
         $seats = Seat::query()->with(['group', 'primary'])->whereNotNull('primary_team_id')->whereNotNull('trial_ends_at')
@@ -118,21 +122,23 @@ final class BillingAccounts
                 default => null,
             };
             $payer = self::payerFor($seat);
+            if (\App\Domains\Referrals\SharingReward::on($seat->group) || \App\Domains\Referrals\SharingReward::smallGroup($seat->group)) {
+                continue;
+            }
             if ($kind === null || $payer === null || DB::table('billing_notices')->insertOrIgnore(['seat_id' => $seat->id, 'kind' => $kind, 'sent_at' => now()]) !== 1) {
                 continue;
             }
             $hasCard = DB::table('billing_customers')->where(['owner_type' => $payer['type'], 'owner_id' => $payer['id']])->whereNotNull('payment_method_id')->exists();
             $when = $seat->trial_ends_at?->toFormattedDateString();
-            $price = '$'.number_format((float) data_get($seat->group->pricing, 'seat_price', 25), 2);
-            $reward = \App\Domains\Referrals\SharingReward::on($seat->group) ? ' Send at least one referral a month that the other team accepts and contacts, and your next month is free.' : '';
-            $body = ($hasCard ? "Your card on file will be charged {$price} a month from then."
-                : "Add a card before then to keep receiving referrals. It’s {$price} a month.").$reward;
+            $price = '$'.number_format((float) \App\Domains\Referrals\SharingReward::settings($seat->group)['fee'], 2);
+            $body = $hasCard ? "Your card on file will be charged the {$price} a month platform fee from then."
+                : "Add a card before then to keep receiving referrals. The platform fee is {$price} a month.";
             $recipients = self::contacts($payer['type'], $payer['id']);
             if ($payer['type'] === 'company' && $seat->primary !== null) {
                 $recipients[] = $seat->primary->leader; // the city leader hears too
             }
             foreach (collect($recipients)->unique('id') as $u) {
-                $this->notifier->send($u, 'seat.payment', ['group' => $seat->group->name, 'headline' => "Free trial for {$seat->territory_name} ends {$when}", 'body' => $body], url('/app/billing'), $seat->group->industry, $seat->group_id);
+                $this->notifier->send($u, 'seat.payment', ['group' => $seat->group->name, 'headline' => "Free days for {$seat->territory_name} end {$when}", 'body' => $body], url('/app/billing'), $seat->group->industry, $seat->group_id);
             }
         }
     }

@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Figures in website copy come from live settings, never typed in: {seat_price}, {trial_months} and the rest are filled
+ * Figures in website copy come from live settings, never typed in: {seat_price}, {free_days} and the rest are filled
  * when a page is shown, so a price change updates the whole site (and its structured data and llms.txt). Industry and
  * city placeholders ({industry}, {pro}, {city}…) fill industry templates and city pages.
  */
@@ -24,13 +24,17 @@ final class Tokens
         return Cache::remember('cms.tokens', 300, function (): array {
             $prices = DB::table('groups')->whereNotNull('pricing')->pluck('pricing')->map(fn ($p) => (array) json_decode((string) $p, true));
             $seat = $prices->pluck('seat_price')->filter(fn ($v) => is_numeric($v))->min();
-            $trial = $prices->pluck('trial_months')->filter(fn ($v) => is_numeric($v))->max();
-            $default = ['seat_price' => 25, 'trial_months' => 1, 'annual_months_free' => 2]; // as Group::defaultPricing
+            $free = $prices->map(fn ($p) => $p['free_days'] ?? (isset($p['trial_months']) ? (int) $p['trial_months'] * 30 : null))->filter(fn ($v) => is_numeric($v))->max();
+            $window = $prices->pluck('window_days')->filter(fn ($v) => is_numeric($v))->max();
+            $min = $prices->pluck('min_referrals')->filter(fn ($v) => is_numeric($v))->min();
+            $default = ['seat_price' => 49, 'free_days' => 60, 'window_days' => 60, 'min_referrals' => 1, 'annual_months_free' => 2]; // as Group::defaultPricing
 
             return [
                 'site_name' => (string) config('seo.site_name', 'Team to Team Referrals'),
                 'seat_price' => '$'.(int) ($seat ?? $default['seat_price']),
-                'trial_months' => (string) (int) ($trial ?? $default['trial_months']),
+                'free_days' => (string) (int) ($free ?? $default['free_days']),
+                'window_days' => (string) (int) ($window ?? $default['window_days']),
+                'min_referrals' => (string) (int) ($min ?? $default['min_referrals']),
                 'annual_months_free' => (string) (int) ($prices->pluck('annual_months_free')->filter(fn ($v) => is_numeric($v))->max() ?? $default['annual_months_free']),
                 'premium_price' => '$'.self::money(PricingRules::price('premium')),
                 'private_price' => '$'.self::money(PricingRules::price('private_network')),
@@ -81,10 +85,8 @@ final class Tokens
             return $text;
         }
         $vars = [...self::site(), ...$extra];
-        // "{trial_months} months" reads "1 months" for a one-month trial: say "1 month" (also in copy already saved).
-        if (($vars['trial_months'] ?? null) === '1') {
-            $text = str_replace('{trial_months} months', '1 month', $text);
-        }
+        // Copy saved before free days replaced the monthly trial still says "{trial_months} months": read it as days.
+        $text = str_replace(['{trial_months} months', '{trial_months}-month'], ['{free_days} days', '{free_days}-day'], $text);
 
         return (string) preg_replace_callback('/\{([a-z_]+)\}/', fn ($m) => $vars[$m[1]] ?? $m[0], $text);
     }

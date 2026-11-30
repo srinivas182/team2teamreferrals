@@ -8,6 +8,7 @@ use App\Domains\Messaging\Notifier;
 use App\Domains\Network\Seats\Models\Seat;
 use App\Domains\Network\Seats\Seats;
 use App\Domains\Platform\Payments\Stripe;
+use App\Domains\Referrals\SharingReward;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -15,9 +16,9 @@ use RuntimeException;
 use stdClass;
 
 /**
- * Monthly billing, in arrears, so the sharing reward can be applied: on the 1st, each payer gets one invoice for
- * the month just ended, with one line per seat for the days it was billable (after its own free trial, while not
- * inactive), and a free line for any seat whose team sent a good referral in its group the month before (the sharing reward).
+ * Monthly billing, in arrears, so the platform fee waiver can be applied: on the 1st, each payer gets one invoice for
+ * the month just ended, with one line per seat charging the platform fee for the days it was billable (after its free
+ * days, while not inactive) and not covered by the team's referrals or the small-group rule (SharingReward).
  * The saved card is charged through Stripe; failures retry on days 1, 3 and 5 and drive the agreed seat lifecycle.
  */
 final class Invoicing
@@ -264,40 +265,42 @@ final class Invoicing
     }
 
     /**
+     * One seat's line for a month: the platform fee for the days that weren't covered, after its free days and while
+     * not inactive. A day is covered while the group is small, or (where sending waives the fee) when the team sent the
+     * group's minimum of qualified referrals in the window ending that day. Annual plans pay a flat price instead.
+     *
      * @param  array{type: string, id: int}  $payer
      * @return array<string, mixed>|null
      */
     private function line(Seat $seat, CarbonImmutable $start, CarbonImmutable $end, array $payer): ?array
     {
-        // The sharing reward: the team sent a good referral in this group the month before, so this month is free.
-        $rewarded = $seat->primary_team_id !== null && \App\Domains\Referrals\SharingReward::on($seat->group)
-            && \App\Domains\Referrals\SharingReward::earned((int) $seat->primary_team_id, (int) $seat->group_id, $start);
-        $sentIn = $start->subMonthNoOverflow()->format('F');
-        // Covered by an annual plan: nothing to bill, and a rewarded month becomes an account credit.
         if ($seat->annual_paid_until !== null && $seat->annual_paid_until->gte($end->startOfDay())) {
-            if ($rewarded) {
-                PricingRules::addCredit($payer['type'], $payer['id'], (int) round(PricingRules::annualCents($seat) / 12),
-                    "Free month credit: sharing reward for referrals sent in {$sentIn} ({$seat->territory_name})");
-            }
-
-            return null;
+            return null; // covered by an annual plan
         }
         $from = $seat->trial_ends_at !== null && $seat->trial_ends_at->gt($start) ? CarbonImmutable::parse($seat->trial_ends_at)->startOfDay() : $start;
         $to = $seat->inactive_at !== null && $seat->inactive_at->lt($end) ? CarbonImmutable::parse($seat->inactive_at)->subDay()->endOfDay() : $end;
         if ($from->gt($end) || $to->lt($from)) {
-            return null; // still in its free trial, or inactive all month
+            return null; // still in its free days, or inactive all month
         }
-        $days = (int) $from->startOfDay()->diffInDays($to->startOfDay()) + 1;
-        $monthly = (float) data_get($seat->group->pricing, $seat->founding ? 'founding_price' : 'seat_price', 10);
-        $amount = (int) round($monthly * 100 * $days / $start->daysInMonth);
-        $label = "{$seat->territory_name} · {$seat->group->name} · ".$start->format('M Y');
-        $line = ['type' => 'seat', 'seat_id' => $seat->id, 'group_id' => $seat->group_id, 'description' => $label.($days < $start->daysInMonth ? " ({$days} days)" : ''), 'days' => $days, 'amount_cents' => $amount, 'free_reason' => null];
-        if ($rewarded) {
-            $line['amount_cents'] = 0;
-            $line['free_reason'] = "Free month: sharing reward for referrals sent in {$sentIn}.";
+        $group = $seat->group;
+        $s = SharingReward::settings($group);
+        $small = SharingReward::smallGroup($group);
+        $teamId = (int) $seat->primary_team_id;
+        $dates = ! $small && $teamId > 0 && SharingReward::on($group) && ! SharingReward::paused($teamId, (int) $group->id)
+            ? SharingReward::qualifyingDates($teamId, (int) $group->id, $from->subDays($s['window_days'] - 1), $to) : [];
+        $charged = 0;
+        $covered = 0;
+        for ($d = $from->startOfDay(); $d->lte($to); $d = $d->addDay()) {
+            $small || SharingReward::coveredOn($dates, $d, $s['window_days'], $s['min_referrals']) ? $covered++ : $charged++;
         }
+        $monthly = (float) ($seat->founding ? data_get($group->pricing, 'founding_price', $s['fee']) : $s['fee']);
+        $label = "{$seat->territory_name} · {$group->name} · platform fee · ".$start->format('M Y');
+        $why = $small ? "the group has fewer than {$s['small_group_teams']} teams" : 'your team sent '.($s['min_referrals'] === 1 ? 'a qualified referral' : "{$s['min_referrals']} qualified referrals")." in the last {$s['window_days']} days";
 
-        return $line;
+        return ['type' => 'seat', 'seat_id' => $seat->id, 'group_id' => $seat->group_id, 'days' => $charged, 'covered_days' => $covered,
+            'description' => $label.($charged > 0 && $charged < $start->daysInMonth ? " ({$charged} days)" : ''),
+            'amount_cents' => (int) round($monthly * 100 * $charged / $start->daysInMonth),
+            'free_reason' => $charged === 0 ? "No fee: {$why}." : ($covered > 0 ? "No fee for {$covered} days: {$why}." : null)];
     }
 
     private function failed(stdClass $inv, int $attempt, string $reason): string

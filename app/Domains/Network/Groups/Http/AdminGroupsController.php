@@ -87,7 +87,7 @@ final class AdminGroupsController
             'group' => [
                 'slug' => $group->slug, 'name' => $group->name, 'description' => $group->description, 'status' => $group->status, 'visibility' => $group->visibility,
                 'photo' => $group->photo_path ? Storage::disk('public')->url($group->photo_path) : null, 'launch' => $group->is_launch, 'private' => $group->is_private, 'region' => $group->region,
-                'pricing' => $group->pricing, 'rules' => [...Group::defaultRules(), ...$group->rules],
+                'pricing' => array_diff_key([...Group::defaultPricing($group->industry), ...$group->pricing], ['trial_months' => true]), 'rules' => [...Group::defaultRules(), ...$group->rules],
                 'industry' => ['slug' => $group->industry->slug, 'name' => $group->industry->name, 'tier' => $group->industry->tier->value, 'rewardAllowed' => $group->industry->tier->allowsSharingReward(), 'terms' => $group->industry->terms()],
             ],
             'owners' => $group->owners()->orderBy('first_name')->get()->map(fn (User $u) => ['id' => $u->ulid, 'name' => $u->name, 'email' => $u->email]),
@@ -158,7 +158,7 @@ final class AdminGroupsController
         return back()->with('status', 'group-saved');
     }
 
-    /** One pricing change applied to many groups (now or scheduled). Tier B and C groups always keep the sharing reward off. */
+    /** One pricing change applied to many groups (now or scheduled). Tier B and C groups always keep the fee waiver off. */
     public function bulkPricing(Request $request): RedirectResponse
     {
         $data = $request->validate([
@@ -188,7 +188,7 @@ final class AdminGroupsController
                 $applied++;
             }
         });
-        $note = $forcedOff === [] ? '' : ' The sharing reward stays off for '.count($forcedOff).' Tier B/C group(s).';
+        $note = $forcedOff === [] ? '' : ' The fee waiver stays off for '.count($forcedOff).' Tier B/C group(s).';
 
         return back()->with('status', 'bulk-pricing-'.($data['when'] === 'scheduled' ? 'scheduled' : 'applied'))->with('bulkNote', "{$applied} groups updated.{$note}");
     }

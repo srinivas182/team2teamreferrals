@@ -1,15 +1,18 @@
 import { useState } from 'react';
 import { CardForm } from '@/components/billing/CardForm';
-import { money, months, SHARING_REWARD_TEXT } from '@/lib/utils';
+import { days, money } from '@/lib/utils';
 
 export type ClaimBilling = {
     stripeKey: string | null;
     card: { brand: string; last4: string; payer: string } | null;
-    trialMonths: number;
+    freeDays: number;
     price: number;
     unit: string;
     firstCharge: string;
     reward: boolean;
+    rule: string | null;
+    smallGroup: boolean;
+    smallGroupTeams: number;
 };
 
 /** True when payments are on and there's no card yet: the claim button waits for one. */
@@ -28,13 +31,18 @@ export function ClaimCard({ billing, error }: { billing: ClaimBilling; error?: s
                 Payment card
             </h2>
             <p className="text-sm text-muted">
-                Nothing is charged today. After your {months(billing.trialMonths)} free trial it’s {money(billing.price)} per {billing.unit} per
-                month, billed to this card. If you start today, your first charge is on {billing.firstCharge}. Cancel any time before then and you pay
-                nothing.
+                Nothing is charged today. Your first {days(billing.freeDays)} are free. After that the platform fee is {money(billing.price)} per{' '}
+                {billing.unit} per month, billed to this card{billing.reward ? ' only for the days you aren’t sending referrals' : ''}. The earliest
+                charge would be on {billing.firstCharge}. Cancel any time before then and you pay nothing.
             </p>
             {billing.reward && (
                 <p className="text-sm" data-testid="sharing-reward-text">
-                    {SHARING_REWARD_TEXT}
+                    {billing.rule}
+                </p>
+            )}
+            {billing.smallGroup && (
+                <p className="text-sm" data-testid="small-group-text">
+                    While this group has fewer than {billing.smallGroupTeams} teams, nobody pays the platform fee.
                 </p>
             )}
             {billing.card && !changing ? (

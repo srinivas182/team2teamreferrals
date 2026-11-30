@@ -13,31 +13,40 @@ final class GroupSettings
 {
     /**
      * @param  array<string, mixed>  $input
-     * @return array{seat_price: int, founding_price: int, trial_months: int, sharing_reward: bool, annual_months_free: int, discounts: array<int|string, int>}
+     * @return array{seat_price: int, founding_price: int, free_days: int, window_days: int, min_referrals: int, reminder_days: int, small_group_teams: int, sharing_reward: bool, annual_months_free: int, discounts: array<int|string, int>}
      */
     public static function pricing(Group $group, array $input): array
     {
         $v = Validator::make($input, [
             'seat_price' => ['required', 'integer', 'min:0', 'max:5000'],
             'founding_price' => ['required', 'integer', 'min:0', 'lte:seat_price'],
-            'trial_months' => ['required', 'integer', 'min:0', 'max:12'],
+            'free_days' => ['sometimes', 'integer', 'min:0', 'max:365'],
+            'window_days' => ['sometimes', 'integer', 'min:7', 'max:365'],
+            'min_referrals' => ['sometimes', 'integer', 'min:1', 'max:20'],
+            'reminder_days' => ['sometimes', 'integer', 'min:1', 'max:90'],
+            'small_group_teams' => ['sometimes', 'integer', 'min:0', 'max:100'],
             'sharing_reward' => ['required', 'boolean'],
             'annual_months_free' => ['required', 'integer', 'min:0', 'max:6'],
             'discounts' => ['required', 'array'],
             'discounts.2' => ['required', 'integer', 'min:0', 'max:50'],
             'discounts.5' => ['required', 'integer', 'min:0', 'max:50'],
             'discounts.20' => ['required', 'integer', 'min:0', 'max:50'],
-        ], ['founding_price.lte' => 'The founding price can’t be higher than the seat price.'])->validate();
+        ], ['founding_price.lte' => 'The founding price can’t be higher than the platform fee.'])->validate();
 
         if ($v['sharing_reward'] && ! $group->industry->tier->allowsSharingReward()) {
-            throw ValidationException::withMessages(['sharing_reward' => 'Only Tier A industries can have the sharing reward: Tier B rules forbid anything of value for referrals, and Tier C fees can’t depend on them.']);
+            throw ValidationException::withMessages(['sharing_reward' => 'Only Tier A industries can waive the fee for sending referrals: Tier B rules forbid anything of value for referrals, and Tier C fees can’t depend on them.']);
         }
         if (! ($v['discounts'][2] <= $v['discounts'][5] && $v['discounts'][5] <= $v['discounts'][20])) {
             throw ValidationException::withMessages(['discounts' => 'Larger seat counts should get the same or a bigger discount.']);
         }
 
+        // Fee settings left out keep the group's current values.
+        $now = \App\Domains\Referrals\SharingReward::settings($group);
+
         return [
-            'seat_price' => (int) $v['seat_price'], 'founding_price' => (int) $v['founding_price'], 'trial_months' => (int) $v['trial_months'],
+            'seat_price' => (int) $v['seat_price'], 'founding_price' => (int) $v['founding_price'], 'free_days' => (int) ($v['free_days'] ?? $now['free_days']),
+            'window_days' => (int) ($v['window_days'] ?? $now['window_days']), 'min_referrals' => (int) ($v['min_referrals'] ?? $now['min_referrals']),
+            'reminder_days' => (int) ($v['reminder_days'] ?? $now['reminder_days']), 'small_group_teams' => (int) ($v['small_group_teams'] ?? $now['small_group_teams']),
             'sharing_reward' => (bool) $v['sharing_reward'], 'annual_months_free' => (int) $v['annual_months_free'],
             'discounts' => ['2' => (int) $v['discounts'][2], '5' => (int) $v['discounts'][5], '20' => (int) $v['discounts'][20]],
         ];

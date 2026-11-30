@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\Notification;
 beforeEach(function () {
     Artisan::call('t2t:locations:import', ['--path' => base_path('tests/fixtures/locations')]);
     Artisan::call('t2t:catalogue:sync');
+    plainFees();
     Notification::fake();
     fakeSms();
     app()->instance(PushSender::class, new class implements PushSender
@@ -82,8 +83,9 @@ it('saves only a card that belongs to this account, keeping just a reference and
     $this->get('/app/billing')->assertInertia(fn ($p) => $p->where('accounts.0.card.last4', '4242'));
 });
 
-it('sends trial-ending notices at 14, 7 and 1 days, once each, saying whether a card is on file', function () {
-    $count = fn () => Notification::sent($this->team->leader, InAppNotification::class)->filter(fn ($n) => str_contains($n->title, 'Free trial for'))->count();
+it('sends free-days-ending notices at 14, 7 and 1 days, once each, saying whether a card is on file, where the fee isn’t waived for sending', function () {
+    plainFee($this->seat->group, ['sharing_reward' => false]);
+    $count = fn () => Notification::sent($this->team->leader, InAppNotification::class)->filter(fn ($n) => str_contains($n->title, 'Free days for'))->count();
     $this->travelTo($this->seat->trial_ends_at->copy()->subDays(14)->addHour());
     Artisan::call('t2t:billing:trial-notices');
     Artisan::call('t2t:billing:trial-notices');
@@ -97,14 +99,15 @@ it('sends trial-ending notices at 14, 7 and 1 days, once each, saying whether a 
 });
 
 it('tells the company admin and the city leader for company-paid seats', function () {
+    plainFee($this->seat->group, ['sharing_reward' => false]);
     $admin = User::factory()->create();
     $co = Company::create(['name' => 'Sun Holdings', 'admin_id' => $admin->id]);
     $this->team->forceFill(['company_id' => $co->id])->save();
     $this->seat->update(['payer' => 'company']);
     $this->travelTo($this->seat->trial_ends_at->copy()->subDays(14)->addHour());
     Artisan::call('t2t:billing:trial-notices');
-    Notification::assertSentTo($admin, InAppNotification::class, fn ($n) => str_contains($n->title, 'Free trial for'));
-    Notification::assertSentTo($this->team->leader, InAppNotification::class, fn ($n) => str_contains($n->title, 'Free trial for'));
+    Notification::assertSentTo($admin, InAppNotification::class, fn ($n) => str_contains($n->title, 'Free days for'));
+    Notification::assertSentTo($this->team->leader, InAppNotification::class, fn ($n) => str_contains($n->title, 'Free days for'));
 });
 
 it('allows Stripe in the security policy on billing pages only', function () {

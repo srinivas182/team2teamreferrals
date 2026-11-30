@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\DB;
  * "Not a real client". Accepting a referral counts toward the receiver's closing rate, so receivers only accept leads
  * they can work. When an accepted client turns out not to be real (wrong number, never asked for help, a duplicate,
  * spam), the receiver marks it so, with what they tried: it then doesn't count against the receiver's scores, it
- * counts against the sender, and it earns no sharing reward. The sender can ask the group owner to review; the owner
+ * counts against the sender, and it earns no fee waiver. The sender can ask the group owner to review; the owner
  * reinstates it (it counts against the receiver after all) or upholds it. A sender with 3 in 90 days in a group earns
  * no reward there until that clears or the owner lifts it; repeat pauses escalate to the owners and super admins.
  */
@@ -44,7 +44,7 @@ final class NotRealClients
         $receiverName = $ref->receiver !== null ? $ref->receiver->name : 'The receiving team';
         foreach (collect([$person, $ref->sender->leader])->filter()->unique('id') as $person) {
             $this->notifier->send($person, 'referral.message', ['headline' => "{$receiverName} couldn’t confirm {$ref->shortClientName()} as a client",
-                'body' => 'Reason: '.self::REASONS[$reason].'. Their note: '.$note.' This referral won’t count toward your sharing reward. If the client is real, you can ask the group owner to review it.'],
+                'body' => 'Reason: '.self::REASONS[$reason].'. Their note: '.$note.' This referral won’t count toward your fee waiver. If the client is real, you can ask the group owner to review it.'],
                 url('/app/referrals/'.$ref->ulid), $ref->group->industry, $ref->group_id);
         }
         $this->checkQuality($ref);
@@ -65,7 +65,7 @@ final class NotRealClients
         $limit = SharingReward::INVALID_LIMIT;
         if ($count === $limit - 1) {
             $this->notifier->send($leader, 'network.score', ['headline' => 'A quick check before you send your next referral',
-                'body' => "Two clients you sent in {$group->name} recently couldn’t be reached or weren’t looking for help. Please check the client’s details and that they asked for help before you send. One more in the next ".SharingReward::INVALID_WINDOW_DAYS.' days pauses your sharing reward in this group.'],
+                'body' => "Two clients you sent in {$group->name} recently couldn’t be reached or weren’t looking for help. Please check the client’s details and that they asked for help before you send. One more in the next ".SharingReward::INVALID_WINDOW_DAYS.' days pauses your fee waiver in this group.'],
                 url('/app/performance'));
 
             return;
@@ -80,14 +80,14 @@ final class NotRealClients
         }
         DB::table('sharing_reward_pauses')->insert(['team_id' => $teamId, 'group_id' => $group->id, 'paused_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
         $until = (string) SharingReward::pausedUntil($teamId, $group->id)?->toFormattedDateString();
-        $this->notifier->send($leader, 'network.score', ['headline' => "Your sharing reward in {$group->name} is paused until {$until}",
-            'body' => "{$limit} referrals your team sent in the last ".SharingReward::INVALID_WINDOW_DAYS.' days were marked not a real client, so free months from sending are paused in this group until '.$until.'. Your seat and the referrals you receive are not affected. If a call was wrong, you can ask the group owner to review it from the referral.'],
+        $this->notifier->send($leader, 'network.score', ['headline' => "Your fee waiver in {$group->name} is paused until {$until}",
+            'body' => "{$limit} referrals your team sent in the last ".SharingReward::INVALID_WINDOW_DAYS.' days were marked not a real client, so the platform fee isn’t waived for sending in this group until '.$until.'. Your seat and the referrals you receive are not affected. If a call was wrong, you can ask the group owner to review it from the referral.'],
             url('/app/performance'));
         $pauses = SharingReward::pausesThisYear($teamId, $group->id);
         $name = $ref->sender->name;
         [$headline, $body] = $pauses >= 2
-            ? ["Please review {$name} in {$group->name}", "This is {$name}’s {$this->ordinal($pauses)} sharing reward pause in 12 months: {$limit} of their referrals in ".SharingReward::INVALID_WINDOW_DAYS.' days were marked not a real client. On the group’s Referrals page you can lift the pause, keep it, or remove the team from the group.']
-            : ["{$name}’s sharing reward is paused in {$group->name}", "{$limit} of their referrals in ".SharingReward::INVALID_WINDOW_DAYS." days were marked not a real client, so their reward is paused until {$until}. No action is needed. You can lift the pause from the group’s Referrals page if you think it’s unfair."];
+            ? ["Please review {$name} in {$group->name}", "This is {$name}’s {$this->ordinal($pauses)} fee waiver pause in 12 months: {$limit} of their referrals in ".SharingReward::INVALID_WINDOW_DAYS.' days were marked not a real client. On the group’s Referrals page you can lift the pause, keep it, or remove the team from the group.']
+            : ["{$name}’s fee waiver is paused in {$group->name}", "{$limit} of their referrals in ".SharingReward::INVALID_WINDOW_DAYS." days were marked not a real client, so their fee waiver is paused until {$until}. No action is needed. You can lift the pause from the group’s Referrals page if you think it’s unfair."];
         $people = $group->owners;
         if ($pauses >= 3) {
             $people = $people->merge(User::role('super_admin')->get())->unique('id');
@@ -100,24 +100,24 @@ final class NotRealClients
     /** The group owner (or a super admin) lifts a pause: rewards resume now and the count starts again. */
     public function lift(Group $group, Team $team, User $by, string $reason): void
     {
-        abort_unless(SharingReward::paused($team->id, $group->id), 422, 'This team’s sharing reward isn’t paused.');
+        abort_unless(SharingReward::paused($team->id, $group->id), 422, 'This team’s fee waiver isn’t paused.');
         $row = DB::table('sharing_reward_pauses')->where(['team_id' => $team->id, 'group_id' => $group->id])->latest('paused_at')->first();
         $values = ['resolution' => 'lifted', 'resolved_at' => now(), 'resolved_by' => $by->id, 'reason' => $reason, 'updated_at' => now()];
         $row === null ? DB::table('sharing_reward_pauses')->insert([...$values, 'team_id' => $team->id, 'group_id' => $group->id, 'paused_at' => now(), 'created_at' => now()])
             : DB::table('sharing_reward_pauses')->where('id', $row->id)->update($values);
-        activity('groups')->causedBy($by)->performedOn($group)->event('sharing-pause-lifted')->withProperties(['team' => $team->id, 'reason' => $reason])->log("Lifted {$team->name}’s sharing reward pause");
+        activity('groups')->causedBy($by)->performedOn($group)->event('sharing-pause-lifted')->withProperties(['team' => $team->id, 'reason' => $reason])->log("Lifted {$team->name}’s fee waiver pause");
         $team->loadMissing('leader');
-        $this->notifier->send($team->leader, 'network.score', ['headline' => "Your sharing reward in {$group->name} is back on",
+        $this->notifier->send($team->leader, 'network.score', ['headline' => "Your fee waiver in {$group->name} is back on",
             'body' => 'The group owner lifted the pause. Send a referral that the other team accepts and contacts this month, and next month is free.'], url('/app'));
     }
 
     /** The owner looked at a pause and keeps it: it ends by itself on its date. */
     public function keep(Group $group, Team $team, User $by): void
     {
-        abort_unless(SharingReward::paused($team->id, $group->id), 422, 'This team’s sharing reward isn’t paused.');
+        abort_unless(SharingReward::paused($team->id, $group->id), 422, 'This team’s fee waiver isn’t paused.');
         DB::table('sharing_reward_pauses')->where(['team_id' => $team->id, 'group_id' => $group->id])->whereNull('resolution')
             ->update(['resolution' => 'kept', 'resolved_at' => now(), 'resolved_by' => $by->id, 'updated_at' => now()]);
-        activity('groups')->causedBy($by)->performedOn($group)->event('sharing-pause-kept')->withProperties(['team' => $team->id])->log("Kept {$team->name}’s sharing reward pause");
+        activity('groups')->causedBy($by)->performedOn($group)->event('sharing-pause-kept')->withProperties(['team' => $team->id])->log("Kept {$team->name}’s fee waiver pause");
     }
 
     /** The owner removes the team from the group: each seat it holds there is released and offered to the next team. */

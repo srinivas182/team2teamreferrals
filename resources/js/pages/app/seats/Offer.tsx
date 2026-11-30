@@ -7,12 +7,19 @@ import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { PortalLayout } from '@/layouts/PortalLayout';
-import { money } from '@/lib/utils';
+import { freeDays, money } from '@/lib/utils';
 import type { SharedProps } from '@/types/auth';
 import type { Seo } from '@/types/seo';
 
 type Props = {
-    offer: { id: number; status: string; expiresAt: string; territory: string; group: string; pricing: { seat_price: number; trial_months: number } };
+    offer: {
+        id: number;
+        status: string;
+        expiresAt: string;
+        territory: string;
+        group: string;
+        pricing: { seat_price: number; free_days?: number; trial_months?: number };
+    };
     billing: ClaimBilling;
     seo: Seo;
 };
@@ -41,8 +48,8 @@ export default function Offer({ offer, billing, seo }: Props) {
                             <Timer className="size-5 text-warning" aria-hidden /> {h}h {m}m left to claim
                         </p>
                         <p className="mt-2 text-sm text-muted">
-                            {money(offer.pricing.seat_price)} a month after a {offer.pricing.trial_months}-month free trial. If you don’t claim it in
-                            time, it goes to the next team.
+                            {freeDays(offer.pricing)} days free, then a {money(offer.pricing.seat_price)} a month platform fee. If you don’t claim it
+                            in time, it goes to the next team.
                         </p>
                         <div className="mt-4">
                             <ClaimCard billing={billing} error={errors.card} />

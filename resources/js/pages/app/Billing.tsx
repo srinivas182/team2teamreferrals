@@ -2,6 +2,7 @@ import { router, usePage } from '@inertiajs/react';
 import { CreditCard } from 'lucide-react';
 import { useState } from 'react';
 import { CardForm, payInvoice } from '@/components/billing/CardForm';
+import { feeMessage, type FeeSeat } from '@/components/billing/FeeStatus';
 import { SeoHead } from '@/components/seo/SeoHead';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -25,6 +26,7 @@ type SeatRow = {
     founding: boolean;
     price: number;
     trialEnds: string | null;
+    fee: FeeSeat;
 };
 type Inv = { id: number; number: string; period: string; total: number; status: string; failure: string | null; canPay: boolean };
 type Account = {
@@ -74,7 +76,7 @@ export default function Billing({ accounts, stripeKey, status, seo }: { accounts
             )}
             {!stripeKey && (
                 <Alert tone="info" className="mb-4 max-w-5xl">
-                    Payments aren’t switched on yet. You can keep using your free trial.
+                    Payments aren’t switched on yet. You can keep using your seats for free.
                 </Alert>
             )}
             <div className="max-w-5xl space-y-6">
@@ -109,13 +111,11 @@ export default function Billing({ accounts, stripeKey, status, seo }: { accounts
                             <table className="w-full min-w-[640px] text-sm">
                                 <thead className="text-left text-muted">
                                     <tr>
-                                        {['Seat', 'Network', a.type === 'company' ? 'Branch' : '', 'Price', 'Free trial until', 'Status'].map(
-                                            (h, i) => (
-                                                <th key={i} scope="col" className="py-2 pr-4 font-medium">
-                                                    {h}
-                                                </th>
-                                            ),
-                                        )}
+                                        {['Seat', 'Network', a.type === 'company' ? 'Branch' : '', 'Platform fee', 'Now', 'Status'].map((h, i) => (
+                                            <th key={i} scope="col" className="py-2 pr-4 font-medium">
+                                                {h}
+                                            </th>
+                                        ))}
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -149,7 +149,12 @@ export default function Billing({ accounts, stripeKey, status, seo }: { accounts
                                                     {s.cycle === 'annual' ? 'Switch to monthly' : `Switch to annual (${s.monthsFree} months free)`}
                                                 </button>
                                             </td>
-                                            <td className="py-2.5 pr-4 tabular">{s.trialEnds ?? '—'}</td>
+                                            <td className="py-2.5 pr-4">
+                                                <span className={s.fee.feeFree ? 'font-medium text-success' : 'font-medium'}>
+                                                    {feeMessage(s.fee).title}
+                                                </span>
+                                                <span className="block text-xs text-muted">{feeMessage(s.fee).detail}</span>
+                                            </td>
                                             <td className="py-2.5">
                                                 <Badge tone={s.status === 'grace' ? 'warning' : s.status === 'inactive' ? 'danger' : 'success'}>
                                                     {s.status}
@@ -161,7 +166,8 @@ export default function Billing({ accounts, stripeKey, status, seo }: { accounts
                             </table>
                         </div>
                         <p className="text-xs text-muted">
-                            Any month in which no referral is offered to a seat is free (on annual plans, it’s credited to your account).
+                            The platform fee is billed monthly for the days a seat wasn’t covered by your free days or your referrals. A yearly plan
+                            is paid in advance at a flat price.
                         </p>
                         {a.premium && (
                             <label className="flex items-center gap-2 text-sm">

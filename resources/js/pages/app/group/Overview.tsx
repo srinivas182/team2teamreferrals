@@ -135,8 +135,8 @@ export default function GroupOverview({ group, health, upcoming, insights = null
                         ))}
                     </ul>
                     <p className="mt-4 text-sm text-muted">
-                        Seat price {money(Number(group.pricing.seat_price))}/month after a {String(group.pricing.trial_months)}-month free trial.
-                        Pricing is set by Team to Team.
+                        Platform fee {money(Number(group.pricing.seat_price))}/month after {String(group.pricing.free_days ?? 60)} free days. Pricing
+                        is set by Team to Team.
                     </p>
                 </Card>
                 {group.flaggedTeams.length > 0 && (

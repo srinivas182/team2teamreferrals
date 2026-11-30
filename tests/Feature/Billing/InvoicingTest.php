@@ -20,6 +20,7 @@ use Illuminate\Support\Str;
 beforeEach(function () {
     Artisan::call('t2t:locations:import', ['--path' => base_path('tests/fixtures/locations')]);
     Artisan::call('t2t:catalogue:sync');
+    plainFees();
     Notification::fake();
     Storage::fake('private');
     fakeSms();
@@ -58,7 +59,7 @@ beforeEach(function () {
     ($this->card)('team', $this->teamA->id);
     // A referral offered to the seat in a given month (not a good sent referral: nobody accepted it).
     $this->offer = fn (Seat $seat, string $when) => DB::table('referrals')->insert(['ulid' => strtolower((string) Str::ulid()), 'group_id' => $seat->group_id, 'seat_id' => $seat->id,
-        'sender_team_id' => $seat->primary_team_id, 'sender_user_id' => $this->teamA->leader_id, 'receiver_team_id' => $seat->primary_team_id, 'routed_to' => 'holder', 'status' => 'sent',
+        'sender_team_id' => $seat->primary_team_id, 'sender_user_id' => $this->teamA->leader_id, 'receiver_team_id' => $seat->primary_team_id, 'routed_to' => 'holder', 'status' => 'declined',
         'client_name' => 'C', 'answers' => '{}', 'consent_at' => $when, 'consent_method' => 'sender_attested', 'consent_text' => 'x', 'respond_by' => $when, 'created_at' => $when, 'updated_at' => $when]);
     $this->inv = fn () => DB::table('invoices')->latest('id')->first();
 });
@@ -90,24 +91,53 @@ it('bills a quiet month in full: there is no free month for receiving nothing an
     expect((int) ($this->inv)()->total_cents)->toBe(2500);
 });
 
-it('makes a month free when the team sent a good referral in the group the month before (the sharing reward)', function () {
+it('waives the platform fee day by day while the team’s qualified referrals cover it', function () {
     $other = Team::forLeader(User::factory()->create());
     $send = fn (string $when, array $extra = []) => DB::table('referrals')->insertGetId([
         'ulid' => strtolower((string) Str::ulid()), 'group_id' => $this->g->id, 'seat_id' => $this->seat->id, 'sender_team_id' => $this->teamA->id, 'sender_user_id' => $this->teamA->leader_id,
         'receiver_team_id' => $other->id, 'routed_to' => 'holder', 'status' => 'accepted', 'client_name' => 'C', 'answers' => '{}', 'consent_at' => $when,
         'consent_method' => 'sender_attested', 'consent_text' => 'x', 'respond_by' => $when, 'accepted_at' => $when, 'first_contact_at' => $when, 'created_at' => $when, 'updated_at' => $when, ...$extra]);
-    // Two good referrals in December still earn one free month (January).
+    // Sent during the free days, on Dec 5: covers 60 days, to Feb 2.
     $send('2026-12-05 10:00:00');
-    $send('2026-12-20 10:00:00');
+    $this->travelTo('2027-02-01 06:00:00');
     app(Invoicing::class)->run('2027-01');
     $inv = ($this->inv)();
     expect($inv->status)->toBe('zero')->and((int) $inv->total_cents)->toBe(0)->and($this->charges)->toBe([])
-        ->and(json_decode((string) $inv->lines, true)[0]['free_reason'])->toContain('sharing reward for referrals sent in December');
-    // Nothing good sent in January: February is billed.
-    $send('2027-01-10 10:00:00', ['first_contact_at' => null]); // accepted but never contacted
-    $send('2027-01-11 10:00:00', ['invalid_at' => '2027-01-12 10:00:00', 'invalid_reason' => 'spam']); // marked not real
+        ->and(json_decode((string) $inv->lines, true)[0]['free_reason'])->toBe('No fee: your team sent a qualified referral in the last 60 days.');
+    // Accepted but never contacted, or marked not real: they don't count. February is charged for the 26 days after Feb 2.
+    $send('2027-01-10 10:00:00', ['first_contact_at' => null]);
+    $send('2027-01-11 10:00:00', ['invalid_at' => '2027-01-12 10:00:00', 'invalid_reason' => 'spam']);
+    $this->travelTo('2027-03-01 06:00:00');
     app(Invoicing::class)->run('2027-02');
-    expect((int) ($this->inv)()->total_cents)->toBe(2500);
+    $line = json_decode((string) ($this->inv)()->lines, true)[0];
+    expect((int) ($this->inv)()->total_cents)->toBe((int) round(2500 * 26 / 28))->and($line['days'])->toBe(26)->and($line['covered_days'])->toBe(2)
+        ->and($line['description'])->toContain('platform fee · Feb 2027 (26 days)')->and($line['free_reason'])->toBe('No fee for 2 days: your team sent a qualified referral in the last 60 days.');
+});
+
+it('uses the group’s own minimum and look-back days, and counts a referral still waiting on the other team', function () {
+    plainFee($this->g, ['min_referrals' => 2, 'window_days' => 30]);
+    $other = Team::forLeader(User::factory()->create());
+    $send = fn (string $when, string $status = 'accepted') => DB::table('referrals')->insert([
+        'ulid' => strtolower((string) Str::ulid()), 'group_id' => $this->g->id, 'seat_id' => $this->seat->id, 'sender_team_id' => $this->teamA->id, 'sender_user_id' => $this->teamA->leader_id,
+        'receiver_team_id' => $other->id, 'routed_to' => 'holder', 'status' => $status, 'client_name' => 'C', 'answers' => '{}', 'consent_at' => $when,
+        'consent_method' => 'sender_attested', 'consent_text' => 'x', 'respond_by' => $when, 'accepted_at' => $status === 'accepted' ? $when : null, 'first_contact_at' => $status === 'accepted' ? $when : null, 'created_at' => $when, 'updated_at' => $when]);
+    $send('2027-01-01 10:00:00');
+    $this->travelTo('2027-02-01 06:00:00');
+    app(Invoicing::class)->run('2027-01');
+    expect((int) ($this->inv)()->total_cents)->toBe(2500); // one isn't enough when the group asks for two
+    $send('2027-02-10 10:00:00');
+    $send('2027-02-27 10:00:00', 'sent'); // the other team hasn't decided yet: it counts while it waits
+    $this->travelTo('2027-03-01 06:00:00');
+    app(Invoicing::class)->run('2027-02');
+    // Covered from Feb 27 (two in the last 30 days); charged Feb 1–26.
+    expect((int) ($this->inv)()->total_cents)->toBe((int) round(2500 * 26 / 28));
+});
+
+it('charges nobody while the group is small, in any tier', function () {
+    plainFee($this->g, ['small_group_teams' => 5, 'sharing_reward' => false]);
+    $this->travelTo('2027-02-01 06:00:00');
+    app(Invoicing::class)->run('2027-01');
+    expect((int) ($this->inv)()->total_cents)->toBe(0)->and(json_decode((string) ($this->inv)()->lines, true)[0]['free_reason'])->toBe('No fee: the group has fewer than 5 teams.');
 });
 
 it('pauses the sharing reward after 3 not-real clients in 90 days', function () {

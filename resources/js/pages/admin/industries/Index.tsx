@@ -29,9 +29,9 @@ export const tierTone: Record<string, BadgeTone> = { A: 'success', B: 'warning',
 
 /** What each compliance tier means, shown next to the tier wherever admins see it. */
 export const tierInfo: Record<string, { label: string; meaning: string }> = {
-    A: { label: 'Open', meaning: 'Referral fees under a signed agreement; sharing reward on' },
-    B: { label: 'Restricted', meaning: 'No referral fees or anything of value; no sharing reward' },
-    C: { label: 'Directory only', meaning: 'Listed by city for a flat fee; no routing, no sharing reward' },
+    A: { label: 'Open', meaning: 'Referral fees under a signed agreement; fee waiver on' },
+    B: { label: 'Restricted', meaning: 'No referral fees or anything of value; no fee waiver' },
+    C: { label: 'Directory only', meaning: 'Listed by city for a flat fee; no routing, no fee waiver' },
 };
 
 export default function Industries({

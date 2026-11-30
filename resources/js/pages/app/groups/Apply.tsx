@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Field, Input } from '@/components/ui/field';
 import { PortalLayout } from '@/layouts/PortalLayout';
-import { money, firstFree, SHARING_REWARD_TEXT } from '@/lib/utils';
+import { money, firstFree, freeDays } from '@/lib/utils';
 import type { SharedProps } from '@/types/auth';
 import type { Seo } from '@/types/seo';
 
@@ -22,7 +22,7 @@ type Props = {
         territory: string;
         licenseRequired: boolean;
         terms: Record<string, string>;
-        pricing: { seat_price: number; trial_months: number; sharing_reward: boolean };
+        pricing: { seat_price: number; free_days?: number; trial_months?: number; sharing_reward: boolean };
     };
     city?: { id: number; name: string } | null;
     openCities?: string | null;
@@ -91,10 +91,13 @@ export default function Apply({ group, city: claimed, openCities, billing, seo }
                     <p className="text-sm text-muted">{group.industry}</p>
                     <ul className="mt-4 space-y-2 text-sm">
                         {[
-                            `${money(group.pricing.seat_price)} per ${unitWord[group.territory]} per month`,
-                            firstFree(group.pricing.trial_months),
-                            billing.stripeKey ? 'Card saved now, charged only after the trial' : 'No card needed during the trial',
-                            ...(billing.reward ? [SHARING_REWARD_TEXT] : []),
+                            `Platform fee ${money(group.pricing.seat_price)} per ${unitWord[group.territory]} per month`,
+                            firstFree(freeDays(group.pricing)),
+                            billing.stripeKey ? 'Card saved now, charged only after the free days' : 'No card needed during the free days',
+                            ...(billing.rule ? [billing.rule] : []),
+                            ...(billing.smallGroup
+                                ? [`No platform fee for anyone while the group has fewer than ${billing.smallGroupTeams} teams`]
+                                : []),
                             'If the seat is taken, you can back it up or join the waitlist',
                         ].map((t) => (
                             <li key={t} className="flex gap-2">

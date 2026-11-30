@@ -28,7 +28,7 @@ it('creates one launch group per industry with the agreed name and pricing', fun
     expect(Group::count())->toBe(46)->and(Group::where('is_launch', true)->count())->toBe(46);
     $g = Group::where('slug', 'solar-installers-network')->firstOrFail();
     expect($g->name)->toBe('Solar Installers Network')->and($g->industry->slug)->toBe('solar')
-        ->and($g->pricing)->toMatchArray(['seat_price' => 25, 'founding_price' => 25, 'trial_months' => 1, 'sharing_reward' => true, 'discounts' => ['2' => 0, '5' => 0, '20' => 0]])
+        ->and($g->pricing)->toMatchArray(['seat_price' => 49, 'founding_price' => 49, 'free_days' => 60, 'sharing_reward' => true, 'discounts' => ['2' => 0, '5' => 0, '20' => 0]])
         ->and($g->rules)->toMatchArray(['company_cap_pct' => 25, 'challenge_days' => 60]);
     expect(Group::whereHas('industry', fn ($q) => $q->where('slug', 'hospice'))->firstOrFail()->pricing['sharing_reward'])->toBeFalse();
 });
