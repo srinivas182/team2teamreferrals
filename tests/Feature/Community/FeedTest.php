@@ -139,7 +139,7 @@ it('[9] notifies mentions and replies instantly, and bundles everything else int
     Notification::assertNotSentTo($this->c->leader, InAppNotification::class, fn ($n) => str_starts_with($n->type, 'feed.')); // plain posts don't ping
     $this->b->leader->forceFill(['feed_digest' => 'daily'])->save();
     $this->c->leader->forceFill(['feed_digest' => 'off'])->save();
-    $this->travelTo(now()->next('Tuesday')->setTime(7, 0));
+    $this->travelTo(now()->addDays(2)->next('Tuesday')->setTime(7, 0)); // at least two days on, so the first post is older than the daily digest's day
     $this->actingAs($this->a->leader)->post($this->url.'/posts', ['kind' => 'post', 'body' => 'Fresh news for the digest']);
     $this->travel(30)->minutes();
     Artisan::call('t2t:feed:digest');
