@@ -291,7 +291,7 @@ export default function TeamReport({ team, today, report, filters, periods, netw
             <SeoHead seo={seo} />
             <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
                 <p className="text-sm text-muted">
-                    {team} · {today}
+                    {team} · <span data-vr-mask>{today}</span>
                 </p>
                 <a
                     href={csv}
@@ -436,7 +436,7 @@ export default function TeamReport({ team, today, report, filters, periods, netw
                                         </Link>{' '}
                                         {c.what}
                                         <span className="block text-xs text-muted">
-                                            {c.where} · {c.ago}
+                                            {c.where} · <span data-vr-mask>{c.ago}</span>
                                         </span>
                                     </span>
                                 </li>

@@ -10,7 +10,7 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 3. **Fixed status colours:** amber waiting to accept; blue, violet, teal and indigo for a network's working stages in order; green won; grey lost or not taken.
 4. **Export CSV** with the same filters (no contact details; cells that would run as spreadsheet formulas are made plain text).
 5. Short flags in tables ("Reply due in 5h", "Over time (limit 7 days)"); the longer wording is in Needs attention.
-6. The team report page is now in the screen checks (`app-team-report`).
+6. The team report page is now in the screen checks (`app-team-report`), with today's date and "… ago" times masked so the check doesn't change every day.
 
 ### Team report: every referral out and in, daily at 7am
 1. **New page, Team report** (`/app/team/report`), for team leaders and assistants (in the menu and on the Team page).
