@@ -67,33 +67,49 @@ beforeEach(function () {
     $this->member = $join($this->a, 'member', 'Milo');
 });
 
-it('shows the leader every referral out and in: who sent it, to whom, who has it and where it stands', function () {
+it('shows the leader every referral out and in, network by network: who sent it, to whom, who has it and where it stands', function () {
     $won = ($this->send)($this->a->leader, $this->cities[1], $this->b->leader);  // out, accepted by Holder Solar
-    $waiting = ($this->send)($this->a->leader, $this->cities[1]);               // out, not accepted yet
-    $in = ($this->send)($this->b->leader, $this->cities[0]);                    // in, waiting for us
+    $waiting = ($this->send)($this->assistant, $this->cities[1]);               // out, not accepted yet
+    ($this->send)($this->b->leader, $this->cities[0]);                          // in, waiting for us
     $first = app(Pipeline::class)->stages($won)[0]['label'];
     $this->actingAs($this->a->leader)->get('/app/team/report')->assertOk()->assertInertia(fn ($p) => $p->component('app/TeamReport')
-        ->where('report.out.tiles.open', 2)->where('report.out.tiles.waiting', 1)->where('report.out.tiles.working', 1)
-        ->where('report.out.stages.0.label', 'Waiting to accept')->where('report.out.stages.1.label', $first)
-        ->where('report.out.rows.0.client', 'Tom Brennan2')->where('report.out.rows.0.stage', 'Waiting to accept')->where('report.out.rows.0.otherTeam', 'Holder Solar')
-        ->where('report.out.rows.1.ourPerson', $this->a->leader->name)->where('report.out.rows.1.otherPerson', $this->b->leader->name)->where('report.out.rows.1.stage', $first)
+        ->where('report.kpis.out', 2)->where('report.kpis.outWaiting', 1)->where('report.kpis.in', 1)->where('report.kpis.inWaiting', 1)->where('report.kpis.networks', 1)
+        ->where('report.networks.0.name', 'Solar Installers Network')->where('report.networks.0.out.open', 2)->where('report.networks.0.in.open', 1)
+        ->where('report.networks.0.out.stages.0', ['label' => 'Waiting to accept', 'tone' => 'waiting', 'count' => 1])
+        ->where('report.networks.0.out.stages.1', ['label' => $first, 'tone' => 's1', 'count' => 1])
+        // Out: our person, the other team and its person. The viewer's own referrals read "You".
+        ->where('report.networks.0.out.rows.0.client', 'Tom Brennan2')->where('report.networks.0.out.rows.0.ourPerson', $this->assistant->name)->where('report.networks.0.out.rows.0.otherTeam', 'Holder Solar')
+        ->where('report.networks.0.out.rows.1.ourPerson', 'You')->where('report.networks.0.out.rows.1.otherPerson', $this->b->leader->name)->where('report.networks.0.out.rows.1.stage', $first)
         // In: the client stays short until we accept, like on the referral itself; nobody on our team has it yet.
-        ->where('report.in.rows.0.client', 'Tom B.')->where('report.in.rows.0.otherTeam', 'Holder Solar')->where('report.in.rows.0.ourPerson', null)
-        ->where('report.changes.0.what', 'Sent by '.$this->b->leader->name)->where('report.changes.0.dir', 'in'));
-    expect($waiting->status)->toBe('sent')->and($in->receiver_team_id)->toBe($this->a->id);
+        ->where('report.networks.0.in.rows.0.client', 'Tom B.')->where('report.networks.0.in.rows.0.otherTeam', 'Holder Solar')->where('report.networks.0.in.rows.0.ourPerson', null)
+        ->where('report.changes.0.what', 'sent by '.App\Domains\Network\Teams\TeamReport::short($this->b->leader))->where('report.changes.0.tag', 'in'));
+    expect($waiting->status)->toBe('sent');
 });
 
 it('follows stage moves, filters by team member and network, and lists what changed in the last day', function () {
     $r = ($this->send)($this->a->leader, $this->cities[1], $this->b->leader);
     ($this->send)($this->assistant, $this->cities[1]);
     $stages = app(Pipeline::class)->stages($r);
-    $next = collect($stages)->firstWhere('kind', 'open') === $stages[0] ? $stages[1] : collect($stages)->firstWhere('kind', 'open');
+    $next = $stages[1];
     app(Pipeline::class)->move($r, $this->b->leader, $next['key'], 'Called them');
     $this->actingAs($this->a->leader)->get('/app/team/report?member='.$this->assistant->ulid)->assertInertia(fn ($p) => $p->where('filters.member', $this->assistant->ulid)
-        ->has('report.out.rows', 1)->where('report.out.rows.0.ourPerson', $this->assistant->name));
-    $this->get('/app/team/report')->assertInertia(fn ($p) => $p->where('report.out.rows.1.stage', $next['label'])
-        ->where('report.changes.0.what', "Moved to {$next['label']} by {$this->b->leader->name}"));
-    $this->get('/app/team/report?network=nope&days=7')->assertInertia(fn ($p) => $p->where('filters.network', null)->where('filters.days', 7)->has('report.out.rows', 2));
+        ->has('report.networks.0.out.rows', 1)->where('report.networks.0.out.rows.0.ourPerson', $this->assistant->name));
+    $short = App\Domains\Network\Teams\TeamReport::short($this->b->leader);
+    $this->get('/app/team/report')->assertInertia(fn ($p) => $p->where('report.networks.0.out.rows.1.stage', $next['label'])->where('report.networks.0.out.rows.1.tone', 's2')
+        ->where('report.changes.0.what', "moved to {$next['label']} by {$short}")->where('report.changes.0.where', 'Holder Solar · Solar Installers Network'));
+    $this->get('/app/team/report?network=nope&days=7')->assertInertia(fn ($p) => $p->where('filters.network', null)->where('filters.days', 7)->has('report.networks.0.out.rows', 2));
+    $this->get('/app/team/report?network=roofing-pros-network')->assertInertia(fn ($p) => $p->where('filters.network', null));
+});
+
+it('exports the same report as a CSV, without contact details', function () {
+    ($this->send)($this->a->leader, $this->cities[1], $this->b->leader);
+    ($this->send)($this->b->leader, $this->cities[0]);
+    $csv = $this->actingAs($this->a->leader)->get('/app/team/report.csv')->assertOk()->assertHeader('Content-Type', 'text/csv; charset=UTF-8')->getContent();
+    $lines = array_map('str_getcsv', array_filter(explode("\n", (string) $csv)));
+    expect($lines[0])->toBe(['Direction', 'Network', 'Client', 'City', 'Our team member', 'Other team', 'Their team member', 'Status', 'Days in status', 'Sent', 'Needs attention'])
+        ->and(count($lines))->toBe(3)->and($lines[1][0])->toBe('Out')->and($lines[1][2])->toBe('Tom Brennan1')->and($lines[2][0])->toBe('In')->and($lines[2][2])->toBe('Tom B.')
+        ->and((string) $csv)->not->toContain('@example.com')->not->toContain('+1435555');
+    $this->actingAs($this->member)->get('/app/team/report.csv')->assertForbidden();
 });
 
 it('is for the leader and assistants only', function () {
@@ -122,11 +138,17 @@ it('emails the leader and assistants at 7am their time, once a day, unless they 
     $mail = Mail::queued(TeamReportMail::class)->first();
     $html = $mail->render();
     expect($mail->envelope()->subject)->toStartWith('Team report for Sender Solar: 1 out, 1 in')
-        ->and($html)->toContain('Referrals out (1 open)')->toContain('Referrals in (1 open)')->toContain('Tom B.')->toContain('Waiting to accept')->toContain('Holder Solar')
+        ->and($html)->toContain('Daily team report')->toContain('Solar Installers Network')->toContain('↗ Out')->toContain('↙ In')->toContain('Tom B.')->toContain('Waiting to accept')->toContain('Holder Solar')
         ->not->toContain('Tom Brennan')->not->toContain('@example.com')->not->toContain('+1435555');
     // Switched off: no email the next day.
     $this->actingAs($this->assistant)->put('/app/settings/notifications', ['matrix' => ['team.daily_report' => ['mail' => false]]])->assertSessionHasNoErrors();
     $this->travelTo($seven->addDay());
     Artisan::call('t2t:team:daily-report');
     Mail::assertQueued(TeamReportMail::class, 3);
+});
+
+it('keeps a CSV cell from running as a spreadsheet formula', function () {
+    $row = ['client' => '=HYPERLINK("x")', 'city' => 'Austin, TX', 'ourPerson' => '+Asha', 'otherTeam' => '@Team', 'otherPerson' => '-1', 'stage' => 'New', 'days' => 2, 'sent' => '1 Dec', 'flags' => []];
+    $csv = App\Domains\Network\Teams\TeamReport::csv(['kpis' => [], 'attention' => [], 'changes' => [], 'networks' => [['name' => 'Solar', 'out' => ['rows' => [$row]], 'in' => ['rows' => []]]]]);
+    expect(str_getcsv(explode("\n", $csv)[1]))->toBe(['Out', 'Solar', '\'=HYPERLINK("x")', 'Austin, TX', "'+Asha", "'@Team", "'-1", 'New', '2', '1 Dec', '']);
 });

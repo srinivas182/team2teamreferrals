@@ -35,16 +35,20 @@ final class SendTeamReports extends Command
             if ($due->isEmpty()) {
                 continue;
             }
-            $built = $report->build($team, ['days' => 30]);
-            if ($built['out']['tiles']['open'] + $built['in']['tiles']['open'] === 0 && $built['changes'] === []) {
-                continue;
-            }
             foreach ($due as $u) {
                 $day = $now->setTimezone($u->timezone ?: 'UTC')->toDateString();
+                if (DB::table('team_report_sends')->where(['user_id' => $u->id, 'team_id' => $team->id, 'day' => $day])->exists()) {
+                    continue;
+                }
+                // Built for each person, so their own referrals read "You" and times are in their time zone.
+                $built = $report->build($team, ['days' => 30], $u);
+                if ($built['kpis']['out'] + $built['kpis']['in'] === 0 && $built['changes'] === []) {
+                    continue;
+                }
                 if (DB::table('team_report_sends')->insertOrIgnore(['user_id' => $u->id, 'team_id' => $team->id, 'day' => $day, 'sent_at' => now()]) !== 1) {
                     continue;
                 }
-                Mail::to((string) $u->email)->queue(new TeamReportMail($team->name, (string) $u->first_name, $built));
+                Mail::to((string) $u->email)->queue(new TeamReportMail($team->name, $now->setTimezone($u->timezone ?: 'UTC')->format('D, j M Y'), $built));
             }
         }
 

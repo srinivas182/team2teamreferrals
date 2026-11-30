@@ -4,6 +4,14 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 
 ## [Unreleased]
 
+### Team report: professional redesign, network by network
+1. **Email** rebuilt as a proper report: dark header with the date, four totals (out, in, closed won, need attention), a "Needs attention" list, then **each network** with its own Out and In tables (client, our member, the other team and their member, a coloured status, days), "Since yesterday" (up to 8), and one "Open full report" button. Email-safe layout for Gmail, Outlook and phones. Built for each person, so their own referrals read "You" and times are in their time zone.
+2. **Page** redesigned: total cards, then a card per network with an Out / In switch, a coloured stage bar with counts, and a clean table (cards on phones). "Needs attention" and "Last 24 hours" (first 8, "Show all") on the right; on phones attention comes first.
+3. **Fixed status colours:** amber waiting to accept; blue, violet, teal and indigo for a network's working stages in order; green won; grey lost or not taken.
+4. **Export CSV** with the same filters (no contact details; cells that would run as spreadsheet formulas are made plain text).
+5. Short flags in tables ("Reply due in 5h", "Over time (limit 7 days)"); the longer wording is in Needs attention.
+6. The team report page is now in the screen checks (`app-team-report`).
+
 ### Team report: every referral out and in, daily at 7am
 1. **New page, Team report** (`/app/team/report`), for team leaders and assistants (in the menu and on the Team page).
    - **Referrals out:** who on the team sent it, to which team and who there has it, where it stands now, and for how long.
