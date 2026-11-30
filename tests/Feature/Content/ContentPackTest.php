@@ -29,25 +29,25 @@ it('DONE WHEN (site): a fresh install publishes finished core pages that pass th
         ($this->aeo)($url);
     }
     $p = ($this->aeo)('/pricing');
-    expect($p['page']['summary'])->toContain('$25 a month')->toContain('1 month free');
+    expect($p['page']['summary'])->toContain('$49 a month platform fee')->toContain('60 free days');
     $menus = $this->get('/blog')->viewData('page')['props']['menus'];
     expect(collect($menus['header'])->pluck(1))->toContain('/how-it-works', '/pricing');
     $llms = $this->get('/llms.txt')->getContent();
-    expect($llms)->toContain('/pricing): Seats start at $25')->not->toMatch('/\{[a-z_]+\}/');
+    expect($llms)->toContain('/pricing): Each city seat has a $49 a month platform fee')->not->toMatch('/\{[a-z_]+\}/');
     expect(file_exists(public_path('illustrations/network.svg')))->toBeTrue()->and(file_exists(public_path('illustrations/steps.svg')))->toBeTrue();
 });
 
 it('takes figures from live settings, so a price change updates the pages and their structured data', function () {
-    ($this->aeo)('/pricing'); // figures cached at $25
+    ($this->aeo)('/pricing'); // figures cached at $49
     foreach (Group::query()->get() as $g) {
-        $g->update(['pricing' => [...$g->pricing, 'seat_price' => 12, 'trial_months' => 2]]); // through the model, as owners and schedules do
+        $g->update(['pricing' => [...$g->pricing, 'seat_price' => 12, 'free_days' => 45]]); // through the model, as owners and schedules do
     }
     $admin = User::factory()->create(['two_factor_secret' => encrypt('S'), 'two_factor_confirmed_at' => now()]);
     $admin->assignRole(Permissions::SUPER_ADMIN);
     $this->actingAs($admin)->post('/admin/billing/settings', ['premium_price' => 21]);
     $this->post('/logout');
     $p = ($this->aeo)('/pricing');
-    expect($p['page']['summary'])->toContain('$12 a month')->toContain('2 months free')
+    expect($p['page']['summary'])->toContain('$12 a month')->toContain('45 free days')
         ->and(json_encode($p['page']['blocks']))->toContain('$21');
     $faq = collect(($this->aeo)('/faq')['seo']['schema'])->firstWhere('@type', 'FAQPage');
     expect(json_encode($faq))->toContain('$12 a month');

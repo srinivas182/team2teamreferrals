@@ -100,10 +100,10 @@ export default function GroupReferrals({
                 </Card>
                 {pausedTeams.length > 0 && (
                     <Card className="space-y-3 p-4 text-sm">
-                        <h2 className="font-semibold">Sharing reward paused ({pausedTeams.length})</h2>
+                        <h2 className="font-semibold">Fee waiver paused ({pausedTeams.length})</h2>
                         <p className="text-muted">
-                            These teams had 3 referrals marked “not a real client” in 90 days, so they earn no free months in this group until the
-                            date shown. Their seats and the referrals they receive are not affected.
+                            These teams had 3 referrals marked “not a real client” in 90 days, so their platform fee isn’t waived in this group until
+                            the date shown. Their seats and the referrals they receive are not affected.
                         </p>
                         <ul className="divide-y divide-line">
                             {pausedTeams.map((t) => (

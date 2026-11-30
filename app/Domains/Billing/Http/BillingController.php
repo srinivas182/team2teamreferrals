@@ -59,7 +59,7 @@ final class BillingController
     private function describe(string $type, int $id, string $name): array
     {
         $acc = DB::table('billing_customers')->where(['owner_type' => $type, 'owner_id' => $id])->first();
-        $seats = Seat::query()->with(['group', 'primary'])->whereNotNull('primary_team_id')->get()
+        $seats = Seat::query()->with(['group.industry', 'primary'])->whereNotNull('primary_team_id')->get()
             ->filter(fn (Seat $s) => BillingAccounts::payerFor($s) === ['type' => $type, 'id' => $id]);
 
         return [
@@ -83,7 +83,8 @@ final class BillingController
             'coupon' => DB::table('coupon_redemptions')->join('coupons', 'coupons.id', '=', 'coupon_redemptions.coupon_id')->where(['owner_type' => $type, 'owner_id' => $id])->where('months_left', '>', 0)->value('coupons.code'),
             'seats' => $seats->map(fn (Seat $s) => ['id' => $s->id, 'cycle' => $s->billing_cycle, 'paidUntil' => $s->annual_paid_until?->toDateString(), 'annual' => \App\Domains\Billing\PricingRules::annualCents($s) / 100,
                 'monthsFree' => (int) data_get($s->group->pricing, 'annual_months_free', 2), 'territory' => $s->territory_name, 'group' => $s->group->name, 'team' => (string) $s->primary?->name, 'status' => $s->status, 'founding' => $s->founding,
-                'price' => (float) data_get($s->group->pricing, 'seat_price', 10), 'trialEnds' => $s->trial_ends_at?->toDateString()])->values(),
+                'price' => (float) \App\Domains\Referrals\SharingReward::settings($s->group)['fee'], 'trialEnds' => $s->trial_ends_at?->toDateString(),
+                'fee' => ['seat' => (string) $s->territory_name] + \App\Domains\Referrals\SharingReward::seatStatus($s)])->values(),
         ];
     }
 

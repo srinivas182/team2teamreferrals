@@ -20,6 +20,7 @@ use Illuminate\Support\Str;
 beforeEach(function () {
     Artisan::call('t2t:locations:import', ['--path' => base_path('tests/fixtures/locations')]);
     Artisan::call('t2t:catalogue:sync');
+    plainFees();
     Notification::fake();
     Storage::fake('private');
     fakeSms();
@@ -48,12 +49,12 @@ beforeEach(function () {
     $this->seat->update(['trial_ends_at' => '2027-01-01 00:00:00']);
     DB::table('billing_customers')->insert(['owner_type' => 'team', 'owner_id' => $this->team->id, 'stripe_customer_id' => 'cus_1', 'payment_method_id' => 'pm_1', 'created_at' => now(), 'updated_at' => now()]);
     $this->offer = fn (Seat $seat, string $when) => DB::table('referrals')->insert(['ulid' => strtolower((string) Str::ulid()), 'group_id' => $seat->group_id, 'seat_id' => $seat->id,
-        'sender_team_id' => $seat->primary_team_id, 'sender_user_id' => $this->team->leader_id, 'receiver_team_id' => $seat->primary_team_id, 'routed_to' => 'holder', 'status' => 'sent',
+        'sender_team_id' => $seat->primary_team_id, 'sender_user_id' => $this->team->leader_id, 'receiver_team_id' => $seat->primary_team_id, 'routed_to' => 'holder', 'status' => 'declined',
         'client_name' => 'C', 'answers' => '{}', 'consent_at' => $when, 'consent_method' => 'sender_attested', 'consent_text' => 'x', 'respond_by' => $when, 'created_at' => $when, 'updated_at' => $when]);
     $this->last = fn () => DB::table('invoices')->latest('id')->first();
 });
 
-it('bills an annual plan at 10 months, starts it once paid, and credits a month earned by the sharing reward', function () {
+it('bills an annual plan at 10 months, starts it once paid, and keeps it flat whatever the team sends', function () {
     $this->actingAs($this->team->leader)->post("/app/billing/team/seats/{$this->seat->id}/cycle", ['cycle' => 'annual'])->assertSessionHas('status', 'cycle-annual');
     ($this->offer)($this->seat, '2027-01-10 12:00:00');
     app(Invoicing::class)->run('2027-01');
@@ -61,16 +62,13 @@ it('bills an annual plan at 10 months, starts it once paid, and credits a month 
     expect((int) $inv->total_cents)->toBe(2500 + 25000)->and(json_decode((string) $inv->lines, true)[1]['description'])->toContain('annual plan, Feb 2027 to Jan 2028 (2 months free)')
         ->and($this->seat->fresh()->annual_paid_until->toDateString())->toBe('2028-01-31');
 
-    // A good referral sent in January: February is already covered by the plan, so it becomes a credit of 1/12.
+    // A good referral sent in January: the yearly plan is a flat price, so nothing is billed or credited.
     $other = Team::forLeader(User::factory()->create());
     DB::table('referrals')->insert(['ulid' => strtolower((string) Str::ulid()), 'group_id' => $this->g->id, 'seat_id' => $this->seat->id, 'sender_team_id' => $this->team->id, 'sender_user_id' => $this->team->leader_id,
         'receiver_team_id' => $other->id, 'routed_to' => 'holder', 'status' => 'accepted', 'client_name' => 'C', 'answers' => '{}', 'consent_at' => '2027-01-12 10:00:00', 'consent_method' => 'sender_attested',
         'consent_text' => 'x', 'respond_by' => '2027-01-12 10:00:00', 'accepted_at' => '2027-01-12 11:00:00', 'first_contact_at' => '2027-01-12 12:00:00', 'created_at' => '2027-01-12 10:00:00', 'updated_at' => '2027-01-12 10:00:00']);
     app(Invoicing::class)->run('2027-02');
-    expect(DB::table('invoices')->count())->toBe(1)->and((int) DB::table('billing_credits')->value('amount_cents'))->toBe(2083)
-        ->and((string) DB::table('billing_credits')->value('reason'))->toContain('sharing reward for referrals sent in January');
-    app(Invoicing::class)->run('2027-02');
-    expect(DB::table('billing_credits')->count())->toBe(1);
+    expect(DB::table('invoices')->count())->toBe(1)->and(DB::table('billing_credits')->count())->toBe(0);
 });
 
 it('applies multi-city discounts per network', function () {

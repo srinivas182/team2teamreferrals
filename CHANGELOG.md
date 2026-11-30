@@ -4,6 +4,23 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 
 ## [Unreleased]
 
+### Platform fee: free while you share (replaces the monthly sharing reward)
+1. **New model.** Each seat has a monthly platform fee (default $49). There's no fee on any day the team has sent the group's minimum of qualified referrals (default 1) in the group's look-back days (default 60). A qualified referral is one the other team accepts and contacts, and nobody marks "not a real client". A referral still waiting on the other team counts while it waits (up to 14 days).
+2. **Charged by the day.** Billing is still monthly in arrears, but it checks each day, so a team pays only for the days it wasn't covered. The invoice line says how many days were charged and why the rest were free.
+3. **Group settings (super admin, per group and in bulk):** platform fee, founding price, free days for a new team (default 60, replaces the trial in months), minimum qualified referrals, look-back days, reminder interval (default 20 days), and "no fee while the group has fewer than N teams" (default 5, 0 = off). Fields left out of a change keep their current values.
+4. **Reminders.** A new daily job (09:15) emails and notifies the team:
+   - every N days since its last qualified referral (or since it took the seat): where it stands and the date to send by;
+   - 7 days before the fee would start: a last-chance reminder;
+   - the day the fee starts: one notice, until the team sends again.
+   Each is sent once. Not sent for yearly plans, small groups or paused teams. The old free-days-ending emails now go only to groups where sending doesn't waive the fee.
+5. **Small groups.** While a group has fewer teams than its number, nobody in it pays, in any tier.
+6. **Yearly plan kept.** It's a flat price paid in advance (12 months less the months free) and isn't waived; referrals no longer add a credit.
+7. **Tiers unchanged.** Waiving the fee for sending is only possible in Tier A (real estate included). Tier B and C groups get the free days and the small-group rule, and pay the fee after that.
+8. **Pauses.** Three "not a real client" marks in 90 days now pause the fee waiver in that group (same lift, keep and remove actions for owners).
+9. **Screens.** Dashboard and Billing page show each seat's status ("No platform fee until 9 May ✓", "$49 a month platform fee applies", referrals waiting). Join, invitation, offer, group and directory pages show the free days and the group's own rule. Admin group pricing has a "No fee while sending" section. The per-referral fee card is now titled "Platform fee on referral fees" so the two aren't confused.
+10. **Copy.** Pricing, FAQ/AEO answers, help articles, terms draft and notifications describe the new model. Saved pages that still say "{trial_months} months" now read as free days.
+11. **Migration.** Adds `fee_reminders`, converts every group's trial to 60 free days, adds the new settings and moves groups still on $25 to $49.
+
 ### Referral quality: fair pauses and a public track record
 1. **Pauses count per group.** Three "not a real client" marks in 90 days pause the sharing reward only in the group where they happened. The team's seat and the referrals it receives are not affected.
 2. **Polite messages.**

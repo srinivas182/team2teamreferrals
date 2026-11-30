@@ -16,7 +16,7 @@ import { Input } from '@/components/ui/field';
 import { AdminLayout } from '@/layouts/AdminLayout';
 import { tierInfo, tierTone } from '@/pages/admin/industries/Index';
 import { useUrlFilters } from '@/lib/filters';
-import { cn, money, months } from '@/lib/utils';
+import { cn, days, freeDays, money } from '@/lib/utils';
 import type { Seo } from '@/types/seo';
 
 type Group = {
@@ -27,7 +27,16 @@ type Group = {
     private: boolean;
     region: string | null;
     industry: { slug: string | null; name: string | null; tier: string | null };
-    pricing: { seat_price: number; founding_price: number; trial_months: number; sharing_reward: boolean; annual_months_free: number };
+    pricing: {
+        seat_price: number;
+        founding_price: number;
+        free_days?: number;
+        trial_months?: number;
+        window_days?: number;
+        min_referrals?: number;
+        sharing_reward: boolean;
+        annual_months_free: number;
+    };
     rules: { accept_hours: number; company_cap_pct: number; challenge_days: number };
     pendingApplications: number;
     referrals: number;
@@ -56,10 +65,14 @@ export default function GroupsIndex({
         when: 'now',
         effective_on: '',
         values: {
-            seat_price: 10,
-            founding_price: 10,
-            trial_months: 3,
-            sharing_reward: false,
+            seat_price: 49,
+            founding_price: 49,
+            free_days: 60,
+            window_days: 60,
+            min_referrals: 1,
+            reminder_days: 20,
+            small_group_teams: 5,
+            sharing_reward: true,
             annual_months_free: 2,
             discounts: { '2': 0, '5': 0, '20': 0 },
         },
@@ -106,11 +119,11 @@ export default function GroupsIndex({
             <Dialog open={pricing} onOpenChange={setPricing}>
                 <DialogContent
                     title={`Set pricing for ${selected.length} groups`}
-                    description="Each group gets this pricing. Only Tier A groups can have the sharing reward."
+                    description="Each group gets this pricing. Only Tier A groups can waive the fee for sending referrals."
                 >
                     <div className="space-y-4">
                         <div className="grid grid-cols-2 gap-3">
-                            <Field label="Seat price / month">
+                            <Field label="Platform fee / month">
                                 <TextInput
                                     type="number"
                                     value={bulk.data.values.seat_price}
@@ -124,11 +137,39 @@ export default function GroupsIndex({
                                     onChange={(e) => bulk.setData('values', { ...bulk.data.values, founding_price: +e.target.value })}
                                 />
                             </Field>
-                            <Field label="Free trial (months)">
+                            <Field label="Free days">
                                 <TextInput
                                     type="number"
-                                    value={bulk.data.values.trial_months}
-                                    onChange={(e) => bulk.setData('values', { ...bulk.data.values, trial_months: +e.target.value })}
+                                    value={bulk.data.values.free_days}
+                                    onChange={(e) => bulk.setData('values', { ...bulk.data.values, free_days: +e.target.value })}
+                                />
+                            </Field>
+                            <Field label="Min. qualified referrals">
+                                <TextInput
+                                    type="number"
+                                    value={bulk.data.values.min_referrals}
+                                    onChange={(e) => bulk.setData('values', { ...bulk.data.values, min_referrals: +e.target.value })}
+                                />
+                            </Field>
+                            <Field label="In the last (days)">
+                                <TextInput
+                                    type="number"
+                                    value={bulk.data.values.window_days}
+                                    onChange={(e) => bulk.setData('values', { ...bulk.data.values, window_days: +e.target.value })}
+                                />
+                            </Field>
+                            <Field label="Remind every (days)">
+                                <TextInput
+                                    type="number"
+                                    value={bulk.data.values.reminder_days}
+                                    onChange={(e) => bulk.setData('values', { ...bulk.data.values, reminder_days: +e.target.value })}
+                                />
+                            </Field>
+                            <Field label="No fee below (teams)">
+                                <TextInput
+                                    type="number"
+                                    value={bulk.data.values.small_group_teams}
+                                    onChange={(e) => bulk.setData('values', { ...bulk.data.values, small_group_teams: +e.target.value })}
                                 />
                             </Field>
                             <Field label="Annual: months free">
@@ -145,7 +186,7 @@ export default function GroupsIndex({
                                 checked={bulk.data.values.sharing_reward}
                                 onChange={(e) => bulk.setData('values', { ...bulk.data.values, sharing_reward: e.target.checked })}
                             />{' '}
-                            Sharing reward (send a good referral in a month, next month free)
+                            No fee while sending (Tier A only)
                         </label>
                         <div className="grid grid-cols-2 gap-3">
                             <Field label="When">
@@ -314,11 +355,13 @@ export default function GroupsIndex({
                                     onChange={(e) => setSelected(e.target.checked ? shown.map((g) => g.slug) : [])}
                                 />
                             </th>
-                            {['Group', 'Industry', 'Tier', 'Referrals', 'Seat price', 'Trial', 'Sharing reward', 'Rules', 'Status'].map((h) => (
-                                <th key={h} scope="col" className="px-4 py-3 font-medium">
-                                    {h}
-                                </th>
-                            ))}
+                            {['Group', 'Industry', 'Tier', 'Referrals', 'Platform fee', 'Free days', 'No fee while sending', 'Rules', 'Status'].map(
+                                (h) => (
+                                    <th key={h} scope="col" className="px-4 py-3 font-medium">
+                                        {h}
+                                    </th>
+                                ),
+                            )}
                         </tr>
                     </thead>
                     <tbody>
@@ -362,8 +405,16 @@ export default function GroupsIndex({
                                 <td className="px-4 py-3 tabular">
                                     {money(g.pricing.seat_price)} <span className="text-muted">· founding {money(g.pricing.founding_price)}</span>
                                 </td>
-                                <td className="px-4 py-3">{months(g.pricing.trial_months)}</td>
-                                <td className="px-4 py-3">{g.pricing.sharing_reward ? <Badge tone="success">On</Badge> : <Badge>Off</Badge>}</td>
+                                <td className="px-4 py-3">{days(freeDays(g.pricing))}</td>
+                                <td className="px-4 py-3">
+                                    {g.pricing.sharing_reward ? (
+                                        <Badge tone="success">
+                                            {g.pricing.min_referrals ?? 1} in {g.pricing.window_days ?? 60} days
+                                        </Badge>
+                                    ) : (
+                                        <Badge>Off</Badge>
+                                    )}
+                                </td>
                                 <td className="px-4 py-3 text-muted">
                                     Accept in {g.rules.accept_hours} h · cap {g.rules.company_cap_pct}% · challenge after {g.rules.challenge_days}{' '}
                                     days

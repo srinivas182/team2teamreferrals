@@ -170,9 +170,9 @@ it('puts referral quality in the trust score with counts, and shows the track re
     $page->assertOk()->assertInertia(fn ($p) => $p->where('record.trust.parts.quality', ['items' => 4, 'good' => 3]));
 });
 
-it('shows the sharing reward progress on the dashboard', function () {
-    $this->actingAs($this->a->leader)->get('/app')->assertInertia(fn ($p) => $p->where('sharing.0.group', 'Solar Installers Network')->where('sharing.0.nextFree', false));
+it('shows the platform fee status on the dashboard', function () {
+    $this->actingAs($this->a->leader)->get('/app')->assertInertia(fn ($p) => $p->where('sharing.0.group', 'Solar Installers Network')->where('sharing.0.feeFree', true)->has('sharing.0.reason'));
     $r = ($this->sendAccepted)();
     $r->forceFill(['first_contact_at' => now()])->save();
-    $this->actingAs($this->a->leader)->get('/app')->assertInertia(fn ($p) => $p->where('sharing.0.sent', 1)->where('sharing.0.nextFree', true));
+    $this->actingAs($this->a->leader)->get('/app')->assertInertia(fn ($p) => $p->where('sharing.0.sent', 1)->where('sharing.0.feeFree', true));
 });

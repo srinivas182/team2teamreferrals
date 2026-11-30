@@ -42,7 +42,7 @@ enum Tier: string
     }
 
     /**
-     * The sharing reward (a free month for sending a good referral) is something of value given for a referral, so
+     * The fee waiver (no platform fee while sending good referrals) is something of value given for a referral, so
      * only Tier A allows it: Tier B forbids anything of value for referrals, Tier C needs fees that don't depend on them.
      */
     public function allowsSharingReward(): bool

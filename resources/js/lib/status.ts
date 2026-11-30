@@ -87,7 +87,7 @@ const messages: Record<string, string> = {
     'not-real-marked': 'Marked not a real client. It won’t count against your scores, and the sending team has been told.',
     'not-real-disputed': 'Sent to the group owner to review.',
     'not-real-decided': 'Decision saved.',
-    'sharing-pause-lift': 'Pause lifted. The team’s sharing reward is back on and its count starts again.',
+    'sharing-pause-lift': 'Pause lifted. The team’s fee waiver is back on and its count starts again.',
     'sharing-pause-keep': 'Pause kept. It ends by itself on its date.',
     'sharing-pause-remove': 'Team removed from the group. Its seats were offered to the next teams.',
     'referral-assigned': 'Assigned. Your teammate has been told and can see the client’s full details.',

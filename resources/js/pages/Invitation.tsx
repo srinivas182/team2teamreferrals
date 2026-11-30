@@ -6,11 +6,11 @@ import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { PublicLayout } from '@/layouts/PublicLayout';
-import { money, months } from '@/lib/utils';
+import { days, money } from '@/lib/utils';
 import type { SharedProps } from '@/types/auth';
 import type { Seo } from '@/types/seo';
 
-type Invite = { token: string; email: string; territory: string; group: string; industry: string; price: number; trial: number; expires: string };
+type Invite = { token: string; email: string; territory: string; group: string; industry: string; price: number; freeDays: number; expires: string };
 
 export default function Invitation({ invite, billing, seo }: { invite: Invite | null; billing: ClaimBilling | null; seo: Seo }) {
     const { auth, errors } = usePage<SharedProps & { errors: Record<string, string> }>().props;
@@ -27,7 +27,7 @@ export default function Invitation({ invite, billing, seo }: { invite: Invite | 
                         <ul className="mt-6 space-y-2 text-sm">
                             {[
                                 `One verified ${invite.industry.toLowerCase()} pro per territory`,
-                                `${months(invite.trial)} free, then ${money(invite.price)} a month`,
+                                `${days(invite.freeDays)} free, then a ${money(invite.price)} a month platform fee`,
                                 'Send and receive tracked referrals across the country',
                             ].map((t) => (
                                 <li key={t} className="flex gap-2">

@@ -170,7 +170,7 @@ final class SeatController
 
         return Inertia::render('Invitation', [
             'invite' => $invite && $seat ? ['token' => $token, 'email' => (string) $invite->email, 'territory' => $seat->territory_name, 'group' => $seat->group->name, 'industry' => $seat->group->industry->name,
-                'price' => (int) ($seat->group->pricing['seat_price'] ?? 25), 'trial' => (int) ($seat->group->pricing['trial_months'] ?? 1), 'expires' => (string) $invite->expires_at] : null,
+                'price' => \App\Domains\Referrals\SharingReward::settings($seat->group)['fee'], 'freeDays' => \App\Domains\Referrals\SharingReward::settings($seat->group)['free_days'], 'expires' => (string) $invite->expires_at] : null,
             'billing' => $seat !== null && $request->user() instanceof User ? self::billing(Team::of($request->user()), $seat->group) : null,
             'seo' => (new SeoData(title: 'Your invitation', description: 'Team to Team Referrals', index: false))->toArray(),
         ]);
@@ -189,20 +189,22 @@ final class SeatController
      * when the first charge would be if the seat started today. Billing is monthly in arrears, so it's the 1st of the
      * month after the trial ends.
      *
-     * @return array{stripeKey: ?string, card: array{brand: string, last4: string, payer: string}|null, trialMonths: int, price: int, unit: string, firstCharge: string, reward: bool}
+     * @return array{stripeKey: ?string, card: array{brand: string, last4: string, payer: string}|null, freeDays: int, price: int, unit: string, firstCharge: string, reward: bool, rule: ?string, smallGroup: bool, smallGroupTeams: int}
      */
     public static function billing(?Team $team, Group $group): array
     {
         $stripe = app(\App\Domains\Platform\Payments\Stripe::class);
-        $trial = (int) ($group->pricing['trial_months'] ?? 1);
+        $s = \App\Domains\Referrals\SharingReward::settings($group);
+        $reward = \App\Domains\Referrals\SharingReward::on($group);
 
         return [
             'stripeKey' => $stripe->connected() ? $stripe->publishableKey() : null,
             'card' => $team !== null ? \App\Domains\Billing\BillingAccounts::cardFor($team) : null,
-            'trialMonths' => $trial, 'price' => (int) ($group->pricing['seat_price'] ?? 25),
+            'freeDays' => $s['free_days'], 'price' => $s['fee'],
             'unit' => ['city' => 'city', 'county' => 'county', 'metro' => 'metro area', 'state' => 'state'][$group->industry->territory_unit] ?? 'city',
-            'firstCharge' => now()->addMonths($trial)->addMonthNoOverflow()->startOfMonth()->toFormattedDateString(),
-            'reward' => (bool) ($group->pricing['sharing_reward'] ?? false) && $group->industry->tier->allowsSharingReward(),
+            'firstCharge' => now()->addDays($s['free_days'])->addMonthNoOverflow()->startOfMonth()->toFormattedDateString(),
+            'reward' => $reward, 'rule' => $reward ? \App\Domains\Referrals\SharingReward::text($group) : null,
+            'smallGroup' => \App\Domains\Referrals\SharingReward::smallGroup($group), 'smallGroupTeams' => $s['small_group_teams'],
         ];
     }
 
@@ -210,7 +212,7 @@ final class SeatController
     public static function requireCard(Team $team): void
     {
         if (app(\App\Domains\Platform\Payments\Stripe::class)->connected() && \App\Domains\Billing\BillingAccounts::cardFor($team) === null) {
-            throw \Illuminate\Validation\ValidationException::withMessages(['card' => 'Add a card to claim this seat. It isn’t charged until your free trial ends.']);
+            throw \Illuminate\Validation\ValidationException::withMessages(['card' => 'Add a card to claim this seat. It isn’t charged during your free days.']);
         }
     }
 

@@ -43,7 +43,8 @@ it('takes a card when claiming a city, reuses it for the next one, and says when
     ($this->stripeOn)();
     $team = Team::forLeader(User::factory()->create());
     $this->actingAs($team->leader)->get('/app/groups/solar-installers-network/apply')->assertInertia(fn ($p) => $p->where('billing.stripeKey', 'pk_test_123')->where('billing.card', null)
-        ->where('billing.reward', true)->where('billing.firstCharge', now()->addMonths(1)->addMonthNoOverflow()->startOfMonth()->toFormattedDateString()));
+        ->where('billing.reward', true)->where('billing.freeDays', 60)->where('billing.price', 49)->where('billing.rule', fn ($r) => str_contains($r, 'in any 60 days'))
+        ->where('billing.firstCharge', now()->addDays(60)->addMonthNoOverflow()->startOfMonth()->toFormattedDateString()));
     $this->post('/app/groups/solar-installers-network/apply', ['city_id' => $this->cities[2]->id, 'license_number' => 'L'])->assertSessionHasErrors('card');
     ($this->card)($team);
     $this->post('/app/groups/solar-installers-network/apply', ['city_id' => $this->cities[2]->id, 'license_number' => 'L'])->assertSessionHasNoErrors();
@@ -54,8 +55,8 @@ it('takes a card when claiming a city, reuses it for the next one, and says when
     $this->actingAs($other->leader)->post('/app/groups/solar-installers-network/apply', ['city_id' => $this->cities[3]->id, 'license_number' => 'L'])->assertSessionHasNoErrors();
 });
 
-it('starts Tier A groups at $25 with the sharing reward on, and Tier B and C groups with it off', function () {
-    expect(Group::defaultPricing($this->g->industry))->toMatchArray(['seat_price' => 25, 'founding_price' => 25, 'trial_months' => 1, 'sharing_reward' => true]);
+it('starts Tier A groups at a $49 platform fee with 60 free days and the fee waived for sending, and Tier B and C groups with the waiver off', function () {
+    expect(Group::defaultPricing($this->g->industry))->toMatchArray(['seat_price' => 49, 'founding_price' => 49, 'free_days' => 60, 'window_days' => 60, 'min_referrals' => 1, 'reminder_days' => 20, 'small_group_teams' => 5, 'sharing_reward' => true]);
     $mortgage = App\Domains\Network\Industries\Models\Industry::where('slug', 'mortgage')->firstOrFail();
     $hospice = App\Domains\Network\Industries\Models\Industry::where('slug', 'hospice')->firstOrFail();
     expect(Group::defaultPricing($mortgage)['sharing_reward'])->toBeFalse()->and(Group::defaultPricing($hospice)['sharing_reward'])->toBeFalse();
@@ -120,16 +121,16 @@ it('doesn’t lock a team that still has a paid seat', function () {
     $this->actingAs($team->leader)->get('/app')->assertOk();
 });
 
-it('asks for a card when accepting an invitation or a waitlist offer, and gives every group a 1-month trial', function () {
+it('asks for a card when accepting an invitation or a waitlist offer, and gives every group 60 free days', function () {
     ($this->stripeOn)();
-    expect(Group::defaultPricing($this->g->industry)['trial_months'])->toBe(1);
+    expect(Group::defaultPricing($this->g->industry)['free_days'])->toBe(60);
     $owner = User::factory()->create();
     DB::table('group_owners')->insert(['group_id' => $this->g->id, 'user_id' => $owner->id, 'created_at' => now(), 'updated_at' => now()]);
     $invited = User::factory()->create(['email' => 'invited@example.com']);
     $seat = Seat::query()->create(['group_id' => $this->g->id, 'territory_type' => 'city', 'territory_id' => $this->cities[2]->id, 'territory_name' => 'Austin, TX']);
     $token = Illuminate\Support\Str::random(48);
     DB::table('seat_invites')->insert(['group_id' => $this->g->id, 'seat_id' => $seat->id, 'email' => 'invited@example.com', 'token_hash' => hash('sha256', $token), 'expires_at' => now()->addDays(14), 'invited_by' => $owner->id, 'created_at' => now(), 'updated_at' => now()]);
-    $this->actingAs($invited)->get("/invites/{$token}")->assertInertia(fn ($p) => $p->where('billing.card', null)->where('billing.trialMonths', 1));
+    $this->actingAs($invited)->get("/invites/{$token}")->assertInertia(fn ($p) => $p->where('billing.card', null)->where('billing.freeDays', 60));
     $this->post("/invites/{$token}/accept")->assertSessionHasErrors('card');
     ($this->card)(Team::of($invited) ?? Team::forLeader($invited));
     $this->post("/invites/{$token}/accept")->assertSessionHasNoErrors();

@@ -38,7 +38,7 @@ final class GroupReferralsController
             'rows' => ReferralLedger::rows($q, $page, self::PER_PAGE, ReferralLedger::fullNames($user), $totals['count']),
             // "Not a real client" calls the sender asked the owner to review.
             'notRealReviews' => \App\Domains\Referrals\NotRealClients::pending($group),
-            // Teams whose sharing reward is paused here, to lift, keep or remove.
+            // Teams whose fee waiver is paused here, to lift, keep or remove.
             'pausedTeams' => \App\Domains\Referrals\SharingReward::pausedIn($group),
             'seo' => SeoData::private('Referrals · '.$group->name)->toArray(),
         ]);
@@ -66,7 +66,7 @@ final class GroupReferralsController
         return back()->with('status', 'not-real-decided');
     }
 
-    /** Lift, keep or remove for a team whose sharing reward is paused in this group. */
+    /** Lift, keep or remove for a team whose fee waiver is paused in this group. */
     public function sharingPause(Request $request, Group $group, int $team, \App\Domains\Referrals\NotRealClients $notReal): \Illuminate\Http\RedirectResponse
     {
         $user = $this->authorize($request, $group);

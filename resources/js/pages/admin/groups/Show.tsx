@@ -16,7 +16,11 @@ import type { Seo } from '@/types/seo';
 type Pricing = {
     seat_price: number;
     founding_price: number;
-    trial_months: number;
+    free_days: number;
+    window_days: number;
+    min_referrals: number;
+    reminder_days: number;
+    small_group_teams: number;
     sharing_reward: boolean;
     annual_months_free: number;
     discounts: Record<string, number>;
@@ -264,16 +268,61 @@ export default function GroupShow({
                 <div className="grid gap-6 xl:grid-cols-[1.3fr_1fr]">
                     <Card className="space-y-5 p-6">
                         <div className="grid gap-4 sm:grid-cols-3">
-                            <Field label="Seat price / month" error={errs(pricing, 'seat_price')}>
+                            <Field label="Platform fee / month ($)" error={errs(pricing, 'seat_price')}>
                                 <Input type="number" value={p.seat_price} onChange={(e) => setP('seat_price', +e.target.value)} />
                             </Field>
                             <Field label="Founding price" error={errs(pricing, 'founding_price')}>
                                 <Input type="number" value={p.founding_price} onChange={(e) => setP('founding_price', +e.target.value)} />
                             </Field>
-                            <Field label="Free trial (months)" error={errs(pricing, 'trial_months')}>
-                                <Input type="number" value={p.trial_months} onChange={(e) => setP('trial_months', +e.target.value)} />
+                            <Field label="Free days for a new team" error={errs(pricing, 'free_days')}>
+                                <Input type="number" value={p.free_days} onChange={(e) => setP('free_days', +e.target.value)} />
                             </Field>
                         </div>
+                        <fieldset className="space-y-3 rounded-lg border border-line p-4">
+                            <legend className="px-1 text-sm font-semibold">No fee while sending</legend>
+                            <label className="flex items-start gap-3 text-sm">
+                                <input
+                                    type="checkbox"
+                                    className="mt-1"
+                                    disabled={!g.industry.rewardAllowed}
+                                    checked={p.sharing_reward && g.industry.rewardAllowed}
+                                    onChange={(e) => setP('sharing_reward', e.target.checked)}
+                                />
+                                <span>
+                                    <strong>Waive the fee for teams that send referrals.</strong> A referral qualifies once the other team accepts it
+                                    and contacts the client. Billing checks each day, so a team only pays for days it wasn’t covered.
+                                    {!g.industry.rewardAllowed && (
+                                        <span className="block text-muted">
+                                            Only for Tier A: Tier B rules forbid anything of value for referrals, and Tier C fees can’t depend on
+                                            them.
+                                        </span>
+                                    )}
+                                </span>
+                            </label>
+                            {errs(pricing, 'sharing_reward') && <p className="text-sm text-danger">{errs(pricing, 'sharing_reward')}</p>}
+                            <div className="grid gap-4 sm:grid-cols-3">
+                                <Field label="Minimum qualified referrals" error={errs(pricing, 'min_referrals')}>
+                                    <Input type="number" value={p.min_referrals} onChange={(e) => setP('min_referrals', +e.target.value)} />
+                                </Field>
+                                <Field label="In the last (days)" error={errs(pricing, 'window_days')}>
+                                    <Input type="number" value={p.window_days} onChange={(e) => setP('window_days', +e.target.value)} />
+                                </Field>
+                                <Field label="Remind every (days)" error={errs(pricing, 'reminder_days')}>
+                                    <Input type="number" value={p.reminder_days} onChange={(e) => setP('reminder_days', +e.target.value)} />
+                                </Field>
+                            </div>
+                            <p className="text-xs text-muted">
+                                Teams also get a last reminder 7 days before the fee would start, and a note the day it starts.
+                            </p>
+                        </fieldset>
+                        <Field label="No fee for anyone while the group has fewer than (teams, 0 = off)" error={errs(pricing, 'small_group_teams')}>
+                            <Input
+                                type="number"
+                                value={p.small_group_teams}
+                                onChange={(e) => setP('small_group_teams', +e.target.value)}
+                                className="max-w-32"
+                            />
+                        </Field>
                         <div className="grid gap-3 sm:grid-cols-3">
                             {['2', '5', '20'].map((k) => (
                                 <Field
@@ -298,25 +347,6 @@ export default function GroupShow({
                                 className="max-w-32"
                             />
                         </Field>
-                        <label className="flex items-start gap-3 text-sm">
-                            <input
-                                type="checkbox"
-                                className="mt-1"
-                                disabled={!g.industry.rewardAllowed}
-                                checked={p.sharing_reward && g.industry.rewardAllowed}
-                                onChange={(e) => setP('sharing_reward', e.target.checked)}
-                            />
-                            <span>
-                                <strong>Sharing reward:</strong> a team that sends at least one referral in a month that the other team accepts and
-                                contacts gets its seat free the next month (one free month at most each month).
-                                {!g.industry.rewardAllowed && (
-                                    <span className="block text-muted">
-                                        Only for Tier A: Tier B rules forbid anything of value for referrals, and Tier C fees can’t depend on them.
-                                    </span>
-                                )}
-                            </span>
-                        </label>
-                        {errs(pricing, 'sharing_reward') && <p className="text-sm text-danger">{errs(pricing, 'sharing_reward')}</p>}
                         <When
                             when={pricing.data.when}
                             date={pricing.data.effective_on}
@@ -336,15 +366,16 @@ export default function GroupShow({
                                     {money(p.seat_price)}
                                     <span className="text-base font-normal text-muted">
                                         {' '}
-                                        / {g.industry.terms.referral === 'referral' ? 'city' : 'seat'} / month
+                                        / {g.industry.terms.referral === 'referral' ? 'city' : 'seat'} / month platform fee
                                     </span>
                                 </div>
                                 <ul className="mt-3 space-y-1.5 text-sm">
                                     {[
-                                        firstFree(p.trial_months),
+                                        firstFree(p.free_days),
                                         p.sharing_reward && g.industry.rewardAllowed
-                                            ? 'Send a good referral in a month, next month free'
-                                            : 'Billed monthly after the trial',
+                                            ? `$0 while you send ${p.min_referrals === 1 ? 'a referral' : `${p.min_referrals} referrals`} in any ${p.window_days} days`
+                                            : 'Billed monthly after the free days',
+                                        ...(p.small_group_teams > 0 ? [`No fee while the group has fewer than ${p.small_group_teams} teams`] : []),
                                         `Founding members: ${money(p.founding_price)}, locked`,
                                         `Annual billing: ${p.annual_months_free} months free`,
                                     ].map((t) => (
@@ -362,10 +393,12 @@ export default function GroupShow({
                                 <h2 className="font-semibold">Who this change affects</h2>
                                 <p className="mt-1 text-muted">
                                     {affected.seats === 0
-                                        ? 'No seats yet, so nobody is affected. Seats open in the next sprint; this will then show trial and paying seats.'
-                                        : `${affected.seats} seats: ${affected.trial} on trial, ${affected.paying} paying. New prices apply from each seat’s next billing date.`}
+                                        ? 'No seats yet, so nobody is affected. Seats open in the next sprint; this will then show seats in their free days and paying seats.'
+                                        : `${affected.seats} seats: ${affected.trial} in their free days, ${affected.paying} paying. New prices apply from each seat’s next billing date.`}
                                 </p>
-                                <p className="mt-2 text-muted">Projected monthly revenue after trials: {money(affected.paying * p.seat_price)}</p>
+                                <p className="mt-2 text-muted">
+                                    Most it could bring in each month (if nobody sends): {money(affected.paying * p.seat_price)}
+                                </p>
                             </div>
                         </Card>
                         <PlatformFeeCard slug={g.slug} fee={platformFee} />
@@ -632,7 +665,7 @@ function PlatformFeeCard({ slug, fee }: { slug: string; fee: Props['platformFee'
     if (!fee.allowed) {
         return (
             <Card className="p-5 text-sm">
-                <h3 className="font-semibold">Platform fee</h3>
+                <h3 className="font-semibold">Platform fee on referral fees</h3>
                 <p className="mt-1 text-muted">None: this industry’s tier doesn’t allow fees tied to referrals.</p>
             </Card>
         );
@@ -641,7 +674,7 @@ function PlatformFeeCard({ slug, fee }: { slug: string; fee: Props['platformFee'
     return (
         <Card className="space-y-3 p-5 text-sm">
             <div className="flex items-center gap-2">
-                <h3 className="font-semibold">Platform fee</h3>
+                <h3 className="font-semibold">Platform fee on referral fees</h3>
                 <Badge tone={active ? 'success' : 'neutral'} className="ml-auto">
                     {active ? 'Charging' : 'Off'}
                 </Badge>

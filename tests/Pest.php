@@ -69,3 +69,20 @@ function tableNames(): array
 {
     return collect(Illuminate\Support\Facades\Schema::getTables())->pluck('name')->reject(fn ($t) => str_starts_with($t, 'sqlite_'))->values()->all();
 }
+
+/**
+ * Bill a group the simple way for tests about invoicing mechanics: a flat $25 fee and no small-group waiver
+ * (test groups have only a team or two, which would otherwise pay nothing).
+ *
+ * @param  array<string, mixed>  $over
+ */
+function plainFee(App\Domains\Network\Groups\Models\Group $group, array $over = []): void
+{
+    $group->forceFill(['pricing' => [...$group->pricing, 'seat_price' => 25, 'founding_price' => 25, 'small_group_teams' => 0, ...$over]])->save();
+}
+
+/** plainFee for every group. */
+function plainFees(array $over = []): void
+{
+    App\Domains\Network\Groups\Models\Group::query()->get()->each(fn ($g) => plainFee($g, $over));
+}
