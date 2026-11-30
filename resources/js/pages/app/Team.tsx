@@ -168,6 +168,11 @@ export default function Team({
                                     See how each member is doing
                                 </Link>
                             )}
+                            {canEdit && (
+                                <Link href="/app/team/report" className="text-sm font-medium text-primary hover:underline">
+                                    Team report
+                                </Link>
+                            )}
                             {teamTrained && (
                                 <Badge tone="success" className="ml-auto">
                                     Network trained

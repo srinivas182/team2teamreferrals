@@ -20,6 +20,7 @@ final class NetworkServiceProvider extends ServiceProvider
             $s->command('t2t:groups:scheduled')->dailyAt('06:00')->onOneServer();
             // Hourly so 72-hour offers pass on promptly; grace and release use whole days.
             $s->command('t2t:seats:lifecycle')->hourly()->onOneServer();
+            $s->command('t2t:team:daily-report')->hourlyAt(2)->onOneServer();
             $s->command('t2t:licenses:reminders')->dailyAt('07:00')->onOneServer();
             $s->command('t2t:onboarding:nudges')->dailyAt('15:00')->onOneServer();
             $s->command('t2t:training:reminders')->dailyAt('15:30')->onOneServer();
@@ -64,7 +65,7 @@ final class NetworkServiceProvider extends ServiceProvider
         }
         $this->loadRoutesFrom(__DIR__.'/routes.php');
         if ($this->app->runningInConsole()) {
-            $this->commands([ImportLocations::class, ImportMetros::class, Industries\Catalogue\SyncCatalogue::class, Groups\ApplyScheduledChanges::class, Seats\RunSeatLifecycle::class, Licenses\SendLicenseReminders::class, Onboarding\SendOnboardingNudges::class, Training\SendTrainingReminders::class, \App\Domains\Referrals\ExpireReferrals::class, \App\Domains\Referrals\Performance\PerformanceJobs::class]);
+            $this->commands([ImportLocations::class, ImportMetros::class, Industries\Catalogue\SyncCatalogue::class, Groups\ApplyScheduledChanges::class, Seats\RunSeatLifecycle::class, Licenses\SendLicenseReminders::class, Onboarding\SendOnboardingNudges::class, Training\SendTrainingReminders::class, \App\Domains\Referrals\ExpireReferrals::class, \App\Domains\Referrals\Performance\PerformanceJobs::class, Teams\SendTeamReports::class]);
         }
     }
 }

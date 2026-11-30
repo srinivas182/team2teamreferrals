@@ -1,5 +1,6 @@
 import {
     Activity,
+    ClipboardList,
     GraduationCap,
     Building2,
     BadgeCheck,
@@ -82,6 +83,7 @@ export const moreNav: NavGroup[] = [
         label: 'Team and account',
         items: [
             { label: 'Team', href: '/app/team', icon: UserCog },
+            { label: 'Team report', href: '/app/team/report', icon: ClipboardList, leaders: true },
             { label: 'Team performance', href: '/app/team/performance', icon: Activity, leaders: true },
             { label: 'Profile and licenses', href: '/app/profile', icon: BadgeCheck },
             { label: 'Notifications', href: '/app/notifications', icon: Bell },
