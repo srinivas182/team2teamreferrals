@@ -4,6 +4,13 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 
 ## [Unreleased]
 
+### Library updates (November)
+1. **Website libraries:** the 13 updates from Dependabot PR #159 (all within their current major versions).
+2. **Server libraries:** the minor and patch updates from PR #160, including Laravel 13.44.1, Octane 2.26, Inertia 3.8, Fortify 1.44, Sentry 4.31, spatie/laravel-permission 8.5.1 and the AWS SDK.
+3. **Held back for a separate task:** spatie/laravel-activitylog 5 and Symfony 8 (http-client, mailgun-mailer, yaml). They're new major versions; the activity log one changes how admin actions are recorded and needs its own check.
+4. **Test fix:** a feed digest test failed on Mondays after 07:30 (it counted an earlier post); it now moves at least two days on.
+5. **Dependabot:** server updates now come grouped for minor and patch versions, with each major version in its own PR.
+
 ### Platform fee: free while you share (replaces the monthly sharing reward)
 1. **New model.** Each seat has a monthly platform fee (default $49). There's no fee on any day the team has sent the group's minimum of qualified referrals (default 1) in the group's look-back days (default 60). A qualified referral is one the other team accepts and contacts, and nobody marks "not a real client". A referral still waiting on the other team counts while it waits (up to 14 days).
 2. **Charged by the day.** Billing is still monthly in arrears, but it checks each day, so a team pays only for the days it wasn't covered. The invoice line says how many days were charged and why the rest were free.
