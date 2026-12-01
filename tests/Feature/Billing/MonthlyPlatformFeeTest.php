@@ -29,7 +29,7 @@ beforeEach(function () {
     });
     $this->travelTo('2027-03-01 08:00:00');
     $this->g = Group::where('slug', 'solar-installers-network')->firstOrFail();
-    $this->g->forceFill(['pricing' => [...$this->g->pricing, 'small_group_teams' => 0]])->save(); // the defaults otherwise: $49, 60 free days, 1 in 60 days, every 20 days
+    $this->g->forceFill(['pricing' => [...$this->g->pricing, 'free_join' => false, 'small_group_teams' => 0]])->save(); // paid; the defaults otherwise: $49, 60 free days, 1 in 60 days, every 20 days
     $this->cities = City::where('is_enabled', true)->orderBy('id')->get();
     $this->team = tap(Team::forLeader(User::factory()->create()))->update(['name' => 'Hurricane Sun']);
     $this->other = Team::forLeader(User::factory()->create());
@@ -100,7 +100,7 @@ it('lets a super admin set the fee, free days, minimum, look-back and reminder d
         'sharing_reward' => true, 'annual_months_free' => 2, 'discounts' => ['2' => 0, '5' => 0, '20' => 0]];
     $this->actingAs($admin)->put('/admin/groups/solar-installers-network/pricing', ['when' => 'now', 'values' => [...$values, 'window_days' => 3]])->assertSessionHasErrors('window_days');
     $this->put('/admin/groups/solar-installers-network/pricing', ['when' => 'now', 'values' => $values])->assertSessionHas('status', 'group-saved');
-    expect(SharingReward::settings($this->g->fresh()))->toBe(['fee' => 97, 'free_days' => 30, 'window_days' => 45, 'min_referrals' => 2, 'reminder_days' => 15, 'small_group_teams' => 3])
+    expect(SharingReward::settings($this->g->fresh()))->toBe(['free_join' => false, 'fee' => 97, 'free_days' => 30, 'window_days' => 45, 'min_referrals' => 2, 'reminder_days' => 15, 'small_group_teams' => 3])
         ->and(SharingReward::text($this->g->fresh()))->toBe('No platform fee while you share: send at least 2 referrals in any 45 days that the other team accepts and contacts, and you pay nothing. Otherwise the platform fee is $97 a month, charged only for the days you weren’t covered.');
     $this->get('/admin/groups/solar-installers-network')->assertInertia(fn ($p) => $p->where('group.pricing.min_referrals', 2)->missing('group.pricing.trial_months'));
     // A new team in the group gets the group's free days.
@@ -111,7 +111,7 @@ it('lets a super admin set the fee, free days, minimum, look-back and reminder d
 
 it('reads an older monthly trial as 30 days a month', function () {
     $this->g->forceFill(['pricing' => ['seat_price' => 25, 'trial_months' => 2]])->save();
-    expect(SharingReward::settings($this->g->fresh()))->toBe(['fee' => 25, 'free_days' => 60, 'window_days' => 60, 'min_referrals' => 1, 'reminder_days' => 20, 'small_group_teams' => 5]);
+    expect(SharingReward::settings($this->g->fresh()))->toBe(['free_join' => false, 'fee' => 25, 'free_days' => 60, 'window_days' => 60, 'min_referrals' => 1, 'reminder_days' => 20, 'small_group_teams' => 5]);
 });
 
 it('never waives the fee for sending in Tier B, but still gives free days and the small-group rule', function () {

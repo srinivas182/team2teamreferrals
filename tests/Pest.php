@@ -78,11 +78,20 @@ function tableNames(): array
  */
 function plainFee(App\Domains\Network\Groups\Models\Group $group, array $over = []): void
 {
-    $group->forceFill(['pricing' => [...$group->pricing, 'seat_price' => 25, 'founding_price' => 25, 'small_group_teams' => 0, ...$over]])->save();
+    $group->forceFill(['pricing' => [...$group->pricing, 'free_join' => false, 'seat_price' => 25, 'founding_price' => 25, 'small_group_teams' => 0, ...$over]])->save();
 }
 
 /** plainFee for every group. */
 function plainFees(array $over = []): void
 {
     App\Domains\Network\Groups\Models\Group::query()->get()->each(fn ($g) => plainFee($g, $over));
+}
+
+/**
+ * Tests about something other than broker approval: real estate networks don't wait for a broker (the brokers
+ * tests switch it on themselves).
+ */
+function withoutBrokerApproval(): void
+{
+    Illuminate\Support\Facades\DB::table('industries')->update(['needs_broker' => false]);
 }

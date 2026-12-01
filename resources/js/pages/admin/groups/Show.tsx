@@ -10,10 +10,11 @@ import { Kpi, Segmented } from '@/components/ui/data';
 import { Field, Input, Select, Textarea } from '@/components/ui/field';
 import { AdminLayout } from '@/layouts/AdminLayout';
 import { statusMessage } from '@/lib/status';
-import { money, firstFree } from '@/lib/utils';
+import { cn, money, firstFree } from '@/lib/utils';
 import type { Seo } from '@/types/seo';
 
 type Pricing = {
+    free_join: boolean;
     seat_price: number;
     founding_price: number;
     free_days: number;
@@ -267,7 +268,14 @@ export default function GroupShow({
             {tab === 'pricing' && (
                 <div className="grid gap-6 xl:grid-cols-[1.3fr_1fr]">
                     <Card className="space-y-5 p-6">
-                        <div className="grid gap-4 sm:grid-cols-3">
+                        <label className="flex items-start gap-3 rounded-lg border border-line p-4 text-sm" data-testid="free-join">
+                            <input type="checkbox" className="mt-1" checked={p.free_join} onChange={(e) => setP('free_join', e.target.checked)} />
+                            <span>
+                                <strong>Free to join.</strong> Teams claim a city without a card and pay no monthly platform fee. Turn it off to use
+                                the paid settings below.
+                            </span>
+                        </label>
+                        <div className={cn('grid gap-4 sm:grid-cols-3', p.free_join && 'opacity-60')}>
                             <Field label="Platform fee / month ($)" error={errs(pricing, 'seat_price')}>
                                 <Input type="number" value={p.seat_price} onChange={(e) => setP('seat_price', +e.target.value)} />
                             </Field>
@@ -363,22 +371,29 @@ export default function GroupShow({
                             <h2 className="font-semibold">What members see</h2>
                             <div className="mt-3 rounded-lg border border-line p-5">
                                 <div className="font-display text-3xl font-extrabold">
-                                    {money(p.seat_price)}
+                                    {p.free_join ? 'Free' : money(p.seat_price)}
                                     <span className="text-base font-normal text-muted">
                                         {' '}
-                                        / {g.industry.terms.referral === 'referral' ? 'city' : 'seat'} / month platform fee
+                                        {p.free_join
+                                            ? 'to join'
+                                            : `/ ${g.industry.terms.referral === 'referral' ? 'city' : 'seat'} / month platform fee`}
                                     </span>
                                 </div>
                                 <ul className="mt-3 space-y-1.5 text-sm">
-                                    {[
-                                        firstFree(p.free_days),
-                                        p.sharing_reward && g.industry.rewardAllowed
-                                            ? `$0 while you send ${p.min_referrals === 1 ? 'a referral' : `${p.min_referrals} referrals`} in any ${p.window_days} days`
-                                            : 'Billed monthly after the free days',
-                                        ...(p.small_group_teams > 0 ? [`No fee while the group has fewer than ${p.small_group_teams} teams`] : []),
-                                        `Founding members: ${money(p.founding_price)}, locked`,
-                                        `Annual billing: ${p.annual_months_free} months free`,
-                                    ].map((t) => (
+                                    {(p.free_join
+                                        ? ['No card needed', 'No monthly platform fee']
+                                        : [
+                                              firstFree(p.free_days),
+                                              p.sharing_reward && g.industry.rewardAllowed
+                                                  ? `$0 while you send ${p.min_referrals === 1 ? 'a referral' : `${p.min_referrals} referrals`} in any ${p.window_days} days`
+                                                  : 'Billed monthly after the free days',
+                                              ...(p.small_group_teams > 0
+                                                  ? [`No fee while the group has fewer than ${p.small_group_teams} teams`]
+                                                  : []),
+                                              `Founding members: ${money(p.founding_price)}, locked`,
+                                              `Annual billing: ${p.annual_months_free} months free`,
+                                          ]
+                                    ).map((t) => (
                                         <li key={t} className="flex gap-2">
                                             <Check className="size-4 text-success" aria-hidden />
                                             {t}

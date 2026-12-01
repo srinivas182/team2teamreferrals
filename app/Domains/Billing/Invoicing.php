@@ -284,6 +284,9 @@ final class Invoicing
         }
         $group = $seat->group;
         $s = SharingReward::settings($group);
+        if ($s['free_join']) {
+            return null; // a free group: no platform fee
+        }
         $small = SharingReward::smallGroup($group);
         $teamId = (int) $seat->primary_team_id;
         $dates = ! $small && $teamId > 0 && SharingReward::on($group) && ! SharingReward::paused($teamId, (int) $group->id)

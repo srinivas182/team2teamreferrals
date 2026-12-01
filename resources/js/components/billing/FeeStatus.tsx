@@ -8,7 +8,7 @@ export type FeeSeat = {
     on: boolean;
     fee: number;
     feeFree: boolean;
-    reason: 'small_group' | 'annual' | 'referrals' | 'free_days' | 'paused' | 'off' | 'paying';
+    reason: 'free' | 'small_group' | 'annual' | 'referrals' | 'free_days' | 'paused' | 'off' | 'paying';
     until: string | null;
     sent: number;
     waiting: number;
@@ -26,6 +26,8 @@ const referrals = (n: number) => (n === 1 ? '1 qualified referral' : `${n} quali
 export function feeMessage(s: FeeSeat): { title: string; detail: string } {
     const need = referrals(s.minReferrals);
     switch (s.reason) {
+        case 'free':
+            return { title: 'No platform fee', detail: 'This network is free to join.' };
         case 'small_group':
             return { title: 'No platform fee', detail: `Nobody pays while the group has fewer than ${s.smallGroupTeams} teams.` };
         case 'annual':

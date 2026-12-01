@@ -90,11 +90,16 @@ final class Training
     public function receiver(Seat $seat): ?Team
     {
         $team = $seat->receiver();
-        // The holder is away (approved time off) or hasn't finished required training: the backup receives instead.
-        if ($team !== null && $team->id === $seat->primary_team_id && ($this->blocks($team->leader, $seat->group) || \App\Domains\Referrals\Performance\ServiceScore::onTimeOff($team))) {
+        $broker = fn (Team $t) => \App\Domains\Network\Brokers\Brokers::blocks($t, $seat->group);
+        // The holder is away (approved time off), hasn't finished required training, or its broker hasn't approved it
+        // yet: the backup receives instead.
+        if ($team !== null && $team->id === $seat->primary_team_id && ($this->blocks($team->leader, $seat->group) || \App\Domains\Referrals\Performance\ServiceScore::onTimeOff($team) || $broker($team))) {
             $backup = $seat->backup;
 
-            return $backup !== null && ! $this->blocks($backup->leader, $seat->group) && ! \App\Domains\Referrals\Performance\ServiceScore::onTimeOff($backup) ? $backup : null;
+            return $backup !== null && ! $this->blocks($backup->leader, $seat->group) && ! \App\Domains\Referrals\Performance\ServiceScore::onTimeOff($backup) && ! $broker($backup) ? $backup : null;
+        }
+        if ($team !== null && $broker($team)) {
+            return null;
         }
 
         return $team;

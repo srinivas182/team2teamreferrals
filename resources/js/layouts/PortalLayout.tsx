@@ -130,7 +130,8 @@ export function PortalLayout({ title, actions, children, user = { name: 'Member'
     const { modules } = usePage<{ modules?: Record<string, boolean> }>().props;
 
     const role = (props as { teamRole?: string | null }).teamRole ?? null;
-    const shown = (n: NavItem) => (!n.module || modules?.[n.module] !== false) && (!n.leaders || role === 'leader');
+    const brokerage = (props as { brokerage?: boolean }).brokerage === true;
+    const shown = (n: NavItem) => (!n.module || modules?.[n.module] !== false) && (!n.leaders || role === 'leader') && (!n.brokerage || brokerage);
     const [more, setMore] = useState(false);
 
     const shortcuts = useMemo(
@@ -167,7 +168,7 @@ export function PortalLayout({ title, actions, children, user = { name: 'Member'
                 .filter((a) => !a.module || modules?.[a.module] !== false)
                 .map((a) => ({ group: 'Actions', label: a.label, icon: a.icon, shortcut: a.shortcut, onSelect: () => router.visit(a.href) })),
             ...[...portalNav, ...(isGroupOwner ? ownerNav : [])]
-                .filter((n) => (!n.module || modules?.[n.module] !== false) && (!n.leaders || role === 'leader'))
+                .filter((n) => (!n.module || modules?.[n.module] !== false) && (!n.leaders || role === 'leader') && (!n.brokerage || brokerage))
                 .map((n) => ({
                     group: 'Go to',
                     label: n.label,
@@ -175,7 +176,7 @@ export function PortalLayout({ title, actions, children, user = { name: 'Member'
                     onSelect: () => router.visit(n.href),
                 })),
         ],
-        [isGroupOwner, modules, role],
+        [isGroupOwner, modules, role, brokerage],
     );
 
     return (

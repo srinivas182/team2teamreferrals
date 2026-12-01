@@ -9,6 +9,8 @@ export type ClaimBilling = {
     price: number;
     unit: string;
     firstCharge: string;
+    free: boolean;
+    needsBroker: boolean;
     reward: boolean;
     rule: string | null;
     smallGroup: boolean;
@@ -16,7 +18,7 @@ export type ClaimBilling = {
 };
 
 /** True when payments are on and there's no card yet: the claim button waits for one. */
-export const needsCard = (b: ClaimBilling) => b.stripeKey !== null && b.card === null;
+export const needsCard = (b: ClaimBilling) => !b.free && b.stripeKey !== null && b.card === null;
 
 /**
  * The card step when claiming a seat (applying, accepting an invitation or a waitlist offer): what it costs and when
@@ -24,7 +26,7 @@ export const needsCard = (b: ClaimBilling) => b.stripeKey !== null && b.card ===
  */
 export function ClaimCard({ billing, error }: { billing: ClaimBilling; error?: string }) {
     const [changing, setChanging] = useState(false);
-    if (!billing.stripeKey) return null;
+    if (!billing.stripeKey || billing.free) return null;
     return (
         <section aria-labelledby="pay" className="space-y-2 rounded-lg border border-line p-4 text-left">
             <h2 id="pay" className="font-semibold">

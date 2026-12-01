@@ -4,6 +4,17 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 
 ## [Unreleased]
 
+### Brokers and joining (real estate), free to join
+1. **Broker approval** for industries that need it (on for residential and commercial real estate and land; a switch on each industry).
+   - Applying: the team gives its brokerage, broker's name and email, and the broker's licence number and state (once).
+   - Once a super admin or the group owner approves the seat, the broker is emailed a secure link (valid 7 days; reminders on days 3 and 6; the team owner can send it again, with a fresh 7 days).
+   - The broker's page shows the team, its cities and the master Network Broker Agreement; approving is a typed signature with consent (time, IP, device, agreement version and a fingerprint of the wording are kept); declining asks for a reason.
+   - Until approved, the team only sees its new **Brokerage** page (plus settings and clients it already accepted), and its city's referrals go to the backup team. A new team's city is held 14 days, then released.
+   - **Changing brokerage:** the owner gives the new one; the old broker is emailed that the team has moved; new referrals pause until the new broker approves; the city is not released meanwhile.
+2. **Network brokerage** (Admin → Network brokerage): Red Rock Realty's details, the network fee (5%) and default referral fee (25%), and the master agreement wording, shown as "Draft, awaiting attorney approval" until a super admin records the attorney's approval of that version.
+3. **Free to join** (a group setting, on for every group): no card when claiming and no monthly platform fee. Turning it off brings back the paid settings.
+4. Demo teams in real estate come with an approved broker; a daily job (`t2t:brokers:tick`, 10:05) sends reminders, expires links and releases held cities.
+
 ### Team report: professional redesign, network by network
 1. **Email** rebuilt as a proper report: dark header with the date, four totals (out, in, closed won, need attention), a "Needs attention" list, then **each network** with its own Out and In tables (client, our member, the other team and their member, a coloured status, days), "Since yesterday" (up to 8), and one "Open full report" button. Email-safe layout for Gmail, Outlook and phones. Built for each person, so their own referrals read "You" and times are in their time zone.
 2. **Page** redesigned: total cards, then a card per network with an Out / In switch, a coloured stage bar with counts, and a clean table (cards on phones). "Needs attention" and "Last 24 hours" (first 8, "Show all") on the right; on phones attention comes first.

@@ -34,7 +34,7 @@ final class SendFeeReminders extends Command
             ->whereIn('status', ['trial', 'active', 'grace'])->whereHas('group', fn ($q) => $q->where('is_sandbox', false))->get();
         foreach ($seats as $seat) {
             $group = $seat->group;
-            if (! SharingReward::on($group) || SharingReward::smallGroup($group)) {
+            if (SharingReward::settings($group)['free_join'] || ! SharingReward::on($group) || SharingReward::smallGroup($group)) {
                 continue;
             }
             $st = SharingReward::seatStatus($seat);

@@ -44,6 +44,8 @@ final class CatalogueSync
                 if ($industry === null) {
                     // Tier B (restricted) industries start with training locked on: its no-fee rules are a compliance matter.
                     $industry = Industry::create(['slug' => $slug, ...$values, 'tier' => Tier::from($values['tier']), 'training_locked' => $values['tier'] === 'B']);
+                    // Brokerage-based sales: a broker approves each team before it can use the platform (admins can change it).
+                    $industry->forceFill(['needs_broker' => in_array($slug, Industry::BROKER_INDUSTRIES, true)])->save();
                     $industry->forceFill(['catalogue_snapshot' => $values])->save();
                     $this->templatesFor($industry, $entry);
                     \App\Domains\Network\Industries\Compliance::defaultFeeRule($industry);

@@ -69,7 +69,10 @@ final class Seats
                 default => $this->addToWaitlist($seat, $team, $app->license_number !== null),
             };
             DB::table('seat_applications')->where('id', $applicationId)->update(['status' => 'approved', 'outcome' => $outcome, 'decided_by' => $actor?->id, 'decided_at' => now(), 'updated_at' => now()]);
-            $text = ['primary' => "You hold the {$seat->territory_name} seat. Your free days run until ".$seat->trial_ends_at?->toFormattedDateString().'.', 'backup' => "You’re the backup for {$seat->territory_name}: you get its referrals whenever the holder can’t take them, and you’re offered the seat first if it opens.", 'waitlist' => "You’re on the waitlist for {$seat->territory_name}. We’ll offer you the seat when it opens."][$outcome];
+            $free = \App\Domains\Referrals\SharingReward::settings($seat->group)['free_join'];
+            $broker = ! $seat->group->industry->needs_broker || \App\Domains\Network\Brokers\Brokers::approved($team) ? ''
+                : (\App\Domains\Network\Brokers\Brokers::current($team) !== null ? ' Next: your broker approves your team. We’ve emailed them (see your Brokerage page).' : ' Next: give your brokerage and broker on your Brokerage page, so your broker can approve your team.');
+            $text = ['primary' => "You hold the {$seat->territory_name} seat.".($free ? '' : ' Your free days run until '.$seat->trial_ends_at?->toFormattedDateString().'.').$broker, 'backup' => "You’re the backup for {$seat->territory_name}: you get its referrals whenever the holder can’t take them, and you’re offered the seat first if it opens.".$broker, 'waitlist' => "You’re on the waitlist for {$seat->territory_name}. We’ll offer you the seat when it opens."][$outcome];
             $this->tellTeam($team, $seat, 'seat.decision', ['primary' => 'Seat approved', 'backup' => 'Approved as backup', 'waitlist' => 'Approved: you’re on the waitlist'][$outcome], $text);
             $this->tellOwners($seat->group, 'Application approved', "{$team->name} → {$seat->territory_name} ({$outcome}).");
 
@@ -227,6 +230,7 @@ final class Seats
         $seat->forceFill(['primary_team_id' => $team->id, 'status' => $days > 0 ? 'trial' : 'active', 'trial_ends_at' => now()->addDays($days),
             'founding' => $seat->group->status !== 'live', 'grace_started_at' => null, 'inactive_at' => null])->save();
         $this->event($seat, $team, 'claimed', ['founding' => $seat->founding, 'trial_ends_at' => $seat->trial_ends_at?->toDateString()], $actor);
+        app(\App\Domains\Network\Brokers\Brokers::class)->seatGiven($team, $seat->group);
 
         return 'primary';
     }
@@ -235,6 +239,7 @@ final class Seats
     {
         $seat->forceFill(['backup_team_id' => $team->id])->save();
         $this->event($seat, $team, 'backup', [], $actor);
+        app(\App\Domains\Network\Brokers\Brokers::class)->seatGiven($team, $seat->group);
 
         return 'backup';
     }

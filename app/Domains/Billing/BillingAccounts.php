@@ -122,7 +122,7 @@ final class BillingAccounts
                 default => null,
             };
             $payer = self::payerFor($seat);
-            if (\App\Domains\Referrals\SharingReward::on($seat->group) || \App\Domains\Referrals\SharingReward::smallGroup($seat->group)) {
+            if (\App\Domains\Referrals\SharingReward::settings($seat->group)['free_join'] || \App\Domains\Referrals\SharingReward::on($seat->group) || \App\Domains\Referrals\SharingReward::smallGroup($seat->group)) {
                 continue;
             }
             if ($kind === null || $payer === null || DB::table('billing_notices')->insertOrIgnore(['seat_id' => $seat->id, 'kind' => $kind, 'sent_at' => now()]) !== 1) {
