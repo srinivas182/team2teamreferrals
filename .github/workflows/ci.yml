@@ -186,11 +186,11 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
       - run: docker compose config --quiet && cp .env.example .env && MEILISEARCH_KEY=ci-config-check docker compose -f compose.prod.yaml config --quiet
       - run: docker build -f docker/dev/Dockerfile .
       - name: Production image (Octane on FrankenPHP)
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with: { context: ., file: docker/prod/Dockerfile, target: app, push: false, cache-from: type=gha, cache-to: 'type=gha,mode=max' }
 
 
@@ -208,13 +208,13 @@ jobs:
       - uses: actions/checkout@v7
       - name: Shell scripts (shellcheck)
         run: shellcheck -x -P deploy/bin deploy/bin/*.sh scripts/ci/deploy-rehearsal.sh
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
         with: { driver-opts: network=host }
       - name: Release r1 (app)
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with: { context: ., file: docker/prod/Dockerfile, target: app, push: true, tags: 'localhost:5000/t2t:r1', cache-from: type=gha, cache-to: 'type=gha,mode=max' }
       - name: Release r1 (SSR)
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with: { context: ., file: docker/prod/Dockerfile, target: ssr, push: true, tags: 'localhost:5000/t2t-ssr:r1', cache-from: type=gha }
       - name: Rehearse first deploy, zero-downtime deploys, automatic rollbacks, backups and the restore drill
         run: scripts/ci/deploy-rehearsal.sh
@@ -292,7 +292,7 @@ jobs:
           node scripts/ci/visual.mjs http://127.0.0.1:8001
       - name: Visual report (screenshots, differences, new images)
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with: { name: visual-report, path: visual-report, retention-days: 14, if-no-files-found: ignore }
       - name: Keyboard-only journeys (skip link, visible focus, sign-in, dialogs)
         run: node scripts/ci/keyboard.mjs http://127.0.0.1:8001
