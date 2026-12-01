@@ -35,6 +35,9 @@ final class SeatController
             // The card is saved when claiming (charged only after the free trial); a card already on file is reused.
             'billing' => self::billing(Team::of($this->user($request)), $group),
             'city' => $city !== null ? ['id' => $city->id, 'name' => $city->name.', '.DB::table('states')->where('id', $city->state_id)->value('code')] : null,
+            // Real estate: the team gives its brokerage and broker (once); the broker approves the team after the seat is approved.
+            'broker' => $group->industry->needs_broker ? self::brokerOnFile(Team::of($this->user($request))) : null,
+            'states' => $group->industry->needs_broker ? DB::table('states')->orderBy('name')->get(['code', 'name'])->map(fn ($s) => ['code' => (string) $s->code, 'name' => (string) $s->name])->values() : [],
             'seo' => SeoData::private('Apply to '.$group->name)->toArray(),
         ]);
     }
@@ -44,7 +47,10 @@ final class SeatController
         abort_if($group->is_private, 404);
         $data = $request->validate(['city_id' => ['required', 'integer', 'exists:cities,id'], 'license_number' => ['nullable', 'string', 'max:60']]);
         $team = Team::forLeader($this->user($request));
-        self::requireCard($team);
+        self::requireCard($team, $group);
+        if ($group->industry->needs_broker && self::brokerOnFile($team)['onFile'] === false) {
+            app(\App\Domains\Network\Brokers\Brokers::class)->enter($team, \App\Domains\Network\Brokers\BrokerageController::validated($request), $this->user($request));
+        }
         $this->seats->apply($group, $team, City::query()->findOrFail((int) $data['city_id']), $data['license_number'] ?? null, $this->user($request));
 
         return redirect()->to('/app/groups/mine')->with('status', 'seat-applied');
@@ -68,7 +74,8 @@ final class SeatController
     public function accept(Request $request, int $offer): RedirectResponse
     {
         $team = Team::forLeader($this->user($request));
-        self::requireCard($team);
+        $seatId = DB::table('seat_offers')->where('id', $offer)->value('seat_id');
+        self::requireCard($team, $seatId !== null ? \App\Domains\Network\Seats\Models\Seat::query()->with('group')->find((int) $seatId)?->group : null);
         $this->seats->acceptOffer($offer, $team);
 
         return redirect()->to('/app')->with('status', 'seat-claimed');
@@ -178,7 +185,9 @@ final class SeatController
 
     public function acceptInvitation(Request $request, string $token): RedirectResponse
     {
-        self::requireCard(Team::of($this->user($request)) ?? Team::forLeader($this->user($request)));
+        $invite = app(\App\Domains\Network\Seats\SeatInvites::class)->find($token);
+        $seat = $invite ? \App\Domains\Network\Seats\Models\Seat::query()->with('group')->find((int) $invite->seat_id) : null;
+        self::requireCard(Team::of($this->user($request)) ?? Team::forLeader($this->user($request)), $seat?->group);
         $outcome = app(\App\Domains\Network\Seats\SeatInvites::class)->accept($token, $this->user($request));
 
         return redirect()->to('/app')->with('status', $outcome === 'primary' ? 'seat-claimed' : 'application-approved-'.$outcome);
@@ -189,7 +198,7 @@ final class SeatController
      * when the first charge would be if the seat started today. Billing is monthly in arrears, so it's the 1st of the
      * month after the trial ends.
      *
-     * @return array{stripeKey: ?string, card: array{brand: string, last4: string, payer: string}|null, freeDays: int, price: int, unit: string, firstCharge: string, reward: bool, rule: ?string, smallGroup: bool, smallGroupTeams: int}
+     * @return array{stripeKey: ?string, card: array{brand: string, last4: string, payer: string}|null, freeDays: int, price: int, unit: string, firstCharge: string, free: bool, needsBroker: bool, reward: bool, rule: ?string, smallGroup: bool, smallGroupTeams: int}
      */
     public static function billing(?Team $team, Group $group): array
     {
@@ -203,14 +212,31 @@ final class SeatController
             'freeDays' => $s['free_days'], 'price' => $s['fee'],
             'unit' => ['city' => 'city', 'county' => 'county', 'metro' => 'metro area', 'state' => 'state'][$group->industry->territory_unit] ?? 'city',
             'firstCharge' => now()->addDays($s['free_days'])->addMonthNoOverflow()->startOfMonth()->toFormattedDateString(),
+            'free' => $s['free_join'], 'needsBroker' => $group->industry->needs_broker,
             'reward' => $reward, 'rule' => $reward ? \App\Domains\Referrals\SharingReward::text($group) : null,
             'smallGroup' => \App\Domains\Referrals\SharingReward::smallGroup($group), 'smallGroupTeams' => $s['small_group_teams'],
         ];
     }
 
-    /** With payments on, a seat can't be claimed (applied for, or accepted from an invitation or offer) without a card. */
-    public static function requireCard(Team $team): void
+    /**
+     * The brokerage the team already gave (a declined or expired one doesn't count: the team gives it again).
+     *
+     * @return array{onFile: bool, brokerageName: ?string, brokerName: ?string, status: ?string}
+     */
+    public static function brokerOnFile(?Team $team): array
     {
+        $row = $team !== null ? \App\Domains\Network\Brokers\Brokers::current($team) : null;
+        $on = $row !== null && in_array($row->status, ['draft', 'pending', 'approved'], true);
+
+        return ['onFile' => $on, 'brokerageName' => $on ? (string) $row->brokerage_name : null, 'brokerName' => $on ? (string) $row->broker_name : null, 'status' => $on ? (string) $row->status : null];
+    }
+
+    /** With payments on, a seat can't be claimed (applied for, or accepted from an invitation or offer) without a card, unless the group is free to join. */
+    public static function requireCard(Team $team, ?Group $group = null): void
+    {
+        if ($group !== null && \App\Domains\Referrals\SharingReward::settings($group)['free_join']) {
+            return;
+        }
         if (app(\App\Domains\Platform\Payments\Stripe::class)->connected() && \App\Domains\Billing\BillingAccounts::cardFor($team) === null) {
             throw \Illuminate\Validation\ValidationException::withMessages(['card' => 'Add a card to claim this seat. It isn’t charged during your free days.']);
         }

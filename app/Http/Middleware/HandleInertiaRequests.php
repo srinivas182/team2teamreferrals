@@ -81,6 +81,9 @@ final class HandleInertiaRequests extends Middleware
             // The member's role in their team: the menu shows billing, company, integrations and the API to leaders only.
             'teamRole' => fn () => ($u = $request->user()) instanceof \App\Domains\Identity\Models\User && ($t = $teamOf()) !== null
                 ? ($t->leader_id === $u->id ? 'leader' : ($t->roleOf($u) ?? 'member')) : null,
+            // Real estate: the team has a brokerage on file or needs one, so the menu shows the Brokerage page.
+            'brokerage' => fn () => $request->is('app', 'app/*') && ($t = $teamOf()) !== null
+                && (($b = \App\Domains\Network\Brokers\Brokers::snapshot($t))['status'] !== null || $b['required']),
             // Unread referral messages from the other team, for the Inbox and Sent badges.
             'referralUnread' => fn () => ($u = $request->user()) instanceof \App\Domains\Identity\Models\User && ($t = $teamOf()) !== null
                 ? [...\App\Domains\Referrals\Conversations::unread($t), 'waiting' => \App\Domains\Referrals\InboxSources::waiting($t, $u)] : ['inbox' => 0, 'sent' => 0, 'waiting' => 0],

@@ -223,6 +223,7 @@ it('lets no member see or change another team’s records through any member rou
     });
     Artisan::call('t2t:locations:import', ['--path' => base_path('tests/fixtures/locations')]);
     Artisan::call('t2t:catalogue:sync');
+    withoutBrokerApproval();
     DemoWorkspace::create();
     // Records the demo doesn't make: a support ticket, a prospect, an invoice and webhook settings.
     $victim = User::query()->where('email', 'demo2@'.DemoWorkspace::DOMAIN)->firstOrFail();

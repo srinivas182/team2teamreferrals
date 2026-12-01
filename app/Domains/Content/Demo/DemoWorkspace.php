@@ -145,6 +145,12 @@ final class DemoWorkspace
                 // A seat may already exist for this city (seats are found or created per city): remember whether the demo
                 // created it, so a reset deletes only demo-created seats and releases any that existed before.
                 $before = DB::table('seats')->where('group_id', $g->id)->pluck('id')->all();
+                if ($g->industry->needs_broker) {
+                    // Demo teams come with their broker's approval already on file (no email is sent).
+                    DB::table('team_brokerages')->insert(['team_id' => $team->id, 'brokerage_name' => $brand.' Realty', 'broker_name' => 'Demo Broker', 'broker_email' => 'broker'.$team->id.'@example.invalid',
+                        'broker_license' => 'DEMO-B'.$team->id, 'license_state' => (string) DB::table('states')->where('id', $city->state_id)->value('code'), 'status' => 'approved',
+                        'decided_at' => now(), 'signed_name' => 'Demo Broker', 'agreement_version' => \App\Domains\Network\Brokers\NetworkBrokerage::AGREEMENT_VERSION, 'created_at' => now(), 'updated_at' => now()]);
+                }
                 $seats->approve($seats->apply($g, $team, $city, 'DEMO-'.$team->id, null), null);
                 $seatId = (int) DB::table('seats')->where(['group_id' => $g->id, 'primary_team_id' => $team->id])->value('id');
                 $reg('seat', $seatId, in_array($seatId, $before, true) ? 0 : 1);

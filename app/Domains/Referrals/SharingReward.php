@@ -35,19 +35,19 @@ final class SharingReward
     /** A referral that's been waiting on the other team longer than this no longer counts while it waits. */
     public const WAITING_DAYS = 14;
 
-    public const DEFAULTS = ['fee' => 49, 'free_days' => 60, 'window_days' => 60, 'min_referrals' => 1, 'reminder_days' => 20, 'small_group_teams' => 5];
+    public const DEFAULTS = ['free_join' => true, 'fee' => 49, 'free_days' => 60, 'window_days' => 60, 'min_referrals' => 1, 'reminder_days' => 20, 'small_group_teams' => 5];
 
     /**
      * A group's fee settings, with defaults for anything not set (and the old monthly trial read as days).
      *
-     * @return array{fee: int, free_days: int, window_days: int, min_referrals: int, reminder_days: int, small_group_teams: int}
+     * @return array{free_join: bool, fee: int, free_days: int, window_days: int, min_referrals: int, reminder_days: int, small_group_teams: int}
      */
     public static function settings(Group $group): array
     {
         $p = $group->pricing;
         $free = isset($p['free_days']) ? (int) $p['free_days'] : (isset($p['trial_months']) ? (int) $p['trial_months'] * 30 : self::DEFAULTS['free_days']);
 
-        return ['fee' => (int) ($p['seat_price'] ?? self::DEFAULTS['fee']), 'free_days' => $free,
+        return ['free_join' => (bool) ($p['free_join'] ?? false), 'fee' => (int) ($p['seat_price'] ?? self::DEFAULTS['fee']), 'free_days' => $free,
             'window_days' => max(1, (int) ($p['window_days'] ?? self::DEFAULTS['window_days'])), 'min_referrals' => max(1, (int) ($p['min_referrals'] ?? self::DEFAULTS['min_referrals'])),
             'reminder_days' => max(1, (int) ($p['reminder_days'] ?? self::DEFAULTS['reminder_days'])), 'small_group_teams' => max(0, (int) ($p['small_group_teams'] ?? self::DEFAULTS['small_group_teams']))];
     }
@@ -148,6 +148,7 @@ final class SharingReward
         $until = max($free, $byReferrals);
         $annual = $seat->billing_cycle === 'annual';
         [$feeFree, $reason] = match (true) {
+            $s['free_join'] => [true, 'free'],
             self::smallGroup($group) => [true, 'small_group'],
             $annual => [false, 'annual'],
             $byReferrals !== null && ($free === null || $byReferrals->gte($free)) => [true, 'referrals'],

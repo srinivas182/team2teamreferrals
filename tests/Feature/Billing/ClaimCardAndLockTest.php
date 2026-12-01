@@ -28,6 +28,7 @@ beforeEach(function () {
         }
     });
     $this->g = Group::where('slug', 'solar-installers-network')->firstOrFail();
+    plainFee($this->g, ['seat_price' => 49, 'founding_price' => 49, 'small_group_teams' => 5]); // paid, so a card is asked for
     $this->cities = City::where('is_enabled', true)->orderBy('id')->get(); // 1 Hurricane, 2 Austin, 3 Houston
     $this->stripeOn = function (): void {
         $s = app(Settings::class);

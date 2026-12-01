@@ -69,6 +69,8 @@ final class NotificationCatalogue
             'title' => '{headline}', 'body' => '{body}', 'sms' => ''],
         'feed.reply' => ['group' => 'Community', 'label' => 'Replies', 'description' => 'Replies to your posts, and requests to share a win.', 'channels' => ['mail', 'database', 'push'], 'urgent' => false, 'locked' => false,
             'title' => '{headline}', 'body' => '{body}', 'sms' => ''],
+        'team.broker' => ['group' => 'Referrals', 'label' => 'Broker approval', 'description' => 'Real estate: when we ask your broker to approve your team, when they approve or decline, and if the link expires.', 'channels' => ['mail', 'database'], 'urgent' => false, 'locked' => true,
+            'title' => '{headline}', 'body' => '{body}', 'sms' => ''],
         'team.daily_report' => ['group' => 'Referrals', 'label' => 'Team report at 7am', 'description' => 'For team leaders and assistants: every referral out and in, where each stands, who has it, and what changed since yesterday.', 'channels' => ['mail'], 'urgent' => false, 'locked' => false,
             'title' => 'Team report for {team}', 'body' => 'Your team’s referrals out and in.', 'sms' => ''],
         'feed.digest' => ['group' => 'Community', 'label' => 'Feed digest', 'description' => 'What happened in your network’s feed, daily or weekly (your choice).', 'channels' => ['mail', 'database'], 'urgent' => false, 'locked' => false,

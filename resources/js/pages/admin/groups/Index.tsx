@@ -65,6 +65,7 @@ export default function GroupsIndex({
         when: 'now',
         effective_on: '',
         values: {
+            free_join: true,
             seat_price: 49,
             founding_price: 49,
             free_days: 60,
@@ -180,6 +181,14 @@ export default function GroupsIndex({
                                 />
                             </Field>
                         </div>
+                        <label className="flex items-center gap-2 text-sm">
+                            <input
+                                type="checkbox"
+                                checked={bulk.data.values.free_join}
+                                onChange={(e) => bulk.setData('values', { ...bulk.data.values, free_join: e.target.checked })}
+                            />{' '}
+                            Free to join (no card, no monthly platform fee)
+                        </label>
                         <label className="flex items-center gap-2 text-sm">
                             <input
                                 type="checkbox"

@@ -13,7 +13,7 @@ final class GroupSettings
 {
     /**
      * @param  array<string, mixed>  $input
-     * @return array{seat_price: int, founding_price: int, free_days: int, window_days: int, min_referrals: int, reminder_days: int, small_group_teams: int, sharing_reward: bool, annual_months_free: int, discounts: array<int|string, int>}
+     * @return array{free_join: bool, seat_price: int, founding_price: int, free_days: int, window_days: int, min_referrals: int, reminder_days: int, small_group_teams: int, sharing_reward: bool, annual_months_free: int, discounts: array<int|string, int>}
      */
     public static function pricing(Group $group, array $input): array
     {
@@ -25,6 +25,7 @@ final class GroupSettings
             'min_referrals' => ['sometimes', 'integer', 'min:1', 'max:20'],
             'reminder_days' => ['sometimes', 'integer', 'min:1', 'max:90'],
             'small_group_teams' => ['sometimes', 'integer', 'min:0', 'max:100'],
+            'free_join' => ['sometimes', 'boolean'],
             'sharing_reward' => ['required', 'boolean'],
             'annual_months_free' => ['required', 'integer', 'min:0', 'max:6'],
             'discounts' => ['required', 'array'],
@@ -47,7 +48,7 @@ final class GroupSettings
             'seat_price' => (int) $v['seat_price'], 'founding_price' => (int) $v['founding_price'], 'free_days' => (int) ($v['free_days'] ?? $now['free_days']),
             'window_days' => (int) ($v['window_days'] ?? $now['window_days']), 'min_referrals' => (int) ($v['min_referrals'] ?? $now['min_referrals']),
             'reminder_days' => (int) ($v['reminder_days'] ?? $now['reminder_days']), 'small_group_teams' => (int) ($v['small_group_teams'] ?? $now['small_group_teams']),
-            'sharing_reward' => (bool) $v['sharing_reward'], 'annual_months_free' => (int) $v['annual_months_free'],
+            'free_join' => (bool) ($v['free_join'] ?? $now['free_join']), 'sharing_reward' => (bool) $v['sharing_reward'], 'annual_months_free' => (int) $v['annual_months_free'],
             'discounts' => ['2' => (int) $v['discounts'][2], '5' => (int) $v['discounts'][5], '20' => (int) $v['discounts'][20]],
         ];
     }

@@ -28,6 +28,7 @@ type Props = {
         icon: string;
         description: string | null;
         licenseRequired: boolean;
+        needsBroker: boolean;
         status: string;
         approved: boolean;
         approvedAt: string | null;
@@ -79,6 +80,7 @@ export default function IndustryShow({
         icon: i.icon,
         description: i.description ?? '',
         license_required: i.licenseRequired,
+        needs_broker: i.needsBroker,
     });
     const feeForm = useForm({
         mode: fee.mode,
@@ -286,6 +288,14 @@ export default function IndustryShow({
                                 onChange={(e) => basics.setData('license_required', e.target.checked)}
                             />{' '}
                             Members must hold a verified license in the state of each seat
+                        </label>
+                        <label className="mt-2 flex items-center gap-2 text-sm">
+                            <input
+                                type="checkbox"
+                                checked={basics.data.needs_broker}
+                                onChange={(e) => basics.setData('needs_broker', e.target.checked)}
+                            />{' '}
+                            A broker approves each team by email before it can use the platform (real estate)
                         </label>
                         <div className="mt-5">
                             <Button loading={basics.processing} onClick={() => basics.put(`/admin/industries/${i.slug}`, { preserveScroll: true })}>

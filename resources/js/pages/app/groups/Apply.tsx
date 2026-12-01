@@ -2,6 +2,7 @@ import { useForm, usePage } from '@inertiajs/react';
 import { Check, MapPin } from 'lucide-react';
 import { useState } from 'react';
 import { ClaimCard, needsCard, type ClaimBilling } from '@/components/billing/ClaimCard';
+import { BrokerFields } from '@/components/brokers/BrokerFields';
 import { CityPicker, type CityOption } from '@/components/CityPicker';
 import { SeoHead } from '@/components/seo/SeoHead';
 import { Alert } from '@/components/ui/alert';
@@ -27,17 +28,28 @@ type Props = {
     city?: { id: number; name: string } | null;
     openCities?: string | null;
     billing: ClaimBilling;
+    broker: { onFile: boolean; brokerageName: string | null; brokerName: string | null; status: string | null } | null;
+    states: { code: string; name: string }[];
     seo: Seo;
 };
 
 const unitWord: Record<string, string> = { city: 'city', county: 'county', metro: 'metro area', state: 'state' };
 
-export default function Apply({ group, city: claimed, openCities, billing, seo }: Props) {
+export default function Apply({ group, city: claimed, openCities, billing, broker, states, seo }: Props) {
     const { auth } = usePage<SharedProps>().props;
     const [city, setCity] = useState<CityOption | null>(
         claimed ? { id: claimed.id, name: claimed.name, state: '', county: null, population: 0, label: claimed.name } : null,
     );
-    const form = useForm({ city_id: claimed?.id ?? 0, license_number: '' });
+    const form = useForm({
+        city_id: claimed?.id ?? 0,
+        license_number: '',
+        brokerage_name: '',
+        broker_name: '',
+        broker_email: '',
+        broker_license: '',
+        license_state: '',
+    });
+    const askBroker = broker !== null && !broker.onFile;
     const errors = form.errors as Record<string, string>;
     return (
         <PortalLayout title={`Apply to ${group.name}`} user={{ name: auth.user?.name ?? '', team: '' }}>
@@ -76,6 +88,34 @@ export default function Apply({ group, city: claimed, openCities, billing, seo }
                             <Input value={form.data.license_number} onChange={(e) => form.setData('license_number', e.target.value)} />
                         </Field>
                     )}
+                    {broker !== null && (
+                        <section aria-labelledby="broker" className="space-y-3 rounded-lg border border-line p-4">
+                            <h2 id="broker" className="font-semibold">
+                                Your brokerage
+                            </h2>
+                            {askBroker ? (
+                                <>
+                                    <p className="text-sm text-muted">
+                                        Once your seat is approved, we email your broker a link to approve your team. You can start as soon as they
+                                        do.
+                                    </p>
+                                    <BrokerFields
+                                        data={form.data as unknown as Record<string, string>}
+                                        setData={(k, v) => form.setData(k as keyof typeof form.data, v as never)}
+                                        errors={errors}
+                                        states={states}
+                                    />
+                                </>
+                            ) : (
+                                <p className="text-sm text-muted">
+                                    {broker.brokerageName} · {broker.brokerName}
+                                    {broker.status === 'approved'
+                                        ? ' (approved your team)'
+                                        : ' (we’ll ask them to approve once your seat is approved)'}
+                                </p>
+                            )}
+                        </section>
+                    )}
                     <ClaimCard billing={billing} error={errors.card} />
                     {errors.group && <Alert tone="danger">{errors.group}</Alert>}
                     <Button
@@ -91,13 +131,18 @@ export default function Apply({ group, city: claimed, openCities, billing, seo }
                     <p className="text-sm text-muted">{group.industry}</p>
                     <ul className="mt-4 space-y-2 text-sm">
                         {[
-                            `Platform fee ${money(group.pricing.seat_price)} per ${unitWord[group.territory]} per month`,
-                            firstFree(freeDays(group.pricing)),
-                            billing.stripeKey ? 'Card saved now, charged only after the free days' : 'No card needed during the free days',
-                            ...(billing.rule ? [billing.rule] : []),
-                            ...(billing.smallGroup
-                                ? [`No platform fee for anyone while the group has fewer than ${billing.smallGroupTeams} teams`]
-                                : []),
+                            ...(billing.free
+                                ? ['Free to join: no card and no monthly platform fee']
+                                : [
+                                      `Platform fee ${money(group.pricing.seat_price)} per ${unitWord[group.territory]} per month`,
+                                      firstFree(freeDays(group.pricing)),
+                                      billing.stripeKey ? 'Card saved now, charged only after the free days' : 'No card needed during the free days',
+                                      ...(billing.rule ? [billing.rule] : []),
+                                      ...(billing.smallGroup
+                                          ? [`No platform fee for anyone while the group has fewer than ${billing.smallGroupTeams} teams`]
+                                          : []),
+                                  ]),
+                            ...(billing.needsBroker ? ['Your broker approves your team by email before you start'] : []),
                             'If the seat is taken, you can back it up or join the waitlist',
                         ].map((t) => (
                             <li key={t} className="flex gap-2">

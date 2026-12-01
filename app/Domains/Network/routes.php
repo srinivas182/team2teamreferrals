@@ -424,3 +424,20 @@ Route::middleware(['throttle:300,1'])->group(function (): void {
     Route::get('map/industry/{slug}.json', [App\Domains\Network\Directory\MapController::class, 'industry'])->where('slug', '[a-z0-9-]+')->name('map.industry');
     Route::get('embed/map/{kind}/{slug}', [App\Domains\Network\Directory\MapController::class, 'embed'])->where(['kind' => 'group|industry', 'slug' => '[a-z0-9-]+'])->name('map.embed');
 });
+
+// Brokers: the team's Brokerage page, the broker's approval page (public, from the email link) and the network brokerage admin.
+Route::middleware(['web', 'noindex:always', 'auth', EnsureAccountIsActive::class, 'verified'])->group(function (): void {
+    Route::get('app/brokerage', [App\Domains\Network\Brokers\BrokerageController::class, 'show'])->name('brokerage.show');
+    Route::post('app/brokerage', [App\Domains\Network\Brokers\BrokerageController::class, 'store'])->middleware('throttle:10,60')->name('brokerage.store');
+    Route::post('app/brokerage/resend', [App\Domains\Network\Brokers\BrokerageController::class, 'resend'])->middleware('throttle:6,60')->name('brokerage.resend');
+});
+Route::middleware(['web', 'noindex:always', 'throttle:30,10'])->group(function (): void {
+    Route::get('broker/{token}', [App\Domains\Network\Brokers\BrokerApprovalController::class, 'show'])->where('token', '[A-Za-z0-9]{48}')->name('broker.show');
+    Route::post('broker/{token}/approve', [App\Domains\Network\Brokers\BrokerApprovalController::class, 'approve'])->where('token', '[A-Za-z0-9]{48}')->name('broker.approve');
+    Route::post('broker/{token}/decline', [App\Domains\Network\Brokers\BrokerApprovalController::class, 'decline'])->where('token', '[A-Za-z0-9]{48}')->name('broker.decline');
+});
+Route::middleware(['web', 'noindex:always', 'auth', EnsureAccountIsActive::class, 'verified', EnsureStaff::class, 'can:industries.manage'])->group(function (): void {
+    Route::get('admin/network-brokerage', [App\Domains\Network\Brokers\AdminNetworkBrokerageController::class, 'show'])->name('admin.network-brokerage');
+    Route::put('admin/network-brokerage', [App\Domains\Network\Brokers\AdminNetworkBrokerageController::class, 'update'])->name('admin.network-brokerage.update');
+    Route::post('admin/network-brokerage/agreement', [App\Domains\Network\Brokers\AdminNetworkBrokerageController::class, 'approveAgreement'])->name('admin.network-brokerage.agreement');
+});

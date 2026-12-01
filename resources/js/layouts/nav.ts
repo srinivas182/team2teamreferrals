@@ -1,6 +1,7 @@
 import {
     Activity,
     ClipboardList,
+    Landmark,
     GraduationCap,
     Building2,
     BadgeCheck,
@@ -34,8 +35,9 @@ import {
 /**
  * `module`: hidden when that module is switched off in Admin → Settings → Modules.
  * `leaders`: shown to team leaders only (billing, company, integrations, the API); members still reach their own pages.
+ * `brokerage`: shown only to teams in networks where a broker approves the team (real estate).
  */
-export type NavItem = { label: string; href: string; icon: typeof Home; badge?: number; module?: string; leaders?: boolean };
+export type NavItem = { label: string; href: string; icon: typeof Home; badge?: number; module?: string; leaders?: boolean; brokerage?: boolean };
 export type NavGroup = { key: string; label: string; items: NavItem[] };
 
 /**
@@ -83,6 +85,7 @@ export const moreNav: NavGroup[] = [
         label: 'Team and account',
         items: [
             { label: 'Team', href: '/app/team', icon: UserCog },
+            { label: 'Brokerage', href: '/app/brokerage', icon: Landmark, brokerage: true },
             { label: 'Team report', href: '/app/team/report', icon: ClipboardList, leaders: true },
             { label: 'Team performance', href: '/app/team/performance', icon: Activity, leaders: true },
             { label: 'Profile and licenses', href: '/app/profile', icon: BadgeCheck },
