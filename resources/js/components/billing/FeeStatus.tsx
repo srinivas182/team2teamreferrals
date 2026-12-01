@@ -62,6 +62,8 @@ export function feeMessage(s: FeeSeat): { title: string; detail: string } {
 /** The team's platform fee, seat by seat, with what keeps it at $0. */
 export function FeeStatus({ seats }: { seats: FeeSeat[] }) {
     if (seats.length === 0) return null;
+    // Free networks: no fee, so nothing about qualifying referrals or days covered.
+    const anyFee = seats.some((x) => x.reason !== 'free' && x.reason !== 'small_group');
     return (
         <Card className="space-y-3 p-6" data-testid="fee-status">
             <h2 className="font-semibold">Platform fee</h2>
@@ -75,7 +77,7 @@ export function FeeStatus({ seats }: { seats: FeeSeat[] }) {
                             </span>
                             <span className={s.feeFree ? 'block font-medium text-success' : 'block font-medium'}>{m.title}</span>
                             <span className="block text-muted">{m.detail}</span>
-                            {s.waiting > 0 && (
+                            {s.waiting > 0 && s.on && s.reason !== 'free' && s.reason !== 'small_group' && (
                                 <span className="block text-xs text-muted">
                                     {s.waiting} {s.waiting === 1 ? 'referral is' : 'referrals are'} waiting on the other team and count for now.
                                 </span>
@@ -84,9 +86,11 @@ export function FeeStatus({ seats }: { seats: FeeSeat[] }) {
                     );
                 })}
             </ul>
-            <p className="text-xs text-muted">
-                A referral qualifies once the other team accepts it and contacts the client. You’re only charged for days you weren’t covered.
-            </p>
+            {anyFee && (
+                <p className="text-xs text-muted">
+                    A referral qualifies once the other team accepts it and contacts the client. You’re only charged for days you weren’t covered.
+                </p>
+            )}
         </Card>
     );
 }

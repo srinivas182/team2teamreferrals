@@ -4,6 +4,11 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 
 ## [Unreleased]
 
+### Platform fee card: nothing about qualifying referrals in free networks
+In a free network the dashboard's Platform fee card now just says "No platform fee · This network is free to join", without the lines about referrals waiting and days covered, which only apply where there is a fee.
+
+Also: `ws` 8.22.2 → 8.23.1 (a high-severity advisory published today, GHSA-37g9-w4hg-h9qr; it comes in through @laravel/multiplex).
+
 ### Brokers and joining (real estate), free to join
 1. **Broker approval** for industries that need it (on for residential and commercial real estate and land; a switch on each industry).
    - Applying: the team gives its brokerage, broker's name and email, and the broker's licence number and state (once).
