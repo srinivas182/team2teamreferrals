@@ -8,7 +8,7 @@ use App\Domains\Messaging\Push\PushSender;
 use App\Domains\Network\Brokers\BrokerApprovalMail;
 use App\Domains\Network\Brokers\BrokerMovedMail;
 use App\Domains\Network\Brokers\Brokers;
-use App\Domains\Network\Brokers\NetworkBrokerage;
+use App\Domains\Network\Brokers\PlatformTerms;
 use App\Domains\Network\Groups\Models\Group;
 use App\Domains\Network\Locations\Models\City;
 use App\Domains\Network\Seats\Models\Seat;
@@ -59,7 +59,7 @@ beforeEach(function () {
 });
 
 it('asks for the brokerage when applying, emails the broker once the seat is approved, and keeps the team waiting until then', function () {
-    $this->actingAs($this->owner)->get("/app/groups/{$this->g->slug}/apply")->assertInertia(fn ($p) => $p->where('broker.onFile', false)->where('billing.needsBroker', true)->where('billing.free', true));
+    $this->actingAs($this->owner)->get("/app/groups/{$this->g->slug}/apply")->assertInertia(fn ($p) => $p->where('broker.onFile', false)->where('billing.needsBroker', true)->where('billing.card', null));
     $this->post("/app/groups/{$this->g->slug}/apply", ['city_id' => $this->cities[0]->id])->assertSessionHasErrors(['brokerage_name', 'broker_email', 'broker_license', 'license_state']);
     $this->post("/app/groups/{$this->g->slug}/apply", ['city_id' => $this->cities[0]->id, ...$this->broker])->assertSessionHasNoErrors();
     expect(Brokers::current($this->team)->status)->toBe('draft');
@@ -77,18 +77,18 @@ it('asks for the brokerage when applying, emails the broker once the seat is app
     expect(app(Referrals::class)->route($this->g, $this->cities[0])['team'])->toBeNull();
 });
 
-it('lets the broker review the team and the master agreement, then approve with a typed signature', function () {
+it('lets the broker review the team and the Platform Terms (no fees), then approve with a typed signature', function () {
     ($this->claim)($this->team, $this->cities[0], $this->broker);
     $token = ($this->link)();
     $this->post('/logout');
     $this->get("/broker/{$token}")->assertOk()->assertInertia(fn ($p) => $p->component('BrokerApproval')->where('request.summary.team', 'Red Rock Realty Team')
-        ->where('request.brokerageName', 'Red Rock Realty')->where('network.approved', false)->where('network.networkFee', 5)->where('network.referralFee', 25)
-        ->where('agreement.2.title', 'Fees on each referral')->where('version', NetworkBrokerage::AGREEMENT_VERSION));
+        ->where('request.brokerageName', 'Red Rock Realty')->where('terms.approved', false)->missing('network')
+        ->where('agreement.2.title', 'A software provider only')->where('agreement', fn ($a) => ! str_contains(json_encode($a), '%'))->where('version', PlatformTerms::VERSION));
     $this->post("/broker/{$token}/approve", ['signed_name' => ''])->assertSessionHasErrors(['signed_name', 'consent']);
     $this->post("/broker/{$token}/approve", ['signed_name' => 'Chris Dunn', 'consent' => true])->assertRedirect("/broker/{$token}")->assertSessionHas('status', 'broker-approved');
     $row = Brokers::current($this->team);
-    expect($row->status)->toBe('approved')->and($row->signed_name)->toBe('Chris Dunn')->and($row->agreement_version)->toBe(NetworkBrokerage::AGREEMENT_VERSION)
-        ->and($row->agreement_hash)->toBe(NetworkBrokerage::agreementHash('Red Rock Realty'))->and($row->signed_ip)->not->toBeNull()->and($row->token_hash)->toBeNull();
+    expect($row->status)->toBe('approved')->and($row->signed_name)->toBe('Chris Dunn')->and($row->agreement_version)->toBe(PlatformTerms::VERSION)
+        ->and($row->agreement_hash)->toBe(PlatformTerms::hash('Red Rock Realty'))->and($row->signed_ip)->not->toBeNull()->and($row->token_hash)->toBeNull();
     Notification::assertSentTo($this->owner, InAppNotification::class, fn ($n) => $n->title === 'Your broker approved your team');
     // The link is spent; the team is in.
     $this->get("/broker/{$token}")->assertInertia(fn ($p) => $p->where('request', null));
@@ -158,13 +158,13 @@ it('handles a brokerage change: the old broker is told, the new one approves, an
     expect(Seat::query()->where('primary_team_id', $this->team->id)->exists())->toBeTrue(); // never released for a change
 });
 
-it('lets a team join a free group without a card, and bills it nothing', function () {
+it('lets a team join without a card, and bills it nothing before its first lead', function () {
     $s = app(Settings::class);
     $s->set('payments.driver', 'stripe');
     $s->set('payments.stripe.publishable_key', 'pk_test_123');
     $s->set('payments.stripe.secret_key', 'sk_test_abc', secret: true);
     $solar = Group::where('slug', 'solar-installers-network')->firstOrFail();
-    expect($solar->pricing['free_join'])->toBeTrue();
+    expect($solar->pricing['usage_fee'])->toBeTrue();
     $t = Team::forLeader(User::factory()->create());
     $this->actingAs($t->leader)->post('/app/groups/solar-installers-network/apply', ['city_id' => $this->cities[1]->id, 'license_number' => 'CSLB-123456'])->assertSessionHasNoErrors();
     $this->travelTo('2027-06-01 06:00:00');
@@ -174,17 +174,15 @@ it('lets a team join a free group without a card, and bills it nothing', functio
     expect(Brokers::required($t))->toBeFalse();
 });
 
-it('lets a super admin set the network brokerage and record the attorney’s approval of the master agreement', function () {
-    $this->actingAs($this->admin)->get('/admin/network-brokerage')->assertOk()->assertInertia(fn ($p) => $p->where('network.name', 'Red Rock Realty')->where('network.approved', false)
-        ->where('industries', ['Commercial real estate', 'Land sales', 'Real estate (residential)']));
-    $this->put('/admin/network-brokerage', ['name' => 'Red Rock Realty', 'state' => 'UT', 'network_fee' => 40, 'referral_fee' => 60])->assertStatus(422);
-    $this->put('/admin/network-brokerage', ['name' => 'Red Rock Realty', 'state' => 'UT', 'broker_name' => 'Chris Dunn', 'broker_email' => 'chris@redrock.example', 'license' => 'UT-1', 'network_fee' => 5, 'referral_fee' => 25])
-        ->assertSessionHas('status', 'network-saved');
-    $this->post('/admin/network-brokerage/agreement', ['attorney' => 'Smith & Co'])->assertSessionHasErrors('confirm');
-    $this->post('/admin/network-brokerage/agreement', ['attorney' => 'Smith & Co', 'confirm' => true])->assertSessionHas('status', 'network-agreement-approved');
-    expect(NetworkBrokerage::get())->approved->toBeTrue()->approved_by->toBe('Smith & Co')->broker_name->toBe('Chris Dunn');
+it('shows admins the Platform Terms and lets only a super admin record the attorney’s approval', function () {
+    $this->actingAs($this->admin)->get('/admin/platform-terms')->assertOk()->assertInertia(fn ($p) => $p->component('admin/PlatformTerms')->where('terms.approved', false)
+        ->where('industries', ['Commercial real estate', 'Land sales', 'Real estate (residential)'])->where('wording.0.title', 'Parties'));
+    $this->post('/admin/platform-terms/approve', ['attorney' => 'Smith & Co'])->assertSessionHasErrors('confirm');
+    $this->post('/admin/platform-terms/approve', ['attorney' => 'Smith & Co', 'confirm' => true])->assertSessionHas('status', 'platform-terms-approved');
+    expect(PlatformTerms::get())->approved->toBeTrue()->approved_by->toBe('Smith & Co');
     $staff = User::factory()->create(['two_factor_secret' => encrypt('S'), 'two_factor_confirmed_at' => now()]);
     $staff->assignRole(Permissions::STAFF);
     $staff->givePermissionTo('industries.manage');
-    $this->actingAs($staff)->post('/admin/network-brokerage/agreement', ['attorney' => 'X', 'confirm' => true])->assertForbidden();
+    $this->actingAs($staff)->post('/admin/platform-terms/approve', ['attorney' => 'X', 'confirm' => true])->assertForbidden();
+    $this->get('/admin/network-brokerage')->assertNotFound();
 });

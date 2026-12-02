@@ -111,11 +111,13 @@ export default function Billing({ accounts, stripeKey, status, seo }: { accounts
                             <table className="w-full min-w-[640px] text-sm">
                                 <thead className="text-left text-muted">
                                     <tr>
-                                        {['Seat', 'Network', a.type === 'company' ? 'Branch' : '', 'Platform fee', 'Now', 'Status'].map((h, i) => (
-                                            <th key={i} scope="col" className="py-2 pr-4 font-medium">
-                                                {h}
-                                            </th>
-                                        ))}
+                                        {['Seat', 'Network', a.type === 'company' ? 'Branch' : '', 'Platform Usage Fee', 'Now', 'Status'].map(
+                                            (h, i) => (
+                                                <th key={i} scope="col" className="py-2 pr-4 font-medium">
+                                                    {h}
+                                                </th>
+                                            ),
+                                        )}
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -150,7 +152,7 @@ export default function Billing({ accounts, stripeKey, status, seo }: { accounts
                                                 </button>
                                             </td>
                                             <td className="py-2.5 pr-4">
-                                                <span className={s.fee.feeFree ? 'font-medium text-success' : 'font-medium'}>
+                                                <span className={feeMessage(s.fee).free ? 'font-medium text-success' : 'font-medium'}>
                                                     {feeMessage(s.fee).title}
                                                 </span>
                                                 <span className="block text-xs text-muted">{feeMessage(s.fee).detail}</span>
@@ -166,8 +168,8 @@ export default function Billing({ accounts, stripeKey, status, seo }: { accounts
                             </table>
                         </div>
                         <p className="text-xs text-muted">
-                            The platform fee is billed monthly for the days a seat wasn’t covered by your free days or your referrals. A yearly plan
-                            is paid in advance at a flat price.
+                            Each city’s Platform Usage Fee starts once you accept your first lead there, never during your free days, and is billed
+                            monthly after that (by the day for a part month). A yearly plan is paid in advance at a flat price.
                         </p>
                         {a.premium && (
                             <label className="flex items-center gap-2 text-sm">

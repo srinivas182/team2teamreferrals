@@ -93,9 +93,8 @@ it('flags teams below the minimum balance only when the owner switches it on', f
     $this->actingAs($this->owner)->get('/app/group/solar-installers-network')->assertInertia(fn ($p) => $p->where('group.flaggedTeams.0.team', 'Hurricane Sun'));
 });
 
-it('shows earnings net of platform fees that match the fee records', function () {
+it('shows earnings that match the fee records, with nothing taken by the platform', function () {
     $this->actingAs($this->owner)->post('/app/group/solar-installers-network/fee', ['type' => 'percent', 'value' => 30, 'due_days' => 10]);
-    (new App\Domains\Network\Industries\Models\PlatformFeeRule)->forceFill(['industry_id' => $this->g->industry_id, 'group_id' => null, 'mode' => 'percent', 'percent' => 10, 'charge_at' => 'closing', 'enabled' => true, 'enabled_at' => now()])->save();
     ($this->deal)(won: true);
     ($this->deal)(won: true);
     $fees = DB::table('referral_fees')->orderBy('id')->get();
@@ -103,11 +102,11 @@ it('shows earnings net of platform fees that match the fee records', function ()
     $this->actingAs($this->a->leader)->post("/app/earnings/{$fees[0]->id}/received");
     $this->travel(11)->days();
 
-    $this->get('/app/earnings')->assertInertia(fn ($p) => $p->where('dashboard.receivedYtd', 1350)->where('dashboard.receivedAll', 1350)
-        ->where('dashboard.expected', 1350)->where('dashboard.overdue', 1350)->where('dashboard.byGroup.0.label', 'Solar Installers Network')
-        ->where('dashboard.byPartner.0.label', 'Hurricane Sun')->where('dashboard.byPartner.0.received', 1350)->where('giveGet.balance', 6));
-    $net = (int) DB::table('referral_fees')->where(['payee_team_id' => $this->a->id, 'status' => 'received'])->selectRaw('sum(amount_cents - platform_fee_cents) as n')->value('n');
-    expect($net)->toBe(135000);
+    $this->get('/app/earnings')->assertInertia(fn ($p) => $p->where('dashboard.receivedYtd', 1500)->where('dashboard.receivedAll', 1500)
+        ->where('dashboard.expected', 1500)->where('dashboard.overdue', 1500)->where('dashboard.byGroup.0.label', 'Solar Installers Network')
+        ->where('dashboard.byPartner.0.label', 'Hurricane Sun')->where('dashboard.byPartner.0.received', 1500)->where('giveGet.balance', 6));
+    $net = (int) DB::table('referral_fees')->where(['payee_team_id' => $this->a->id, 'status' => 'received'])->sum('amount_cents');
+    expect($net)->toBe(150000);
 
     $csv = $this->get('/app/earnings/export.csv?month='.now()->year)->assertOk()->getContent();
     expect(substr_count((string) $csv, "\n"))->toBe(3);

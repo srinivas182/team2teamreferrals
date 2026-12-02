@@ -27,7 +27,7 @@ final class MemberGroupsController
         return Inertia::render('app/groups/Index', [
             'groups' => Group::query()->with('industry:id,name,family,territory_unit,tier')->where('is_private', false)->where('status', '!=', 'closed')->orderBy('name')->get()
                 ->map(fn (Group $g) => ['slug' => $g->slug, 'name' => $g->name, 'industry' => $g->industry->name, 'family' => Industry::FAMILIES[$g->industry->family] ?? $g->industry->family,
-                    'territory' => $g->industry->territory_unit, 'price' => \App\Domains\Referrals\SharingReward::settings($g)['fee'], 'freeDays' => \App\Domains\Referrals\SharingReward::settings($g)['free_days'],
+                    'territory' => $g->industry->territory_unit, 'price' => \App\Domains\Billing\UsageFee::settings($g)['fee'], 'freeDays' => \App\Domains\Billing\UsageFee::settings($g)['free_days'], 'feeOn' => \App\Domains\Billing\UsageFee::settings($g)['on'],
                     'inviteOnly' => $g->visibility === 'invite_only', 'live' => $g->status === 'live', 'mine' => $mine[$g->id] ?? null]),
             'seo' => SeoData::private('Join new groups')->toArray(),
         ]);

@@ -7,8 +7,8 @@ use App\Domains\Network\Industries\Templates\IndustryTemplates;
 use App\Domains\Network\Locations\Models\City;
 use App\Domains\Network\Seats\Models\Team;
 use App\Domains\Network\Seats\Seats;
+use App\Domains\Referrals\NotRealClients;
 use App\Domains\Referrals\Referral;
-use App\Domains\Referrals\SharingReward;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
@@ -94,65 +94,60 @@ it('lets the sender ask the owner to review once, and the owner reinstate or uph
     expect($r2->fresh()->invalid_at)->toBeNull();
 });
 
-it('warns politely at 2, pauses at 3 with an end date, and tells the owners without blame', function () {
+it('warns politely at 2, and at 3 asks the owners to review the team, without touching what it pays', function () {
     $sent = fn (User $u, string $needle) => Notification::assertSentTo($u, App\Domains\Messaging\InAppNotification::class, fn ($n) => str_contains($n->title.' '.$n->body, $needle));
     ($this->mark)(($this->sendAccepted)());
     ($this->mark)(($this->sendAccepted)());
     $sent($this->a->leader, 'A quick check before you send your next referral');
-    expect(SharingReward::paused($this->a->id, $this->g->id))->toBeFalse();
+    expect(DB::table('quality_reviews')->count())->toBe(0);
     ($this->mark)(($this->sendAccepted)());
-    expect(SharingReward::paused($this->a->id, $this->g->id))->toBeTrue()
-        ->and(SharingReward::pausedUntil($this->a->id, $this->g->id)?->toDateString())->toBe(now()->addDays(91)->toDateString())
-        ->and(DB::table('sharing_reward_pauses')->count())->toBe(1);
-    $sent($this->a->leader, 'Your seat and the referrals you receive are not affected');
-    $sent($this->owner, 'No action is needed');
-    Notification::assertNotSentTo($this->owner, App\Domains\Messaging\InAppNotification::class, fn ($n) => str_contains($n->title.' '.$n->body, 'keeps sending'));
-    $this->actingAs($this->a->leader)->get('/app')->assertInertia(fn ($p) => $p->where('sharing.0.paused', true)->where('sharing.0.notReal', 3)->whereNot('sharing.0.pausedUntil', null));
-    $this->actingAs($this->a->leader)->get('/app/performance')->assertInertia(fn ($p) => $p->where('sharing.0.paused', true));
-    $this->actingAs($this->owner)->get('/app/group/solar-installers-network/referrals')->assertInertia(fn ($p) => $p->has('pausedTeams', 1)->where('pausedTeams.0.team', 'Sender Solar'));
+    expect(NotRealClients::invalidSent($this->a->id, $this->g->id))->toBe(3)->and(DB::table('quality_reviews')->whereNull('resolution')->count())->toBe(1);
+    $sent($this->a->leader, 'The Solar Installers Network owner will review your referrals');
+    $sent($this->owner, 'Please review Sender Solar');
+    Notification::assertNotSentTo($this->a->leader, App\Domains\Messaging\InAppNotification::class, fn ($n) => str_contains($n->title.' '.$n->body, 'waive'));
+    $this->actingAs($this->a->leader)->get('/app/performance')->assertInertia(fn ($p) => $p->where('quality.0.notReal', 3)->where('quality.0.flagged', true));
+    $this->actingAs($this->owner)->get('/app/group/solar-installers-network/referrals')->assertInertia(fn ($p) => $p->has('flaggedTeams', 1)->where('flaggedTeams.0.team', 'Sender Solar')->where('flaggedTeams.0.count', 3));
+    // A fourth while the review is open doesn't flag the team twice.
+    ($this->mark)(($this->sendAccepted)());
+    expect(DB::table('quality_reviews')->count())->toBe(1);
 });
 
-it('counts per group: a pause in one group leaves the reward in others alone', function () {
+it('counts per group: a flag in one group leaves the team alone in others', function () {
     foreach (range(1, 3) as $i) {
         ($this->mark)(($this->sendAccepted)());
     }
     $other = Group::where('slug', '!=', 'solar-installers-network')->firstOrFail();
-    expect(SharingReward::paused($this->a->id, $this->g->id))->toBeTrue()->and(SharingReward::paused($this->a->id, $other->id))->toBeFalse();
+    expect(NotRealClients::invalidSent($this->a->id, $this->g->id))->toBe(3)->and(NotRealClients::invalidSent($this->a->id, $other->id))->toBe(0);
 });
 
-it('lets the owner lift a pause with a reason (any number of times), keep it, or remove the team', function () {
+it('lets the owner dismiss a flag with a reason (the count starts again), or remove the team; repeat flags reach the super admins', function () {
     foreach (range(1, 3) as $i) {
         ($this->mark)(($this->sendAccepted)());
     }
-    $url = "/app/group/solar-installers-network/sharing-pause/{$this->a->id}";
-    $this->actingAs($this->b->leader)->post($url, ['action' => 'lift', 'reason' => 'Looks fine'])->assertForbidden();
-    $this->actingAs($this->owner)->post($url, ['action' => 'lift'])->assertSessionHasErrors('reason');
-    $this->post($url, ['action' => 'lift', 'reason' => 'Bad phone numbers from a lead list, now fixed'])->assertSessionHas('status', 'sharing-pause-lift');
-    expect(SharingReward::paused($this->a->id, $this->g->id))->toBeFalse()->and(SharingReward::invalidSent($this->a->id, $this->g->id))->toBe(0);
-    Notification::assertSentTo($this->a->leader, App\Domains\Messaging\InAppNotification::class, fn ($n) => str_contains($n->title, 'is back on'));
+    $url = "/app/group/solar-installers-network/quality-review/{$this->a->id}";
+    $this->actingAs($this->b->leader)->post($url, ['action' => 'dismiss', 'reason' => 'Looks fine'])->assertForbidden();
+    $this->actingAs($this->owner)->post($url, ['action' => 'dismiss'])->assertSessionHasErrors('reason');
+    $this->post($url, ['action' => 'dismiss', 'reason' => 'Bad phone numbers from a lead list, now fixed'])->assertSessionHas('status', 'quality-dismiss');
+    expect(NotRealClients::invalidSent($this->a->id, $this->g->id))->toBe(0)->and(NotRealClients::flaggedIn($this->g))->toBe([]);
+    $this->post($url, ['action' => 'dismiss', 'reason' => 'Nothing to dismiss now'])->assertStatus(422);
 
-    // Paused again later: the owner is now asked to review, and can keep it or lift it again.
-    $this->travel(1)->minutes();
-    foreach (range(1, 3) as $i) {
-        ($this->mark)(($this->sendAccepted)());
-    }
-    Notification::assertSentTo($this->owner, App\Domains\Messaging\InAppNotification::class, fn ($n) => str_contains($n->title, 'Please review Sender Solar'));
-    $this->actingAs($this->owner)->post($url, ['action' => 'keep'])->assertSessionHas('status', 'sharing-pause-keep');
-    expect(SharingReward::paused($this->a->id, $this->g->id))->toBeTrue();
-    $this->post($url, ['action' => 'lift', 'reason' => 'Second chance after a call'])->assertSessionHas('status', 'sharing-pause-lift');
-    expect(SharingReward::paused($this->a->id, $this->g->id))->toBeFalse();
-
-    // A third pause within the year also tells the super admins.
+    // Flagged twice more within the year: the third also tells the super admins.
     $super = User::factory()->create();
     $super->assignRole('super_admin');
-    $this->travel(1)->minutes();
-    foreach (range(1, 3) as $i) {
-        ($this->mark)(($this->sendAccepted)());
+    foreach ([1, 2] as $round) {
+        $this->travel(1)->minutes();
+        foreach (range(1, 3) as $i) {
+            ($this->mark)(($this->sendAccepted)());
+        }
+        if ($round === 1) {
+            $this->actingAs($this->owner)->post($url, ['action' => 'dismiss', 'reason' => 'Second chance after a call'])->assertSessionHas('status', 'quality-dismiss');
+        }
     }
     Notification::assertSentTo($super, App\Domains\Messaging\InAppNotification::class, fn ($n) => str_contains($n->title, 'Please review Sender Solar'));
 
-    $this->actingAs($this->owner)->post($url, ['action' => 'remove', 'reason' => 'Repeated fake referrals'])->assertSessionHas('status', 'sharing-pause-remove');
-    expect(App\Domains\Network\Seats\Models\Seat::where(['group_id' => $this->g->id, 'primary_team_id' => $this->a->id])->exists())->toBeFalse();
+    $this->actingAs($this->owner)->post($url, ['action' => 'remove', 'reason' => 'Repeated fake referrals'])->assertSessionHas('status', 'quality-remove');
+    expect(App\Domains\Network\Seats\Models\Seat::where(['group_id' => $this->g->id, 'primary_team_id' => $this->a->id])->exists())->toBeFalse()
+        ->and(DB::table('quality_reviews')->where('resolution', 'removed')->count())->toBe(1);
 });
 
 it('puts referral quality in the trust score with counts, and shows the track record on the profile', function () {
@@ -170,9 +165,9 @@ it('puts referral quality in the trust score with counts, and shows the track re
     $page->assertOk()->assertInertia(fn ($p) => $p->where('record.trust.parts.quality', ['items' => 4, 'good' => 3]));
 });
 
-it('shows the platform fee status on the dashboard', function () {
-    $this->actingAs($this->a->leader)->get('/app')->assertInertia(fn ($p) => $p->where('sharing.0.group', 'Solar Installers Network')->where('sharing.0.feeFree', true)->has('sharing.0.reason'));
-    $r = ($this->sendAccepted)();
-    $r->forceFill(['first_contact_at' => now()])->save();
-    $this->actingAs($this->a->leader)->get('/app')->assertInertia(fn ($p) => $p->where('sharing.0.sent', 1)->where('sharing.0.feeFree', true));
+it('shows the Platform Usage Fee status on the dashboard, which sending referrals doesn’t change', function () {
+    $this->actingAs($this->a->leader)->get('/app')->assertInertia(fn ($p) => $p->where('sharing.0.group', 'Solar Installers Network')->has('sharing.0.reason'));
+    $before = $this->get('/app')->viewData('page')['props']['sharing'][0]['reason'];
+    ($this->sendAccepted)();
+    $this->actingAs($this->a->leader)->get('/app')->assertInertia(fn ($p) => $p->where('sharing.0.reason', $before));
 });

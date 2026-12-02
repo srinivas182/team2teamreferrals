@@ -70,7 +70,7 @@ it('gives each directory card its cover, industry icon, price and reach, and the
         ->where('groups', function ($g) {
             $solar = collect($g)->firstWhere('slug', $this->solar->slug);
 
-            return str_ends_with((string) $solar['photo'], 'groups/solar.jpg') && $solar['inviteOnly'] === true && $solar['price'] === ['seat' => 12, 'freeDays' => 60, 'waived' => false]
+            return str_ends_with((string) $solar['photo'], 'groups/solar.jpg') && $solar['inviteOnly'] === true && $solar['price'] === ['seat' => 12, 'freeDays' => 60, 'feeOn' => true]
                 && $solar['states'] >= 1 && filled($solar['icon']) && filled($solar['family']);
         }));
 });

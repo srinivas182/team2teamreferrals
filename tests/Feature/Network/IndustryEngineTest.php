@@ -5,7 +5,6 @@ use App\Domains\Network\Industries\Compliance;
 use App\Domains\Network\Industries\LicensingCsv;
 use App\Domains\Network\Industries\Models\Industry;
 use App\Domains\Network\Industries\Models\IndustryLicensing;
-use App\Domains\Network\Industries\Models\PlatformFeeRule;
 use App\Domains\Network\Industries\Tier;
 use App\Domains\Network\Locations\Models\State;
 use Illuminate\Http\UploadedFile;
@@ -37,9 +36,9 @@ function industryStaff(): User
 }
 
 it('decides every tier rule in one place', function () {
-    expect(Tier::Open->rules())->toBe(['memberReferralFees' => true, 'referralRouting' => true, 'consumerRequests' => true, 'sharingReward' => true, 'platformFee' => true, 'disclosure' => false])
-        ->and(Tier::Restricted->rules())->toBe(['memberReferralFees' => false, 'referralRouting' => true, 'consumerRequests' => true, 'sharingReward' => false, 'platformFee' => false, 'disclosure' => true])
-        ->and(Tier::Directory->rules())->toBe(['memberReferralFees' => false, 'referralRouting' => false, 'consumerRequests' => false, 'sharingReward' => false, 'platformFee' => false, 'disclosure' => true]);
+    expect(Tier::Open->rules())->toBe(['memberReferralFees' => true, 'referralRouting' => true, 'consumerRequests' => true, 'disclosure' => false])
+        ->and(Tier::Restricted->rules())->toBe(['memberReferralFees' => false, 'referralRouting' => true, 'consumerRequests' => true, 'disclosure' => true])
+        ->and(Tier::Directory->rules())->toBe(['memberReferralFees' => false, 'referralRouting' => false, 'consumerRequests' => false, 'disclosure' => true]);
 });
 
 it('creates draft industries from the admin and shows the builder with a territory preview', function () {
@@ -65,42 +64,23 @@ it('cannot go live without compliance approval, and only super admins can approv
     expect($industry->fresh()->isLive())->toBeTrue();
 });
 
-it('removes approval, takes the industry offline and switches fees off when the tier changes', function () {
+it('removes approval and takes the industry offline when the tier changes', function () {
     $industry = makeIndustry();
     $admin = superAdmin();
     $c = app(Compliance::class);
     $c->approve($industry, $admin, 'Counsel memo');
     $c->goLive($industry, $admin);
-    $c->unlockFees($admin, 'Brokerage licenses in all states, escrow routing approved');
-    $c->saveFeeRule($industry, null, ['mode' => 'percent', 'percent' => 5], true, $admin);
 
     $this->actingAs($admin)->put('/admin/industries/solar', ['name' => 'Solar', 'family' => 'home', 'tier' => 'B', 'territory_unit' => 'city', 'icon' => 'Sun', 'license_required' => true,
         'terminology' => ['pro' => 'installer', 'pros' => 'installers', 'client' => 'homeowner', 'clients' => 'homeowners']])->assertSessionHasNoErrors();
 
     $industry->refresh();
-    expect($industry->tier)->toBe(Tier::Restricted)->and($industry->isApproved())->toBeFalse()->and($industry->isLive())->toBeFalse()
-        ->and(PlatformFeeRule::firstOrFail()->enabled)->toBeFalse();
+    expect($industry->tier)->toBe(Tier::Restricted)->and($industry->isApproved())->toBeFalse()->and($industry->isLive())->toBeFalse();
 });
 
-it('keeps the platform fee locked until unlocked, and never allows it for Tier B or C', function () {
-    $industry = makeIndustry();
-    $admin = superAdmin();
-    $c = app(Compliance::class);
-    $c->approve($industry, $admin, 'Counsel memo');
-
-    expect(fn () => $c->saveFeeRule($industry, null, ['mode' => 'percent', 'percent' => 5], true, $admin))->toThrow(DomainException::class, 'locked');
-    $this->actingAs(industryStaff())->post('/admin/industries/fees/unlock', ['confirmation' => 'Licenses and escrow routing are approved'])->assertForbidden();
-
-    $c->unlockFees($admin, 'Brokerage licenses in all states, escrow routing approved');
-    $rule = $c->saveFeeRule($industry, null, ['mode' => 'percent', 'percent' => 5], true, $admin);
-    expect($rule->enabled)->toBeTrue();
-
-    $restricted = makeIndustry('B', ['slug' => 'mortgage', 'name' => 'Mortgage']);
-    $c->approve($restricted, $admin, 'Counsel memo');
-    expect(fn () => $c->saveFeeRule($restricted, null, ['mode' => 'flat', 'flat_cents' => 5000], true, $admin))->toThrow(DomainException::class, 'never allowed');
-
-    $c->lockFees($admin);
-    expect(PlatformFeeRule::where('enabled', true)->count())->toBe(0);
+it('has no per-referral platform fee anywhere: no rules table, no admin switch', function () {
+    expect(Illuminate\Support\Facades\Schema::hasTable('platform_fee_rules'))->toBeFalse();
+    expect($this->actingAs(superAdmin())->post('/admin/industries/fees/unlock', ['confirmation' => 'Licenses and escrow routing are approved'])->status())->toBeIn([404, 405]);
 });
 
 it('saves per-state licensing rules and validates license numbers against the pattern', function () {

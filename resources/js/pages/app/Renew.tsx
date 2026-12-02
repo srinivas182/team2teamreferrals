@@ -46,8 +46,8 @@ export default function Renew({ locked, unpaidCharges, team, canPay, leader, sea
                             <div>
                                 <h2 className="font-semibold">An unpaid charge has locked your team</h2>
                                 <p className="mt-1 text-sm text-muted">
-                                    We couldn’t take a payment (a platform fee on a referral fee you received) and it’s now past its grace days. Your
-                                    team can use Team to Team again as soon as it’s paid. You can still work the clients you’d already accepted.
+                                    We couldn’t take a payment and it’s now past its grace days. Your team can use Team to Team again as soon as it’s
+                                    paid. You can still work the clients you’d already accepted.
                                 </p>
                             </div>
                         </div>

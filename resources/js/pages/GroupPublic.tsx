@@ -25,7 +25,7 @@ type Props = {
         visibility: string;
         owners: string[];
         rules: { accept_hours: number; first_contact_hours: number; update_days: number; training: boolean; fees: string };
-        pricing: { seat_price: number; free_days?: number; trial_months?: number };
+        pricing: { seat_price: number; free_days?: number; trial_months?: number; usage_fee?: boolean };
         hub: string | null;
     };
     answer: string;
@@ -78,8 +78,8 @@ export default function GroupPublic({ group, answer, openCities, seats, open, ma
                             <Users className="size-4 text-primary" aria-hidden /> {seats.length} {seats.length === 1 ? 'seat' : 'seats'} filled
                         </span>
                         <span className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-4 py-2 text-sm font-medium">
-                            <CalendarCheck className="size-4 text-primary" aria-hidden /> {days(freeDays(group.pricing))} free, then{' '}
-                            {money(group.pricing.seat_price)}/mo
+                            <CalendarCheck className="size-4 text-primary" aria-hidden />{' '}
+                            {group.pricing.usage_fee === false ? 'Free to join and use' : 'Free to join · $0 until your first lead'}
                         </span>
                         {group.visibility === 'invite_only' ? (
                             <Badge className="px-4 py-2 text-sm">Invite only</Badge>
@@ -120,7 +120,10 @@ export default function GroupPublic({ group, answer, openCities, seats, open, ma
                                 { icon: BadgeDollarSign, text: group.rules.fees },
                                 {
                                     icon: CalendarCheck,
-                                    text: `The platform fee is ${money(group.pricing.seat_price)} a month after ${days(freeDays(group.pricing))} free.`,
+                                    text:
+                                        group.pricing.usage_fee === false
+                                            ? 'Free to join and use: no Platform Usage Fee.'
+                                            : `Free to join, no card. $0 for ${days(freeDays(group.pricing))} and until your first lead, then ${money(group.pricing.seat_price)} a month.`,
                                 },
                             ].map((r) => (
                                 <li key={r.text} className="flex gap-3 rounded-2xl border border-line bg-surface p-4 shadow-sm">

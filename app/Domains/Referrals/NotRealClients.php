@@ -8,21 +8,27 @@ use App\Domains\Identity\Models\User;
 use App\Domains\Messaging\Notifier;
 use App\Domains\Network\Groups\Models\Group;
 use App\Domains\Network\Seats\Models\Team;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
 /**
  * "Not a real client". Accepting a referral counts toward the receiver's closing rate, so receivers only accept leads
  * they can work. When an accepted client turns out not to be real (wrong number, never asked for help, a duplicate,
- * spam), the receiver marks it so, with what they tried: it then doesn't count against the receiver's scores, it
- * counts against the sender, and it earns no fee waiver. The sender can ask the group owner to review; the owner
- * reinstates it (it counts against the receiver after all) or upholds it. A sender with 3 in 90 days in a group earns
- * no reward there until that clears or the owner lifts it; repeat pauses escalate to the owners and super admins.
+ * spam), the receiver marks it so, with what they tried: it then doesn't count against the receiver's scores and it
+ * counts against the sender's track record. The sender can ask the group owner to review; the owner reinstates it (it
+ * counts against the receiver after all) or upholds it. A sender with 3 in 90 days in a group is flagged for the group
+ * owner to review (dismiss, or remove the team); a third flag in 12 months also goes to the super admins.
  */
 final class NotRealClients
 {
     public const REASONS = ['wrong_contact' => 'Wrong or dead phone and email', 'never_asked' => 'Never asked for help', 'duplicate' => 'Already a client or a duplicate', 'spam' => 'Fake or spam'];
 
     public const WITHIN_DAYS = 30;
+
+    /** This many not-real clients sent in a group within the window flags the team for the owner to review. */
+    public const LIMIT = 3;
+
+    public const WINDOW_DAYS = 90;
 
     public function __construct(private readonly Notifier $notifier) {}
 
@@ -44,80 +50,112 @@ final class NotRealClients
         $receiverName = $ref->receiver !== null ? $ref->receiver->name : 'The receiving team';
         foreach (collect([$person, $ref->sender->leader])->filter()->unique('id') as $person) {
             $this->notifier->send($person, 'referral.message', ['headline' => "{$receiverName} couldn’t confirm {$ref->shortClientName()} as a client",
-                'body' => 'Reason: '.self::REASONS[$reason].'. Their note: '.$note.' This referral won’t count toward your fee waiver. If the client is real, you can ask the group owner to review it.'],
+                'body' => 'Reason: '.self::REASONS[$reason].'. Their note: '.$note.' It counts against your team’s track record. If the client is real, you can ask the group owner to review it.'],
                 url('/app/referrals/'.$ref->ulid), $ref->group->industry, $ref->group_id);
         }
         $this->checkQuality($ref);
     }
 
     /**
-     * After a referral's not-real count changes: a friendly heads-up at 2, and at 3 the reward pauses in this group,
-     * with the end date, and the owners are told. A second pause within a year asks the owners to review the team;
-     * a third also tells the super admins. Nothing here affects the team's seat or the referrals it receives.
+     * The "not a real client" marks that count against a team in one group: in the last 90 days, not waiting on the
+     * owner's review, and after the owner last dismissed a flag (dismissing starts the count again). Oldest first.
+     *
+     * @return list<CarbonImmutable>
+     */
+    public static function invalidDates(int $teamId, int $groupId): array
+    {
+        $since = now()->subDays(self::WINDOW_DAYS);
+        $dismissed = DB::table('quality_reviews')->where(['team_id' => $teamId, 'group_id' => $groupId, 'resolution' => 'dismissed'])->max('resolved_at');
+        if ($dismissed !== null && CarbonImmutable::parse((string) $dismissed)->gt($since)) {
+            $since = CarbonImmutable::parse((string) $dismissed);
+        }
+
+        return array_values(DB::table('referrals')->where(['sender_team_id' => $teamId, 'group_id' => $groupId])->whereNotNull('invalid_at')->whereNull('invalid_disputed_at')
+            ->where('invalid_at', '>', $since)->orderBy('invalid_at')->pluck('invalid_at')->map(fn ($d) => CarbonImmutable::parse((string) $d))->all());
+    }
+
+    public static function invalidSent(int $teamId, int $groupId): int
+    {
+        return count(self::invalidDates($teamId, $groupId));
+    }
+
+    /** Flags this team had in the group over the last 12 months (for escalating repeat cases). */
+    public static function flagsThisYear(int $teamId, int $groupId): int
+    {
+        return DB::table('quality_reviews')->where(['team_id' => $teamId, 'group_id' => $groupId])->where('flagged_at', '>=', now()->subYear())->count();
+    }
+
+    /**
+     * For the team's Performance page: per network it holds a seat in, its referrals marked not a real client lately.
+     *
+     * @return list<array{group: string, notReal: int, flagged: bool}>
+     */
+    public static function summary(Team $team): array
+    {
+        return array_values(Group::query()->whereIn('id', DB::table('seats')->where('primary_team_id', $team->id)->distinct()->pluck('group_id'))->where('is_sandbox', false)
+            ->orderBy('name')->get()->map(fn (Group $g) => ['group' => $g->name, 'notReal' => self::invalidSent($team->id, $g->id),
+                'flagged' => DB::table('quality_reviews')->where(['team_id' => $team->id, 'group_id' => $g->id])->whereNull('resolution')->exists()])->all());
+    }
+
+    /**
+     * Teams flagged in a group and waiting for the owner to look.
+     *
+     * @return list<array{team: string, teamId: int, count: int, flagged: string, flags: int}>
+     */
+    public static function flaggedIn(Group $group): array
+    {
+        return array_values(DB::table('quality_reviews as q')->join('teams as t', 't.id', '=', 'q.team_id')->where('q.group_id', $group->id)->whereNull('q.resolution')
+            ->orderBy('q.flagged_at')->get(['q.team_id', 't.name', 'q.flagged_at'])->unique('team_id')
+            ->map(fn ($r) => ['team' => (string) $r->name, 'teamId' => (int) $r->team_id, 'count' => self::invalidSent((int) $r->team_id, $group->id),
+                'flagged' => CarbonImmutable::parse((string) $r->flagged_at)->toFormattedDateString(), 'flags' => self::flagsThisYear((int) $r->team_id, $group->id)])->all());
+    }
+
+    /**
+     * After a referral's not-real count changes: a friendly heads-up at 2, and at 3 the group owners are asked to
+     * review the team (a third flag in a year also goes to the super admins). Nothing here changes what the team
+     * pays, its seat or the referrals it receives.
      */
     public function checkQuality(Referral $ref): void
     {
         $ref->loadMissing(['sender.leader', 'group.owners', 'group.industry']);
         $teamId = (int) $ref->sender_team_id;
         $group = $ref->group;
-        $count = SharingReward::invalidSent($teamId, $group->id);
+        $count = self::invalidSent($teamId, $group->id);
         $leader = $ref->sender->leader;
-        $limit = SharingReward::INVALID_LIMIT;
-        if ($count === $limit - 1) {
+        if ($count === self::LIMIT - 1) {
             $this->notifier->send($leader, 'network.score', ['headline' => 'A quick check before you send your next referral',
-                'body' => "Two clients you sent in {$group->name} recently couldn’t be reached or weren’t looking for help. Please check the client’s details and that they asked for help before you send. One more in the next ".SharingReward::INVALID_WINDOW_DAYS.' days pauses your fee waiver in this group.'],
+                'body' => "Two clients you sent in {$group->name} recently couldn’t be reached or weren’t looking for help. Please check the client’s details and that they asked for help before you send. One more in the next ".self::WINDOW_DAYS.' days and the group owner will review your team.'],
                 url('/app/performance'));
 
             return;
         }
-        if ($count !== $limit) {
-            return;
+        if ($count !== self::LIMIT || DB::table('quality_reviews')->where(['team_id' => $teamId, 'group_id' => $group->id])->whereNull('resolution')->exists()) {
+            return; // not there yet, or already waiting for the owner
         }
-        $open = DB::table('sharing_reward_pauses')->where(['team_id' => $teamId, 'group_id' => $group->id])->where(fn ($q) => $q->whereNull('resolution')->orWhere('resolution', 'kept'))
-            ->where('paused_at', '>=', now()->subDays(SharingReward::INVALID_WINDOW_DAYS))->exists();
-        if ($open) {
-            return; // the same pause, counted again after a review
-        }
-        DB::table('sharing_reward_pauses')->insert(['team_id' => $teamId, 'group_id' => $group->id, 'paused_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
-        $until = (string) SharingReward::pausedUntil($teamId, $group->id)?->toFormattedDateString();
-        $this->notifier->send($leader, 'network.score', ['headline' => "Your fee waiver in {$group->name} is paused until {$until}",
-            'body' => "{$limit} referrals your team sent in the last ".SharingReward::INVALID_WINDOW_DAYS.' days were marked not a real client, so the platform fee isn’t waived for sending in this group until '.$until.'. Your seat and the referrals you receive are not affected. If a call was wrong, you can ask the group owner to review it from the referral.'],
+        DB::table('quality_reviews')->insert(['team_id' => $teamId, 'group_id' => $group->id, 'flagged_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+        $this->notifier->send($leader, 'network.score', ['headline' => "The {$group->name} owner will review your referrals",
+            'body' => self::LIMIT.' referrals your team sent in the last '.self::WINDOW_DAYS.' days were marked not a real client. Please only send clients who asked for help, with their correct details. If a call was wrong, you can ask the group owner to review it from the referral.'],
             url('/app/performance'));
-        $pauses = SharingReward::pausesThisYear($teamId, $group->id);
+        $flags = self::flagsThisYear($teamId, $group->id);
         $name = $ref->sender->name;
-        [$headline, $body] = $pauses >= 2
-            ? ["Please review {$name} in {$group->name}", "This is {$name}’s {$this->ordinal($pauses)} fee waiver pause in 12 months: {$limit} of their referrals in ".SharingReward::INVALID_WINDOW_DAYS.' days were marked not a real client. On the group’s Referrals page you can lift the pause, keep it, or remove the team from the group.']
-            : ["{$name}’s fee waiver is paused in {$group->name}", "{$limit} of their referrals in ".SharingReward::INVALID_WINDOW_DAYS." days were marked not a real client, so their fee waiver is paused until {$until}. No action is needed. You can lift the pause from the group’s Referrals page if you think it’s unfair."];
         $people = $group->owners;
-        if ($pauses >= 3) {
+        if ($flags >= 3) {
             $people = $people->merge(User::role('super_admin')->get())->unique('id');
         }
         foreach ($people as $person) {
-            $this->notifier->send($person, 'network.score', ['headline' => $headline, 'body' => $body], url("/app/group/{$group->slug}/referrals"));
+            $this->notifier->send($person, 'network.score', ['headline' => "Please review {$name} in {$group->name}",
+                'body' => self::LIMIT.' of their referrals in '.self::WINDOW_DAYS.' days were marked not a real client'.($flags > 1 ? " (flag {$flags} in 12 months)" : '').'. On the group’s Referrals page you can dismiss this or remove the team from the group.'],
+                url("/app/group/{$group->slug}/referrals"));
         }
     }
 
-    /** The group owner (or a super admin) lifts a pause: rewards resume now and the count starts again. */
-    public function lift(Group $group, Team $team, User $by, string $reason): void
+    /** The owner looked and is happy: the flag closes and the team's count starts again. */
+    public function dismiss(Group $group, Team $team, User $by, string $reason): void
     {
-        abort_unless(SharingReward::paused($team->id, $group->id), 422, 'This team’s fee waiver isn’t paused.');
-        $row = DB::table('sharing_reward_pauses')->where(['team_id' => $team->id, 'group_id' => $group->id])->latest('paused_at')->first();
-        $values = ['resolution' => 'lifted', 'resolved_at' => now(), 'resolved_by' => $by->id, 'reason' => $reason, 'updated_at' => now()];
-        $row === null ? DB::table('sharing_reward_pauses')->insert([...$values, 'team_id' => $team->id, 'group_id' => $group->id, 'paused_at' => now(), 'created_at' => now()])
-            : DB::table('sharing_reward_pauses')->where('id', $row->id)->update($values);
-        activity('groups')->causedBy($by)->performedOn($group)->event('sharing-pause-lifted')->withProperties(['team' => $team->id, 'reason' => $reason])->log("Lifted {$team->name}’s fee waiver pause");
-        $team->loadMissing('leader');
-        $this->notifier->send($team->leader, 'network.score', ['headline' => "Your fee waiver in {$group->name} is back on",
-            'body' => 'The group owner lifted the pause. Send a referral that the other team accepts and contacts this month, and next month is free.'], url('/app'));
-    }
-
-    /** The owner looked at a pause and keeps it: it ends by itself on its date. */
-    public function keep(Group $group, Team $team, User $by): void
-    {
-        abort_unless(SharingReward::paused($team->id, $group->id), 422, 'This team’s fee waiver isn’t paused.');
-        DB::table('sharing_reward_pauses')->where(['team_id' => $team->id, 'group_id' => $group->id])->whereNull('resolution')
-            ->update(['resolution' => 'kept', 'resolved_at' => now(), 'resolved_by' => $by->id, 'updated_at' => now()]);
-        activity('groups')->causedBy($by)->performedOn($group)->event('sharing-pause-kept')->withProperties(['team' => $team->id])->log("Kept {$team->name}’s fee waiver pause");
+        $n = DB::table('quality_reviews')->where(['team_id' => $team->id, 'group_id' => $group->id])->whereNull('resolution')
+            ->update(['resolution' => 'dismissed', 'resolved_at' => now(), 'resolved_by' => $by->id, 'reason' => $reason, 'updated_at' => now()]);
+        abort_if($n === 0, 422, 'This team isn’t waiting for a review.');
+        activity('groups')->causedBy($by)->performedOn($group)->event('quality-flag-dismissed')->withProperties(['team' => $team->id, 'reason' => $reason])->log("Dismissed {$team->name}’s referral quality flag");
     }
 
     /** The owner removes the team from the group: each seat it holds there is released and offered to the next team. */
@@ -127,16 +165,11 @@ final class NotRealClients
         foreach ($seats as $seat) {
             app(\App\Domains\Network\Seats\Seats::class)->release($seat, 'removed by the group owner: '.$reason, $by);
         }
+        DB::table('quality_reviews')->where(['team_id' => $team->id, 'group_id' => $group->id])->whereNull('resolution')
+            ->update(['resolution' => 'removed', 'resolved_at' => now(), 'resolved_by' => $by->id, 'reason' => $reason, 'updated_at' => now()]);
         activity('groups')->causedBy($by)->performedOn($group)->event('team-removed')->withProperties(['team' => $team->id, 'reason' => $reason, 'seats' => $seats->count()])->log("Removed {$team->name} from {$group->name}");
 
         return $seats->count();
-    }
-
-    private function ordinal(int $n): string
-    {
-        return match ($n) {
-            1 => 'first', 2 => 'second', 3 => 'third', default => "{$n}th"
-        };
     }
 
     /** The sender asks the group owner to review. Until decided, it doesn't count against them. */

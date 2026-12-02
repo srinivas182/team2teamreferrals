@@ -9,8 +9,8 @@
 </td></tr>
 <tr><td style="background:#fff;padding:26px 28px;font-size:15px;line-height:1.6">
   <p style="margin:0 0 14px">Dear {{ $row['broker_name'] }},</p>
-  <p style="margin:0 0 14px"><strong>{{ $team['team'] }}</strong>, led by {{ $team['leader'] }}, has named <strong>{{ $row['brokerage_name'] }}</strong> as its brokerage on Team to Team Referrals, a referral network for licensed agents run by {{ $network['name'] }} ({{ $network['state'] }}).</p>
-  <p style="margin:0 0 14px">Before the team can send or receive referrals, we need you, as their broker, to approve it. Approving also signs the Network Broker Agreement once for your brokerage: referral fees are paid only brokerage to brokerage, and on each referral that closes the receiving brokerage pays the referring brokerage its referral fee (usually {{ $network['referral_fee'] }}%) and {{ $network['name'] }} a {{ $network['network_fee'] }}% network fee.</p>
+  <p style="margin:0 0 14px"><strong>{{ $team['team'] }}</strong>, led by {{ $team['leader'] }}, has named <strong>{{ $row['brokerage_name'] }}</strong> as its brokerage on Team to Team Referrals, referral software for licensed agents.</p>
+  <p style="margin:0 0 14px">Before the team can send or receive referrals, we need you, as their broker, to approve it. Approving also accepts our short Platform Terms once for your brokerage. Referral fees are paid only brokerage to brokerage, under each referral’s own agreement. Team to Team is a software provider only: it never receives or shares any commission or referral fee.</p>
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #E6EAF1;border-radius:10px;margin:6px 0 18px;font-size:14px">
     <tr><td style="padding:12px 16px;color:#5B6B86;width:40%">Team</td><td style="padding:12px 16px"><strong>{{ $team['team'] }}</strong> ({{ $team['members'] }} {{ $team['members'] === 1 ? 'person' : 'people' }})</td></tr>
     <tr><td style="padding:0 16px 12px;color:#5B6B86">Team leader</td><td style="padding:0 16px 12px">{{ $team['leader'] }} · {{ $team['leaderEmail'] }}</td></tr>

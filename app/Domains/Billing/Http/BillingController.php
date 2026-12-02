@@ -83,8 +83,8 @@ final class BillingController
             'coupon' => DB::table('coupon_redemptions')->join('coupons', 'coupons.id', '=', 'coupon_redemptions.coupon_id')->where(['owner_type' => $type, 'owner_id' => $id])->where('months_left', '>', 0)->value('coupons.code'),
             'seats' => $seats->map(fn (Seat $s) => ['id' => $s->id, 'cycle' => $s->billing_cycle, 'paidUntil' => $s->annual_paid_until?->toDateString(), 'annual' => \App\Domains\Billing\PricingRules::annualCents($s) / 100,
                 'monthsFree' => (int) data_get($s->group->pricing, 'annual_months_free', 2), 'territory' => $s->territory_name, 'group' => $s->group->name, 'team' => (string) $s->primary?->name, 'status' => $s->status, 'founding' => $s->founding,
-                'price' => (float) \App\Domains\Referrals\SharingReward::settings($s->group)['fee'], 'trialEnds' => $s->trial_ends_at?->toDateString(),
-                'fee' => ['seat' => (string) $s->territory_name] + \App\Domains\Referrals\SharingReward::seatStatus($s)])->values(),
+                'price' => (float) \App\Domains\Billing\UsageFee::monthly($s), 'trialEnds' => $s->trial_ends_at?->toDateString(),
+                'fee' => ['seat' => (string) $s->territory_name] + \App\Domains\Billing\UsageFee::seatStatus($s)])->values(),
         ];
     }
 

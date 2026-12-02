@@ -20,7 +20,7 @@ type Props = {
     stages: string[];
     rows: LedgerRow[];
     notRealReviews: { id: string; date: string; sender: string; receiver: string; reason: string; note: string }[];
-    pausedTeams: PausedTeam[];
+    flaggedTeams: FlaggedTeam[];
     seo: Seo;
 };
 
@@ -36,7 +36,7 @@ export default function GroupReferrals({
     stages,
     rows,
     notRealReviews,
-    pausedTeams,
+    flaggedTeams,
     seo,
 }: Props) {
     const [f, setF] = useState<Record<string, string>>(filters);
@@ -98,16 +98,16 @@ export default function GroupReferrals({
                         <Download className="size-4" aria-hidden /> Export {filters.from || filters.to ? 'these dates' : 'all'} (CSV)
                     </a>
                 </Card>
-                {pausedTeams.length > 0 && (
+                {flaggedTeams.length > 0 && (
                     <Card className="space-y-3 p-4 text-sm">
-                        <h2 className="font-semibold">Fee waiver paused ({pausedTeams.length})</h2>
+                        <h2 className="font-semibold">Teams to review ({flaggedTeams.length})</h2>
                         <p className="text-muted">
-                            These teams had 3 referrals marked “not a real client” in 90 days, so their platform fee isn’t waived in this group until
-                            the date shown. Their seats and the referrals they receive are not affected.
+                            These teams had 3 referrals marked “not a real client” in 90 days. Have a look, then dismiss the flag or remove the team
+                            from the group.
                         </p>
                         <ul className="divide-y divide-line">
-                            {pausedTeams.map((t) => (
-                                <PausedTeamRow key={t.teamId} t={t} basePath={basePath} />
+                            {flaggedTeams.map((t) => (
+                                <FlaggedTeamRow key={t.teamId} t={t} basePath={basePath} />
                             ))}
                         </ul>
                     </Card>
@@ -173,16 +173,16 @@ export default function GroupReferrals({
     );
 }
 
-type PausedTeam = { team: string; teamId: number; count: number; until: string; pauses: number; kept: boolean };
+type FlaggedTeam = { team: string; teamId: number; count: number; flagged: string; flags: number };
 
-/** One paused team: lift (with a reason), keep, or remove from the group (two steps, with a reason). */
-function PausedTeamRow({ t, basePath }: { t: PausedTeam; basePath: string }) {
-    const [mode, setMode] = useState<'none' | 'lift' | 'remove'>('none');
+/** One flagged team: dismiss the flag or remove the team from the group, each with a reason. */
+function FlaggedTeamRow({ t, basePath }: { t: FlaggedTeam; basePath: string }) {
+    const [mode, setMode] = useState<'none' | 'dismiss' | 'remove'>('none');
     const [reason, setReason] = useState('');
     const [error, setError] = useState<string | null>(null);
-    const send = (action: 'lift' | 'keep' | 'remove') =>
+    const send = (action: 'dismiss' | 'remove') =>
         router.post(
-            `${basePath}/sharing-pause/${t.teamId}`,
+            `${basePath}/quality-review/${t.teamId}`,
             { action, reason },
             { preserveScroll: true, onError: (e) => setError(e.reason ?? Object.values(e)[0] ?? null) },
         );
@@ -192,21 +192,15 @@ function PausedTeamRow({ t, basePath }: { t: PausedTeam; basePath: string }) {
                 <span>
                     <span className="font-medium">{t.team}</span>
                     <span className="block text-muted">
-                        {t.count} not-real in 90 days · paused until {t.until}
-                        {t.pauses > 1 && ` · pause ${t.pauses} in 12 months`}
-                        {t.kept && ' · you kept this pause'}
+                        {t.count} not-real in 90 days · flagged {t.flagged}
+                        {t.flags > 1 && ` · flag ${t.flags} in 12 months`}
                     </span>
                 </span>
                 {mode === 'none' && (
                     <span className="flex flex-wrap gap-2">
-                        <Button size="sm" variant="secondary" onClick={() => setMode('lift')}>
-                            Lift pause
+                        <Button size="sm" variant="secondary" onClick={() => setMode('dismiss')}>
+                            Dismiss
                         </Button>
-                        {!t.kept && (
-                            <Button size="sm" variant="ghost" onClick={() => send('keep')}>
-                                Keep paused
-                            </Button>
-                        )}
                         <Button size="sm" variant="ghost" className="text-danger" onClick={() => setMode('remove')}>
                             Remove team
                         </Button>
@@ -217,14 +211,14 @@ function PausedTeamRow({ t, basePath }: { t: PausedTeam; basePath: string }) {
                 <div className="flex flex-wrap items-end gap-2">
                     <label className="min-w-64 flex-1">
                         <span className="mb-1 block text-xs text-muted">
-                            {mode === 'lift'
-                                ? 'Why lift it? (kept in the activity log)'
+                            {mode === 'dismiss'
+                                ? 'Why dismiss it? (kept in the activity log)'
                                 : 'Why remove them? Their seats are offered to the next teams.'}
                         </span>
                         <Input value={reason} onChange={(e) => setReason(e.target.value)} aria-invalid={error !== null} />
                     </label>
                     <Button size="sm" variant={mode === 'remove' ? 'danger' : 'primary'} onClick={() => send(mode)}>
-                        {mode === 'lift' ? 'Lift pause' : `Remove ${t.team}`}
+                        {mode === 'dismiss' ? 'Dismiss flag' : `Remove ${t.team}`}
                     </Button>
                     <Button
                         size="sm"

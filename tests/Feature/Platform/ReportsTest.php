@@ -70,7 +70,7 @@ it('DONE WHEN: the super admin schedules a weekly revenue report and receives it
     Mail::assertSent(ReportMail::class, function (ReportMail $m) {
         $csv = (string) $m->csv;
 
-        return $m->hasTo($this->admin->email) && $m->name === 'Weekly revenue' && str_contains($csv, '"Seat subscriptions",10.00') && str_contains($csv, '"Net revenue",29.00') && count($m->attachments()) === 1;
+        return $m->hasTo($this->admin->email) && $m->name === 'Weekly revenue' && str_contains($csv, '"Platform Usage Fees",10.00') && str_contains($csv, '"Net revenue",29.00') && count($m->attachments()) === 1;
     });
     expect(DB::table('report_deliveries')->value('status'))->toBe('sent')
         ->and(CarbonImmutable::parse((string) DB::table('report_schedules')->value('next_run_at'), 'UTC')->setTimezone('America/Chicago')->format('D Y-m-d H:i'))->toBe('Mon 2026-11-23 08:00');

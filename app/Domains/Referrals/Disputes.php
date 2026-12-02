@@ -72,7 +72,7 @@ final class Disputes
         ReferralChanged::dispatch($ref, 'closing');
     }
 
-    /** Confirm the fee as due, adjust the amount (platform fee recalculated), or waive it. */
+    /** Confirm the fee as due, adjust the amount, or waive it. */
     public function resolveFee(int $feeId, User $decider, string $decision, string $note, ?float $amount = null): void
     {
         $fee = DB::table('referral_fees')->where('id', $feeId)->first();
@@ -81,16 +81,15 @@ final class Disputes
         $update = ['resolution' => $decision, 'resolution_note' => $note, 'resolved_by' => $decider->id, 'resolved_at' => now(), 'updated_at' => now()];
         $update += match ($decision) {
             'confirmed' => ['status' => 'due'],
-            'adjusted' => (function () use ($amount, $ref, $fee) {
+            'adjusted' => (function () use ($amount, $fee) {
                 $cents = (int) round((float) $amount * 100);
                 if ($cents <= 0 || $cents > (int) $fee->amount_cents) {
                     throw ValidationException::withMessages(['amount' => 'An adjusted fee must be more than $0 and no more than the original.']);
                 }
-                $platform = Fees::platformFee($ref, $cents);
 
-                return ['status' => 'due', 'amount_cents' => $cents, 'platform_fee_cents' => $platform, 'platform_fee_status' => $platform > 0 ? 'pending' : 'none'];
+                return ['status' => 'due', 'amount_cents' => $cents];
             })(),
-            'waived' => ['status' => 'waived', 'platform_fee_cents' => 0, 'platform_fee_status' => 'none'],
+            'waived' => ['status' => 'waived'],
             default => abort(422),
         };
         DB::table('referral_fees')->where('id', $feeId)->update($update);

@@ -11,14 +11,14 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Unpaid teams are locked. After the grace days a seat that wasn't paid for goes inactive: its new referrals go to the
- * backup team. When every seat a team holds is inactive, or a charge (a platform fee) is still unpaid after its grace
+ * backup team. When every seat a team holds is inactive, or a charge is still unpaid after its grace
  * days, the whole team (leader, assistants, members) is locked out
  * until it pays: they see only the Renew page (what they owe, the referrals they missed) and the clients they had
  * already accepted, so no sender's client is dropped mid-deal. Paying reactivates the seats at once.
  */
 final class TeamLock
 {
-    /** Days a failed charge (a platform fee, say) can stay unpaid before the team is locked, like a seat's grace. */
+    /** Days a failed charge can stay unpaid before the team is locked, like a seat's grace. */
     public const GRACE_DAYS = 7;
 
     /** Whether the person's team is locked, in one query (this runs on every portal page). */
@@ -45,7 +45,7 @@ final class TeamLock
         );
     }
 
-    /** Charges (a platform fee, say) that failed more than the grace days ago and are still unpaid. */
+    /** Charges that failed more than the grace days ago and are still unpaid. */
     public static function unpaidCharges(Team $team): int
     {
         return DB::table('invoices')->where(['owner_type' => 'team', 'owner_id' => $team->id, 'status' => 'failed'])->where('created_at', '<=', now()->subDays(self::GRACE_DAYS))->count();

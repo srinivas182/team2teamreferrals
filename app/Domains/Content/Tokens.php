@@ -22,19 +22,18 @@ final class Tokens
     public static function site(): array
     {
         return Cache::remember('cms.tokens', 300, function (): array {
-            $prices = DB::table('groups')->whereNotNull('pricing')->pluck('pricing')->map(fn ($p) => (array) json_decode((string) $p, true));
+            $prices = DB::table('groups')->whereNotNull('pricing')->pluck('pricing')->map(fn ($p) => (array) json_decode((string) $p, true))
+                ->filter(fn ($p) => (bool) ($p['usage_fee'] ?? true));
             $seat = $prices->pluck('seat_price')->filter(fn ($v) => is_numeric($v))->min();
+            $founding = $prices->pluck('founding_price')->filter(fn ($v) => is_numeric($v))->min();
             $free = $prices->map(fn ($p) => $p['free_days'] ?? (isset($p['trial_months']) ? (int) $p['trial_months'] * 30 : null))->filter(fn ($v) => is_numeric($v))->max();
-            $window = $prices->pluck('window_days')->filter(fn ($v) => is_numeric($v))->max();
-            $min = $prices->pluck('min_referrals')->filter(fn ($v) => is_numeric($v))->min();
-            $default = ['seat_price' => 49, 'free_days' => 60, 'window_days' => 60, 'min_referrals' => 1, 'annual_months_free' => 2]; // as Group::defaultPricing
+            $default = ['seat_price' => \App\Domains\Billing\UsageFee::DEFAULTS['fee'], 'founding_price' => \App\Domains\Billing\UsageFee::DEFAULTS['founding'], 'free_days' => 60, 'annual_months_free' => 2]; // as Group::defaultPricing
 
             return [
                 'site_name' => (string) config('seo.site_name', 'Team to Team Referrals'),
                 'seat_price' => '$'.(int) ($seat ?? $default['seat_price']),
                 'free_days' => (string) (int) ($free ?? $default['free_days']),
-                'window_days' => (string) (int) ($window ?? $default['window_days']),
-                'min_referrals' => (string) (int) ($min ?? $default['min_referrals']),
+                'founding_price' => '$'.(int) ($founding ?? $default['founding_price']),
                 'annual_months_free' => (string) (int) ($prices->pluck('annual_months_free')->filter(fn ($v) => is_numeric($v))->max() ?? $default['annual_months_free']),
                 'premium_price' => '$'.self::money(PricingRules::price('premium')),
                 'private_price' => '$'.self::money(PricingRules::price('private_network')),

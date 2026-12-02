@@ -1,5 +1,5 @@
 import { Link, router, useForm, usePage } from '@inertiajs/react';
-import { Check, Download, Lock, ShieldCheck, Unlock, X } from 'lucide-react';
+import { Check, Download, ShieldCheck, X } from 'lucide-react';
 import { useState } from 'react';
 import { SeoHead } from '@/components/seo/SeoHead';
 import { Alert } from '@/components/ui/alert';
@@ -38,8 +38,6 @@ type Props = {
     tierRules: Record<string, { label: string; rules: Record<string, boolean> }>;
     territoryPreview: Record<string, number>;
     coverage: StateCov[];
-    fee: { mode: string; percent: string | null; flatCents: number | null; chargeAt: string; enabled: boolean };
-    feesUnlocked: boolean;
     families: Record<string, string>;
     territories: Record<string, string>;
     isSuperAdmin: boolean;
@@ -51,8 +49,6 @@ const ruleLabels: Record<string, string> = {
     memberReferralFees: 'Members may agree referral fees',
     referralRouting: 'Referrals are routed to members',
     consumerRequests: '“Request a pro” form',
-    sharingReward: 'Fee waiver (no platform fee while sending good referrals)',
-    platformFee: 'Platform fee can ever be switched on',
     disclosure: 'Compliance disclosure shown',
 };
 
@@ -61,8 +57,6 @@ export default function IndustryShow({
     tierRules,
     territoryPreview,
     coverage,
-    fee,
-    feesUnlocked,
     families,
     territories,
     isSuperAdmin,
@@ -82,15 +76,7 @@ export default function IndustryShow({
         license_required: i.licenseRequired,
         needs_broker: i.needsBroker,
     });
-    const feeForm = useForm({
-        mode: fee.mode,
-        percent: fee.percent ?? '',
-        flat_cents: fee.flatCents ?? '',
-        charge_at: fee.chargeAt,
-        enabled: fee.enabled,
-    });
     const approve = useForm({ note: '' });
-    const unlock = useForm({ confirmation: '' });
     const [editing, setEditing] = useState<StateCov | null>(null);
     const lic = useForm({ required: true, issuing_body: '', number_pattern: '', lookup_url: '', notes: '' });
     const openState = (s: StateCov) => {
@@ -402,116 +388,6 @@ export default function IndustryShow({
                             </form>
                         ) : (
                             <p className="mt-2 text-sm text-muted">A super admin records legal sign-off before this industry can go live.</p>
-                        )}
-                    </Card>
-
-                    <Card className="p-6">
-                        <div className="flex items-center gap-2">
-                            <h2 className="font-semibold">Platform referral fee</h2>
-                            {!feesUnlocked && (
-                                <Badge tone="warning">
-                                    <Lock className="size-3" aria-hidden /> Locked
-                                </Badge>
-                            )}
-                        </div>
-                        {i.tier !== 'A' ? (
-                            <p className="mt-2 text-sm text-muted">Never available for Tier {i.tier} industries.</p>
-                        ) : (
-                            <div className="mt-4 space-y-4">
-                                <Field label="Mode">
-                                    <Select value={feeForm.data.mode} onChange={(e) => feeForm.setData('mode', e.target.value)}>
-                                        <option value="none">None</option>
-                                        <option value="percent">Percentage of the referral fee the referring team earns</option>
-                                        <option value="flat">Flat amount from each referral fee earned</option>
-                                    </Select>
-                                </Field>
-                                {feeForm.data.mode === 'percent' && (
-                                    <Field label="Percent" error={feeForm.errors.percent}>
-                                        <Input
-                                            type="number"
-                                            step="0.1"
-                                            value={feeForm.data.percent}
-                                            onChange={(e) => feeForm.setData('percent', e.target.value)}
-                                        />
-                                    </Field>
-                                )}
-                                {feeForm.data.mode === 'flat' && (
-                                    <Field label="Amount (USD)" error={feeForm.errors.flat_cents}>
-                                        <Input
-                                            type="number"
-                                            min="0"
-                                            step="0.01"
-                                            value={
-                                                feeForm.data.flat_cents === '' || feeForm.data.flat_cents === null
-                                                    ? ''
-                                                    : Number(feeForm.data.flat_cents) / 100
-                                            }
-                                            onChange={(e) =>
-                                                feeForm.setData(
-                                                    'flat_cents',
-                                                    e.target.value === '' ? '' : String(Math.round(parseFloat(e.target.value) * 100)),
-                                                )
-                                            }
-                                        />
-                                    </Field>
-                                )}
-                                <p className="text-sm text-muted">
-                                    Taken from the referral fee the referring team earns (never more than that fee), and owed once they confirm
-                                    they’ve received it. Example: a 10% platform fee on a $1,500 referral fee is $150.
-                                </p>
-                                <label className="flex items-center gap-2 text-sm">
-                                    <input
-                                        type="checkbox"
-                                        disabled={!feesUnlocked}
-                                        checked={feeForm.data.enabled}
-                                        onChange={(e) => feeForm.setData('enabled', e.target.checked)}
-                                    />{' '}
-                                    Switch this fee on
-                                </label>
-                                <Button
-                                    variant="secondary"
-                                    loading={feeForm.processing}
-                                    onClick={() => feeForm.put(`/admin/industries/${i.slug}/fee`, { preserveScroll: true })}
-                                >
-                                    Save fee settings
-                                </Button>
-                            </div>
-                        )}
-                        {isSuperAdmin && (
-                            <div className="mt-5 border-t border-line pt-4">
-                                {feesUnlocked ? (
-                                    <Button
-                                        variant="ghost"
-                                        className="text-danger"
-                                        onClick={() => router.post('/admin/industries/fees/lock', {}, { preserveScroll: true })}
-                                    >
-                                        <Lock /> Lock all platform fees
-                                    </Button>
-                                ) : (
-                                    <form
-                                        className="space-y-3"
-                                        onSubmit={(e) => {
-                                            e.preventDefault();
-                                            unlock.post('/admin/industries/fees/unlock', { preserveScroll: true });
-                                        }}
-                                    >
-                                        <Field
-                                            label="Unlock platform fees (all industries)"
-                                            hint="Only after brokerage licensing and fund routing are in place. Describe what was approved."
-                                            error={unlock.errors.confirmation}
-                                        >
-                                            <Textarea
-                                                rows={2}
-                                                value={unlock.data.confirmation}
-                                                onChange={(e) => unlock.setData('confirmation', e.target.value)}
-                                            />
-                                        </Field>
-                                        <Button type="submit" variant="secondary" loading={unlock.processing}>
-                                            <Unlock /> Unlock
-                                        </Button>
-                                    </form>
-                                )}
-                            </div>
                         )}
                     </Card>
                 </div>

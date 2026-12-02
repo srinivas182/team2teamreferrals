@@ -38,8 +38,8 @@ final class GroupReferralsController
             'rows' => ReferralLedger::rows($q, $page, self::PER_PAGE, ReferralLedger::fullNames($user), $totals['count']),
             // "Not a real client" calls the sender asked the owner to review.
             'notRealReviews' => \App\Domains\Referrals\NotRealClients::pending($group),
-            // Teams whose fee waiver is paused here, to lift, keep or remove.
-            'pausedTeams' => \App\Domains\Referrals\SharingReward::pausedIn($group),
+            // Teams flagged for sending clients that weren't real, to dismiss or remove.
+            'flaggedTeams' => \App\Domains\Referrals\NotRealClients::flaggedIn($group),
             'seo' => SeoData::private('Referrals · '.$group->name)->toArray(),
         ]);
     }
@@ -66,24 +66,21 @@ final class GroupReferralsController
         return back()->with('status', 'not-real-decided');
     }
 
-    /** Lift, keep or remove for a team whose fee waiver is paused in this group. */
-    public function sharingPause(Request $request, Group $group, int $team, \App\Domains\Referrals\NotRealClients $notReal): \Illuminate\Http\RedirectResponse
+    /** Dismiss the flag on a team (with a reason), or remove the team from this group. */
+    public function qualityReview(Request $request, Group $group, int $team, \App\Domains\Referrals\NotRealClients $notReal): \Illuminate\Http\RedirectResponse
     {
         $user = $this->authorize($request, $group);
         $t = \App\Domains\Network\Seats\Models\Team::query()->findOrFail($team);
-        $d = $request->validate(['action' => ['required', 'in:lift,keep,remove'], 'reason' => ['required_if:action,lift,remove', 'nullable', 'string', 'min:5', 'max:500']],
-            ['reason.required_if' => 'Add a short reason (it’s kept in the activity log).']);
-        $action = (string) $d['action'];
-        $reason = (string) ($d['reason'] ?? '');
-        if ($action === 'lift') {
-            $notReal->lift($group, $t, $user, $reason);
-        } elseif ($action === 'keep') {
-            $notReal->keep($group, $t, $user);
+        $d = $request->validate(['action' => ['required', 'in:dismiss,remove'], 'reason' => ['required', 'string', 'min:5', 'max:500']],
+            ['reason.required' => 'Add a short reason (it’s kept in the activity log).']);
+        $reason = (string) $d['reason'];
+        if ($d['action'] === 'dismiss') {
+            $notReal->dismiss($group, $t, $user, $reason);
         } else {
             abort_if($notReal->remove($group, $t, $user, $reason) === 0, 422, 'This team holds no seat in this group.');
         }
 
-        return back()->with('status', "sharing-pause-{$action}");
+        return back()->with('status', "quality-{$d['action']}");
     }
 
     /** @return array<string, string> */

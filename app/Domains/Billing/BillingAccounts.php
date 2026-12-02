@@ -105,13 +105,12 @@ final class BillingAccounts
     }
 
     /**
-     * Daily: tell payers 14, 7 and 1 days before a seat's free days end (and whether a card is on file). Only where the
-     * fee will simply start: where sending waives it, SendFeeReminders keeps the team informed instead, and small
-     * groups pay nothing.
+     * Daily: tell payers 14, 7 and 1 days before a seat's free days end, but only where the Platform Usage Fee will
+     * then start (the city already had its first lead, the network charges the fee and isn't still small).
      */
     public function trialNotices(): void
     {
-        $seats = Seat::query()->with(['group', 'primary'])->whereNotNull('primary_team_id')->whereNotNull('trial_ends_at')
+        $seats = Seat::query()->with(['group', 'primary'])->whereNotNull('primary_team_id')->whereNotNull('trial_ends_at')->whereNotNull('fee_starts_on')
             ->whereBetween('trial_ends_at', [now(), now()->addDays(15)])->get();
         foreach ($seats as $seat) {
             $days = (int) ceil(now()->diffInHours($seat->trial_ends_at) / 24);
@@ -122,7 +121,7 @@ final class BillingAccounts
                 default => null,
             };
             $payer = self::payerFor($seat);
-            if (\App\Domains\Referrals\SharingReward::settings($seat->group)['free_join'] || \App\Domains\Referrals\SharingReward::on($seat->group) || \App\Domains\Referrals\SharingReward::smallGroup($seat->group)) {
+            if (! UsageFee::settings($seat->group)['on'] || UsageFee::smallGroup($seat->group)) {
                 continue;
             }
             if ($kind === null || $payer === null || DB::table('billing_notices')->insertOrIgnore(['seat_id' => $seat->id, 'kind' => $kind, 'sent_at' => now()]) !== 1) {
@@ -130,9 +129,9 @@ final class BillingAccounts
             }
             $hasCard = DB::table('billing_customers')->where(['owner_type' => $payer['type'], 'owner_id' => $payer['id']])->whereNotNull('payment_method_id')->exists();
             $when = $seat->trial_ends_at?->toFormattedDateString();
-            $price = '$'.number_format((float) \App\Domains\Referrals\SharingReward::settings($seat->group)['fee'], 2);
-            $body = $hasCard ? "Your card on file will be charged the {$price} a month platform fee from then."
-                : "Add a card before then to keep receiving referrals. The platform fee is {$price} a month.";
+            $price = '$'.UsageFee::monthly($seat);
+            $body = $hasCard ? "Your Platform Usage Fee of {$price} a month starts then, charged monthly to your card on file."
+                : "Your Platform Usage Fee of {$price} a month starts then. Please add a card on the Billing page before then to keep receiving referrals.";
             $recipients = self::contacts($payer['type'], $payer['id']);
             if ($payer['type'] === 'company' && $seat->primary !== null) {
                 $recipients[] = $seat->primary->leader; // the city leader hears too

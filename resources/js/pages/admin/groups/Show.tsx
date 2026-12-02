@@ -14,15 +14,11 @@ import { cn, money, firstFree } from '@/lib/utils';
 import type { Seo } from '@/types/seo';
 
 type Pricing = {
-    free_join: boolean;
+    usage_fee: boolean;
     seat_price: number;
     founding_price: number;
     free_days: number;
-    window_days: number;
-    min_referrals: number;
-    reminder_days: number;
     small_group_teams: number;
-    sharing_reward: boolean;
     annual_months_free: number;
     discounts: Record<string, number>;
 };
@@ -77,13 +73,6 @@ type Props = {
     seats: SeatRow[];
     pendingApplications: number;
     emptyCityDemand: { city: string; referrals: number }[];
-    platformFee: {
-        allowed: boolean;
-        canEdit: boolean;
-        unlocked: boolean;
-        industry: { mode: string; flatCents: number | null; percent: number | null; enabled: boolean };
-        group: { mode: string; flatCents: number | null; percent: number | null; enabled: boolean } | null;
-    };
     affected: { seats: number; trial: number; paying: number };
     health: { owners: number; seats: number; referralsThisMonth: number | null; avgAcceptMinutes: number | null; quietSeats: number | null };
     status?: string;
@@ -131,7 +120,6 @@ export default function GroupShow({
     seats,
     pendingApplications,
     emptyCityDemand,
-    platformFee,
     affected,
     health,
     status,
@@ -268,15 +256,16 @@ export default function GroupShow({
             {tab === 'pricing' && (
                 <div className="grid gap-6 xl:grid-cols-[1.3fr_1fr]">
                     <Card className="space-y-5 p-6">
-                        <label className="flex items-start gap-3 rounded-lg border border-line p-4 text-sm" data-testid="free-join">
-                            <input type="checkbox" className="mt-1" checked={p.free_join} onChange={(e) => setP('free_join', e.target.checked)} />
+                        <label className="flex items-start gap-3 rounded-lg border border-line p-4 text-sm" data-testid="usage-fee">
+                            <input type="checkbox" className="mt-1" checked={p.usage_fee} onChange={(e) => setP('usage_fee', e.target.checked)} />
                             <span>
-                                <strong>Free to join.</strong> Teams claim a city without a card and pay no monthly platform fee. Turn it off to use
-                                the paid settings below.
+                                <strong>Charge the Platform Usage Fee.</strong> Joining is always free with no card. A team pays nothing until it
+                                accepts its first lead in a city, and never during its free days; then the fee is flat every month. Turn it off to
+                                make this network free to use.
                             </span>
                         </label>
-                        <div className={cn('grid gap-4 sm:grid-cols-3', p.free_join && 'opacity-60')}>
-                            <Field label="Platform fee / month ($)" error={errs(pricing, 'seat_price')}>
+                        <div className={cn('grid gap-4 sm:grid-cols-3', !p.usage_fee && 'opacity-60')}>
+                            <Field label="Platform Usage Fee / city / month ($)" error={errs(pricing, 'seat_price')}>
                                 <Input type="number" value={p.seat_price} onChange={(e) => setP('seat_price', +e.target.value)} />
                             </Field>
                             <Field label="Founding price" error={errs(pricing, 'founding_price')}>
@@ -286,43 +275,6 @@ export default function GroupShow({
                                 <Input type="number" value={p.free_days} onChange={(e) => setP('free_days', +e.target.value)} />
                             </Field>
                         </div>
-                        <fieldset className="space-y-3 rounded-lg border border-line p-4">
-                            <legend className="px-1 text-sm font-semibold">No fee while sending</legend>
-                            <label className="flex items-start gap-3 text-sm">
-                                <input
-                                    type="checkbox"
-                                    className="mt-1"
-                                    disabled={!g.industry.rewardAllowed}
-                                    checked={p.sharing_reward && g.industry.rewardAllowed}
-                                    onChange={(e) => setP('sharing_reward', e.target.checked)}
-                                />
-                                <span>
-                                    <strong>Waive the fee for teams that send referrals.</strong> A referral qualifies once the other team accepts it
-                                    and contacts the client. Billing checks each day, so a team only pays for days it wasn’t covered.
-                                    {!g.industry.rewardAllowed && (
-                                        <span className="block text-muted">
-                                            Only for Tier A: Tier B rules forbid anything of value for referrals, and Tier C fees can’t depend on
-                                            them.
-                                        </span>
-                                    )}
-                                </span>
-                            </label>
-                            {errs(pricing, 'sharing_reward') && <p className="text-sm text-danger">{errs(pricing, 'sharing_reward')}</p>}
-                            <div className="grid gap-4 sm:grid-cols-3">
-                                <Field label="Minimum qualified referrals" error={errs(pricing, 'min_referrals')}>
-                                    <Input type="number" value={p.min_referrals} onChange={(e) => setP('min_referrals', +e.target.value)} />
-                                </Field>
-                                <Field label="In the last (days)" error={errs(pricing, 'window_days')}>
-                                    <Input type="number" value={p.window_days} onChange={(e) => setP('window_days', +e.target.value)} />
-                                </Field>
-                                <Field label="Remind every (days)" error={errs(pricing, 'reminder_days')}>
-                                    <Input type="number" value={p.reminder_days} onChange={(e) => setP('reminder_days', +e.target.value)} />
-                                </Field>
-                            </div>
-                            <p className="text-xs text-muted">
-                                Teams also get a last reminder 7 days before the fee would start, and a note the day it starts.
-                            </p>
-                        </fieldset>
                         <Field label="No fee for anyone while the group has fewer than (teams, 0 = off)" error={errs(pricing, 'small_group_teams')}>
                             <Input
                                 type="number"
@@ -371,28 +323,26 @@ export default function GroupShow({
                             <h2 className="font-semibold">What members see</h2>
                             <div className="mt-3 rounded-lg border border-line p-5">
                                 <div className="font-display text-3xl font-extrabold">
-                                    {p.free_join ? 'Free' : money(p.seat_price)}
+                                    {p.usage_fee ? money(p.seat_price) : 'Free'}
                                     <span className="text-base font-normal text-muted">
                                         {' '}
-                                        {p.free_join
-                                            ? 'to join'
-                                            : `/ ${g.industry.terms.referral === 'referral' ? 'city' : 'seat'} / month platform fee`}
+                                        {p.usage_fee
+                                            ? `/ ${g.industry.terms.referral === 'referral' ? 'city' : 'seat'} / month, once you get a lead`
+                                            : 'to use'}
                                     </span>
                                 </div>
                                 <ul className="mt-3 space-y-1.5 text-sm">
-                                    {(p.free_join
-                                        ? ['No card needed', 'No monthly platform fee']
-                                        : [
-                                              firstFree(p.free_days),
-                                              p.sharing_reward && g.industry.rewardAllowed
-                                                  ? `$0 while you send ${p.min_referrals === 1 ? 'a referral' : `${p.min_referrals} referrals`} in any ${p.window_days} days`
-                                                  : 'Billed monthly after the free days',
+                                    {(p.usage_fee
+                                        ? [
+                                              'Free to join, no card needed',
+                                              `${firstFree(p.free_days)}, and $0 until your first lead`,
                                               ...(p.small_group_teams > 0
                                                   ? [`No fee while the group has fewer than ${p.small_group_teams} teams`]
                                                   : []),
                                               `Founding members: ${money(p.founding_price)}, locked`,
                                               `Annual billing: ${p.annual_months_free} months free`,
                                           ]
+                                        : ['No card needed', 'No Platform Usage Fee']
                                     ).map((t) => (
                                         <li key={t} className="flex gap-2">
                                             <Check className="size-4 text-success" aria-hidden />
@@ -411,12 +361,9 @@ export default function GroupShow({
                                         ? 'No seats yet, so nobody is affected. Seats open in the next sprint; this will then show seats in their free days and paying seats.'
                                         : `${affected.seats} seats: ${affected.trial} in their free days, ${affected.paying} paying. New prices apply from each seat’s next billing date.`}
                                 </p>
-                                <p className="mt-2 text-muted">
-                                    Most it could bring in each month (if nobody sends): {money(affected.paying * p.seat_price)}
-                                </p>
+                                <p className="mt-2 text-muted">Most it could bring in each month: {money(affected.paying * p.seat_price)}</p>
                             </div>
                         </Card>
-                        <PlatformFeeCard slug={g.slug} fee={platformFee} />
                     </div>
                 </div>
             )}
@@ -656,79 +603,5 @@ export default function GroupShow({
                 </Card>
             )}
         </AdminLayout>
-    );
-}
-
-const feeText = (f: { mode: string; flatCents: number | null; percent: number | null }) =>
-    f.mode === 'flat'
-        ? `${money((f.flatCents ?? 0) / 100)} flat per Won referral`
-        : f.mode === 'percent'
-          ? `${f.percent}% of each referral fee`
-          : 'No fee';
-
-/**
- * The platform's fee for this group (admins only): the industry default (a flat $250 per Won referral), or a flat
- * amount or percentage of its own. Taken from the referring team when they've been paid their referral fee.
- */
-function PlatformFeeCard({ slug, fee }: { slug: string; fee: Props['platformFee'] }) {
-    const form = useForm({
-        mode: fee.group ? fee.group.mode : 'default',
-        flat: fee.group?.mode === 'flat' ? (fee.group.flatCents ?? 0) / 100 : 250,
-        percent: fee.group?.mode === 'percent' ? (fee.group.percent ?? 0) : 10,
-    });
-    const errors = form.errors as Record<string, string>;
-    if (!fee.allowed) {
-        return (
-            <Card className="p-5 text-sm">
-                <h3 className="font-semibold">Platform fee on referral fees</h3>
-                <p className="mt-1 text-muted">None: this industry’s tier doesn’t allow fees tied to referrals.</p>
-            </Card>
-        );
-    }
-    const active = fee.unlocked && (fee.group ? fee.group.enabled : fee.industry.enabled);
-    return (
-        <Card className="space-y-3 p-5 text-sm">
-            <div className="flex items-center gap-2">
-                <h3 className="font-semibold">Platform fee on referral fees</h3>
-                <Badge tone={active ? 'success' : 'neutral'} className="ml-auto">
-                    {active ? 'Charging' : 'Off'}
-                </Badge>
-            </div>
-            <p className="text-muted">
-                Charged to the referring team’s card when they’ve received their referral fee. Industry default: {feeText(fee.industry)}
-                {fee.industry.enabled ? '' : ' (off)'}.
-                {!fee.unlocked && ' Platform fees are locked until a super admin unlocks them in Admin → Industries.'}
-            </p>
-            {fee.canEdit ? (
-                <>
-                    <Select aria-label="Platform fee for this group" value={form.data.mode} onChange={(e) => form.setData('mode', e.target.value)}>
-                        <option value="default">Use the industry default</option>
-                        <option value="flat">A flat amount for this group</option>
-                        <option value="percent">A percentage of the referral fee</option>
-                        <option value="none">No platform fee for this group</option>
-                    </Select>
-                    {form.data.mode === 'flat' && (
-                        <Field label="Flat fee per Won referral ($)" error={errors.flat}>
-                            <Input type="number" value={form.data.flat} onChange={(e) => form.setData('flat', +e.target.value)} />
-                        </Field>
-                    )}
-                    {form.data.mode === 'percent' && (
-                        <Field label="Percentage of the referral fee" error={errors.percent}>
-                            <Input type="number" value={form.data.percent} onChange={(e) => form.setData('percent', +e.target.value)} />
-                        </Field>
-                    )}
-                    {errors.fee && <p className="text-danger">{errors.fee}</p>}
-                    <Button
-                        size="sm"
-                        onClick={() => form.put(`/admin/groups/${slug}/platform-fee`, { preserveScroll: true })}
-                        loading={form.processing}
-                    >
-                        Save platform fee
-                    </Button>
-                </>
-            ) : (
-                <p>This group: {fee.group ? feeText(fee.group) : 'the industry default'}. Only a super admin can change it.</p>
-            )}
-        </Card>
     );
 }

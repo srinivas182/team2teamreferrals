@@ -86,15 +86,15 @@ it('warns once, 30 days before a saved card expires', function () {
     expect(Notification::sent($this->team->leader, InAppNotification::class)->filter(fn ($n) => str_contains($n->title, 'ending 4242 expires soon'))->count())->toBe(1);
 });
 
-it('keeps platform fee collection for super admins; billing admins manage tax, prices and coupons', function () {
+it('keeps the website request fee for super admins; billing admins manage tax, prices and coupons', function () {
     $finance = ($this->staff)('finance');
     $this->actingAs($finance)->get('/admin/billing')->assertOk()->assertInertia(fn ($p) => $p->component('admin/Billing')->where('isSuperAdmin', false));
-    $this->post('/admin/billing/settings', ['platform_fee_collection' => true])->assertForbidden();
+    $this->post('/admin/billing/settings', ['consumer_request_fee' => 5])->assertForbidden();
     $this->post('/admin/billing/settings', ['stripe_tax' => true, 'premium_price' => 25])->assertSessionHas('status', 'billing-settings-saved');
     expect(app(Settings::class)->get('billing.stripe_tax'))->toBe('1')->and(app(Settings::class)->get('billing.premium_price'))->toBe('25');
     $this->post('/admin/billing/coupons', ['code' => 'spring25', 'percent_off' => 25, 'months' => 3])->assertSessionHas('status', 'coupon-created');
     expect(DB::table('coupons')->value('code'))->toBe('SPRING25');
-    $this->actingAs(($this->staff)('super_admin'))->post('/admin/billing/settings', ['platform_fee_collection' => true])->assertSessionHas('status', 'billing-settings-saved');
+    $this->actingAs(($this->staff)('super_admin'))->post('/admin/billing/settings', ['consumer_request_fee' => 5])->assertSessionHas('status', 'billing-settings-saved');
     $this->actingAs($this->team->leader)->get('/admin/billing')->assertForbidden();
 });
 

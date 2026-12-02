@@ -20,8 +20,8 @@ export default function Register({ seo, invitedBy = null, texting = true }: { se
             title="Claim your city"
             subtitle={
                 invitedBy
-                    ? `${invitedBy} invited you. Free during the pilot; takes about five minutes.`
-                    : 'Free during the pilot. Takes about five minutes.'
+                    ? `${invitedBy} invited you. Free to join, no card needed. Takes about five minutes.`
+                    : 'Free to join, no card needed, and nothing to pay until your first lead. Takes about five minutes.'
             }
             footer={
                 <>

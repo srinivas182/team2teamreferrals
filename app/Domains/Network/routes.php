@@ -31,8 +31,6 @@ Route::middleware(['web', 'noindex:always', 'auth', EnsureAccountIsActive::class
         Route::post('/', [AdminIndustriesController::class, 'store'])->name('store');
         Route::get('licensing.csv', [AdminIndustriesController::class, 'exportAllLicensing'])->name('licensing.export-all');
         Route::post('licensing/import', [AdminIndustriesController::class, 'importLicensing'])->name('licensing.import');
-        Route::post('fees/unlock', [AdminIndustriesController::class, 'unlockFees'])->name('fees.unlock');
-        Route::post('fees/lock', [AdminIndustriesController::class, 'lockFees'])->name('fees.lock');
         Route::get('{industry}', [AdminIndustriesController::class, 'show'])->name('show');
         Route::put('{industry}', [AdminIndustriesController::class, 'update'])->name('update');
         Route::put('{industry}/licensing/{state}', [AdminIndustriesController::class, 'saveLicensing'])->name('licensing.save');
@@ -40,7 +38,6 @@ Route::middleware(['web', 'noindex:always', 'auth', EnsureAccountIsActive::class
         Route::post('{industry}/approve', [AdminIndustriesController::class, 'approve'])->name('approve');
         Route::post('{industry}/revoke', [AdminIndustriesController::class, 'revoke'])->name('revoke');
         Route::post('{industry}/status', [AdminIndustriesController::class, 'status'])->name('status');
-        Route::put('{industry}/fee', [AdminIndustriesController::class, 'saveFee'])->name('fee');
         Route::get('{industry}/messages', [AdminIndustryMessagesController::class, 'show'])->name('messages.show');
         Route::post('{industry}/messages', [AdminIndustryMessagesController::class, 'save'])->name('messages.save');
         Route::post('{industry}/messages/reset', [AdminIndustryMessagesController::class, 'reset'])->name('messages.reset');
@@ -77,7 +74,6 @@ Route::middleware(['web', 'noindex:always', 'auth', EnsureAccountIsActive::class
         Route::delete('{group}/{kind}', [AdminIndustryTemplatesController::class, 'groupReset'])->whereIn('kind', ['form', 'stages'])->name('templates.reset');
         Route::get('{group}', [App\Domains\Network\Groups\Http\AdminGroupsController::class, 'show'])->name('show');
         Route::post('{group}', [App\Domains\Network\Groups\Http\AdminGroupsController::class, 'updateDetails'])->name('details');
-        Route::put('{group}/platform-fee', [App\Domains\Network\Groups\Http\AdminGroupsController::class, 'savePlatformFee'])->name('platform-fee');
         Route::put('{group}/{section}', [App\Domains\Network\Groups\Http\AdminGroupsController::class, 'updateSettings'])->whereIn('section', ['pricing', 'rules'])->name('settings');
         Route::delete('{group}/scheduled/{change}', [App\Domains\Network\Groups\Http\AdminGroupsController::class, 'cancelScheduled'])->whereNumber('change')->name('scheduled.cancel');
         Route::post('{group}/owners', [App\Domains\Network\Groups\Http\AdminGroupsController::class, 'addOwner'])->name('owners.add');
@@ -107,7 +103,7 @@ Route::middleware(['web', 'noindex:always', 'auth', EnsureAccountIsActive::class
             Route::get("{$prefix}/{group}/cities/state/{code}", [App\Domains\Network\Groups\Http\GroupCitiesController::class, 'state'])->where('code', '[A-Za-z]{2}')->name("groups.cities.state.{$who}");
             Route::get("{$prefix}/{group}/referrals", [App\Domains\Network\Groups\Http\GroupReferralsController::class, 'index'])->name("groups.referrals.{$who}");
             Route::post("{$prefix}/{group}/not-real/{referral}", [App\Domains\Network\Groups\Http\GroupReferralsController::class, 'decideNotReal'])->name("groups.not-real.{$who}");
-            Route::post("{$prefix}/{group}/sharing-pause/{team}", [App\Domains\Network\Groups\Http\GroupReferralsController::class, 'sharingPause'])->whereNumber('team')->name("groups.sharing-pause.{$who}");
+            Route::post("{$prefix}/{group}/quality-review/{team}", [App\Domains\Network\Groups\Http\GroupReferralsController::class, 'qualityReview'])->whereNumber('team')->name("groups.quality-review.{$who}");
             Route::get("{$prefix}/{group}/referrals.csv", [App\Domains\Network\Groups\Http\GroupReferralsController::class, 'csv'])->name("groups.referrals.csv.{$who}");
             Route::get("{$prefix}/{group}/seat-map", [App\Domains\Network\Seats\Http\SeatController::class, 'map'])->name("seats.map.{$who}");
             Route::post("{$prefix}/{group}/invites", [App\Domains\Network\Seats\Http\SeatController::class, 'invite'])->middleware('throttle:20,60')->name("seats.invite.{$who}");
@@ -425,7 +421,7 @@ Route::middleware(['throttle:300,1'])->group(function (): void {
     Route::get('embed/map/{kind}/{slug}', [App\Domains\Network\Directory\MapController::class, 'embed'])->where(['kind' => 'group|industry', 'slug' => '[a-z0-9-]+'])->name('map.embed');
 });
 
-// Brokers: the team's Brokerage page, the broker's approval page (public, from the email link) and the network brokerage admin.
+// Brokers: the team's Brokerage page, the broker's approval page (public, from the email link) and the Platform Terms admin.
 Route::middleware(['web', 'noindex:always', 'auth', EnsureAccountIsActive::class, 'verified'])->group(function (): void {
     Route::get('app/brokerage', [App\Domains\Network\Brokers\BrokerageController::class, 'show'])->name('brokerage.show');
     Route::post('app/brokerage', [App\Domains\Network\Brokers\BrokerageController::class, 'store'])->middleware('throttle:10,60')->name('brokerage.store');
@@ -437,7 +433,6 @@ Route::middleware(['web', 'noindex:always', 'throttle:30,10'])->group(function (
     Route::post('broker/{token}/decline', [App\Domains\Network\Brokers\BrokerApprovalController::class, 'decline'])->where('token', '[A-Za-z0-9]{48}')->name('broker.decline');
 });
 Route::middleware(['web', 'noindex:always', 'auth', EnsureAccountIsActive::class, 'verified', EnsureStaff::class, 'can:industries.manage'])->group(function (): void {
-    Route::get('admin/network-brokerage', [App\Domains\Network\Brokers\AdminNetworkBrokerageController::class, 'show'])->name('admin.network-brokerage');
-    Route::put('admin/network-brokerage', [App\Domains\Network\Brokers\AdminNetworkBrokerageController::class, 'update'])->name('admin.network-brokerage.update');
-    Route::post('admin/network-brokerage/agreement', [App\Domains\Network\Brokers\AdminNetworkBrokerageController::class, 'approveAgreement'])->name('admin.network-brokerage.agreement');
+    Route::get('admin/platform-terms', [App\Domains\Network\Brokers\AdminPlatformTermsController::class, 'show'])->name('admin.platform-terms');
+    Route::post('admin/platform-terms/approve', [App\Domains\Network\Brokers\AdminPlatformTermsController::class, 'approve'])->name('admin.platform-terms.approve');
 });

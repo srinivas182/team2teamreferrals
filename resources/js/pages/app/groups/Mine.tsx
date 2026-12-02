@@ -82,7 +82,7 @@ export default function MyGroups({ rows, status, seo }: { rows: Row[]; status?: 
                                             )}
                                             {r.trialEnds && (
                                                 <div>
-                                                    <dt className="text-subtle">Free trial ends</dt>
+                                                    <dt className="text-subtle">Free days end</dt>
                                                     <dd>{day(r.trialEnds)}</dd>
                                                 </div>
                                             )}

@@ -18,6 +18,7 @@ type G = {
     territory: string;
     price: number;
     freeDays: number;
+    feeOn: boolean;
     inviteOnly: boolean;
     live: boolean;
     mine: string | null;
@@ -52,7 +53,9 @@ export default function MemberGroups({ groups, seo }: { groups: G[]; seo: Seo })
                         <h2 className="mt-1 font-semibold">{g.name}</h2>
                         <p className="text-sm text-muted">{g.industry}</p>
                         <p className="mt-3 text-sm">
-                            {money(g.price)} per {g.territory === 'metro' ? 'metro area' : g.territory} / month · {g.freeDays} days free
+                            {g.feeOn
+                                ? `Free to join · $0 for ${g.freeDays} days and until your first lead, then ${money(g.price)} per ${g.territory === 'metro' ? 'metro area' : g.territory} / month`
+                                : 'Free to join and use'}
                         </p>
                         <div className="mt-2 flex flex-wrap gap-2">
                             {!g.live && <Badge tone="sender">Founding seats</Badge>}

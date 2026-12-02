@@ -13,8 +13,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * The referral ledger for admins and group owners: every referral with who sent it (team and person), who received
- * it (team and person), its status and the money: the receiving team's GCI, the referral commission (fee) and the
- * platform's share. Used by Admin → Referrals and a group's Referrals page (list, totals, CSV for any date range).
+ * it (team and person), its status and the money: the receiving team's GCI, and the referral commission (fee). The
+ * platform never takes a share of it. Used by Admin → Referrals and a group's Referrals page (list, totals, CSV for any date range).
  *
  * Client names are shortened ("Tom B.") except for super admins; a super admin's export with full names is audited.
  */
@@ -41,12 +41,12 @@ final class ReferralLedger
             ->when($f['q'] ?? null, fn ($q, $v) => $q->where('r.ulid', $v));
     }
 
-    /** @return array{count: int, gci: int, commission: int, platform: int} */
+    /** @return array{count: int, gci: int, commission: int} */
     public static function totals(Builder $q): array
     {
-        $t = (clone $q)->selectRaw('count(*) as n, coalesce(sum(r.earnings_cents), 0) as gci, coalesce(sum(f.amount_cents), 0) as commission, coalesce(sum(f.platform_fee_cents), 0) as platform')->first();
+        $t = (clone $q)->selectRaw('count(*) as n, coalesce(sum(r.earnings_cents), 0) as gci, coalesce(sum(f.amount_cents), 0) as commission')->first();
 
-        return ['count' => (int) ($t->n ?? 0), 'gci' => (int) ($t->gci ?? 0), 'commission' => (int) ($t->commission ?? 0), 'platform' => (int) ($t->platform ?? 0)];
+        return ['count' => (int) ($t->n ?? 0), 'gci' => (int) ($t->gci ?? 0), 'commission' => (int) ($t->commission ?? 0)];
     }
 
     /**
@@ -68,11 +68,11 @@ final class ReferralLedger
             if ($out === false) {
                 return;
             }
-            fputcsv($out, ['S/N', 'Date', 'Referral', 'Lead name', 'Network', 'City', 'Referred by (team)', 'Referred by (person)', 'Referred to (team)', 'Referred to (person)', 'Lead status', 'GCI received ($)', 'Referral commission ($)', 'Commission status', 'Platform earnings ($)']);
+            fputcsv($out, ['S/N', 'Date', 'Referral', 'Lead name', 'Network', 'City', 'Referred by (team)', 'Referred by (person)', 'Referred to (team)', 'Referred to (person)', 'Lead status', 'GCI received ($)', 'Referral commission ($)', 'Commission status']);
             $all = (clone $q)->orderByDesc('r.id')->limit(20000)->get(self::COLUMNS);
             $usd = fn (?int $c) => $c === null ? '' : number_format($c / 100, 2, '.', '');
             foreach (self::map($all, $fullNames, $all->count()) as $r) {
-                fputcsv($out, [$r['sn'], $r['date'], $r['id'], $r['client'], $r['network'], $r['city'], $r['sender'], $r['senderPerson'], $r['receiver'], $r['receiverPerson'], $r['status'], $usd($r['gci']), $usd($r['commission']), $r['commissionStatus'], $usd($r['platform'])]);
+                fputcsv($out, [$r['sn'], $r['date'], $r['id'], $r['client'], $r['network'], $r['city'], $r['sender'], $r['senderPerson'], $r['receiver'], $r['receiverPerson'], $r['status'], $usd($r['gci']), $usd($r['commission']), $r['commissionStatus']]);
             }
             fclose($out);
         }, $filename, ['Content-Type' => 'text/csv']);
@@ -85,7 +85,7 @@ final class ReferralLedger
     }
 
     private const COLUMNS = ['r.ulid', 'r.created_at', 'r.client_name', 'r.status', 'r.stage', 'r.sender_team_id', 'r.receiver_team_id', 'r.sender_user_id', 'r.receiver_user_id',
-        'r.earnings_cents', 'g.name as network', 's.territory_name as city', 'f.amount_cents', 'f.status as fee_status', 'f.platform_fee_cents'];
+        'r.earnings_cents', 'g.name as network', 's.territory_name as city', 'f.amount_cents', 'f.status as fee_status'];
 
     /**
      * @param  \Illuminate\Support\Collection<int, stdClass>  $rows
@@ -107,7 +107,6 @@ final class ReferralLedger
                 'status' => $status,
                 'gci' => $r->earnings_cents === null ? null : (int) $r->earnings_cents,
                 'commission' => $r->amount_cents === null ? null : (int) $r->amount_cents, 'commissionStatus' => (string) ($r->fee_status ?? ''),
-                'platform' => $r->platform_fee_cents === null ? null : (int) $r->platform_fee_cents,
             ];
         }
 

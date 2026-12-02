@@ -177,7 +177,7 @@ export default function Brokerage({ team, isOwner, required, gated, everApproved
                         >
                             <BrokerFields data={form.data} setData={(k, v) => form.setData(k, v)} errors={errors} states={states} />
                             <p className="text-xs text-muted">
-                                The link we send is valid for {linkDays} days. Approving signs the Network Broker Agreement once for the brokerage.
+                                The link we send is valid for {linkDays} days. Approving accepts the Platform Terms once for the brokerage.
                             </p>
                             <div className="flex gap-3">
                                 <Button type="submit" loading={form.processing}>

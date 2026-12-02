@@ -11,7 +11,7 @@ import { statusMessage } from '@/lib/status';
 import type { Seo } from '@/types/seo';
 
 type Props = {
-    stats: { revenueMonth: number; revenueYear: number; freeMonthsLastRun: number; failed: number; needNewCard: number; platformFees: number };
+    stats: { revenueMonth: number; revenueYear: number; freeMonthsLastRun: number; failed: number; needNewCard: number };
     failed: { number: string; payer: string; total: number; attempts: number; failure: string | null }[];
     invoices: { id: number; number: string; payer: string; total: number; refunded: number }[];
     coupons: {
@@ -26,7 +26,6 @@ type Props = {
         active: boolean;
     }[];
     settings: {
-        platformFeeCollection: boolean;
         stripeTax: boolean;
         premiumPrice: number;
         apiPlanPrice: number;
@@ -99,14 +98,13 @@ export default function AdminBilling({ stats, failed, invoices, coupons, setting
                     {statusMessage(status)}
                 </Alert>
             )}
-            <div className="mb-6 grid gap-4 sm:grid-cols-3 lg:grid-cols-6">
+            <div className="mb-6 grid gap-4 sm:grid-cols-3 lg:grid-cols-5">
                 {[
                     ['Revenue this month', usd(stats.revenueMonth)],
                     ['Revenue this year', usd(stats.revenueYear)],
                     ['Free months (last run)', stats.freeMonthsLastRun],
                     ['Failed payments', stats.failed],
                     ['Need a new card', stats.needNewCard],
-                    ['Platform fees collected', usd(stats.platformFees)],
                 ].map(([l, v]) => (
                     <Card key={l as string} className="p-4">
                         <div className="font-display text-xl font-bold tabular">{v}</div>
@@ -117,16 +115,6 @@ export default function AdminBilling({ stats, failed, invoices, coupons, setting
             <div className="grid gap-6 lg:grid-cols-2">
                 <Card className="space-y-3 p-6">
                     <h2 className="font-semibold">Switches and prices</h2>
-                    <label className="flex items-center gap-2 text-sm">
-                        <input
-                            type="checkbox"
-                            disabled={!isSuperAdmin}
-                            checked={settings.platformFeeCollection}
-                            onChange={(e) => post('/admin/billing/settings', { platform_fee_collection: e.target.checked })}
-                        />{' '}
-                        Collect platform fees
-                        <span className="text-xs text-muted">(super admin only, after legal sign-off)</span>
-                    </label>
                     <label className="flex items-center gap-2 text-sm">
                         <input
                             type="checkbox"

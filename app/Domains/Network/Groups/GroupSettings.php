@@ -8,47 +8,39 @@ use App\Domains\Network\Groups\Models\Group;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
-/** Validates a group's rules and pricing, including the compliance locks that come from the industry's tier. */
+/** Validates a group's rules and pricing. */
 final class GroupSettings
 {
     /**
+     * The Platform Usage Fee and its discounts. Fee settings left out keep the group's current values.
+     *
      * @param  array<string, mixed>  $input
-     * @return array{free_join: bool, seat_price: int, founding_price: int, free_days: int, window_days: int, min_referrals: int, reminder_days: int, small_group_teams: int, sharing_reward: bool, annual_months_free: int, discounts: array<int|string, int>}
+     * @return array{usage_fee: bool, seat_price: int, founding_price: int, free_days: int, small_group_teams: int, annual_months_free: int, discounts: array<int|string, int>}
      */
     public static function pricing(Group $group, array $input): array
     {
         $v = Validator::make($input, [
+            'usage_fee' => ['sometimes', 'boolean'],
             'seat_price' => ['required', 'integer', 'min:0', 'max:5000'],
             'founding_price' => ['required', 'integer', 'min:0', 'lte:seat_price'],
             'free_days' => ['sometimes', 'integer', 'min:0', 'max:365'],
-            'window_days' => ['sometimes', 'integer', 'min:7', 'max:365'],
-            'min_referrals' => ['sometimes', 'integer', 'min:1', 'max:20'],
-            'reminder_days' => ['sometimes', 'integer', 'min:1', 'max:90'],
             'small_group_teams' => ['sometimes', 'integer', 'min:0', 'max:100'],
-            'free_join' => ['sometimes', 'boolean'],
-            'sharing_reward' => ['required', 'boolean'],
             'annual_months_free' => ['required', 'integer', 'min:0', 'max:6'],
             'discounts' => ['required', 'array'],
             'discounts.2' => ['required', 'integer', 'min:0', 'max:50'],
             'discounts.5' => ['required', 'integer', 'min:0', 'max:50'],
             'discounts.20' => ['required', 'integer', 'min:0', 'max:50'],
-        ], ['founding_price.lte' => 'The founding price can’t be higher than the platform fee.'])->validate();
+        ], ['founding_price.lte' => 'The founding price can’t be higher than the Platform Usage Fee.'])->validate();
 
-        if ($v['sharing_reward'] && ! $group->industry->tier->allowsSharingReward()) {
-            throw ValidationException::withMessages(['sharing_reward' => 'Only Tier A industries can waive the fee for sending referrals: Tier B rules forbid anything of value for referrals, and Tier C fees can’t depend on them.']);
-        }
         if (! ($v['discounts'][2] <= $v['discounts'][5] && $v['discounts'][5] <= $v['discounts'][20])) {
             throw ValidationException::withMessages(['discounts' => 'Larger seat counts should get the same or a bigger discount.']);
         }
-
-        // Fee settings left out keep the group's current values.
-        $now = \App\Domains\Referrals\SharingReward::settings($group);
+        $now = \App\Domains\Billing\UsageFee::settings($group);
 
         return [
-            'seat_price' => (int) $v['seat_price'], 'founding_price' => (int) $v['founding_price'], 'free_days' => (int) ($v['free_days'] ?? $now['free_days']),
-            'window_days' => (int) ($v['window_days'] ?? $now['window_days']), 'min_referrals' => (int) ($v['min_referrals'] ?? $now['min_referrals']),
-            'reminder_days' => (int) ($v['reminder_days'] ?? $now['reminder_days']), 'small_group_teams' => (int) ($v['small_group_teams'] ?? $now['small_group_teams']),
-            'free_join' => (bool) ($v['free_join'] ?? $now['free_join']), 'sharing_reward' => (bool) $v['sharing_reward'], 'annual_months_free' => (int) $v['annual_months_free'],
+            'usage_fee' => (bool) ($v['usage_fee'] ?? $now['on']), 'seat_price' => (int) $v['seat_price'], 'founding_price' => (int) $v['founding_price'],
+            'free_days' => (int) ($v['free_days'] ?? $now['free_days']), 'small_group_teams' => (int) ($v['small_group_teams'] ?? $now['small_group_teams']),
+            'annual_months_free' => (int) $v['annual_months_free'],
             'discounts' => ['2' => (int) $v['discounts'][2], '5' => (int) $v['discounts'][5], '20' => (int) $v['discounts'][20]],
         ];
     }

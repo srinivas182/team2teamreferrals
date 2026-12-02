@@ -17,21 +17,19 @@ export type LedgerRow = {
     gci: number | null;
     commission: number | null;
     commissionStatus: string;
-    platform: number | null;
 };
-export type LedgerTotals = { count: number; gci: number; commission: number; platform: number };
+export type LedgerTotals = { count: number; gci: number; commission: number };
 
 const usd = (cents: number | null) =>
     cents === null ? '—' : (cents / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
 
-/** The totals for the filtered referrals: how many, GCI received, referral commission and platform earnings. */
+/** The totals for the filtered referrals: how many, GCI received, and referral commission. */
 export function LedgerTotalsRow({ totals }: { totals: LedgerTotals }) {
     return (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid gap-4 sm:grid-cols-3">
             <Kpi label="Referrals" value={totals.count.toLocaleString('en-US')} />
             <Kpi label="GCI received" value={usd(totals.gci)} />
             <Kpi label="Referral commission" value={usd(totals.commission)} />
-            <Kpi label="Platform earnings" value={usd(totals.platform)} />
         </div>
     );
 }
@@ -49,7 +47,6 @@ export function LedgerTable({ rows, showNetwork = true, extra }: { rows: LedgerR
         'Lead status',
         'GCI received',
         'Referral commission',
-        'Platform earnings',
         ...(extra ? [''] : []),
     ];
     return (
@@ -94,7 +91,6 @@ export function LedgerTable({ rows, showNetwork = true, extra }: { rows: LedgerR
                                 {usd(r.commission)}
                                 {r.commissionStatus && <span className="block text-xs text-muted capitalize">{r.commissionStatus}</span>}
                             </td>
-                            <td className="px-3 py-2 tabular-nums">{usd(r.platform)}</td>
                             {extra && <td className="px-3 py-2">{extra(r)}</td>}
                         </tr>
                     ))}

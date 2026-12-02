@@ -35,15 +35,12 @@ final class FeeController
         return Inertia::render('app/Earnings', [
             'fees' => $rows->map(fn ($f) => ['id' => (int) $f->id, 'referral' => (string) $f->ulid, 'client' => (string) $f->client_name, 'incoming' => (int) $f->payee_team_id === $team->id,
                 'other' => (int) $f->payee_team_id === $team->id ? (string) $f->payer : (string) $f->payee, 'amount' => $f->amount_cents / 100,
-                'platformFee' => (int) $f->payee_team_id === $team->id ? $f->platform_fee_cents / 100 : 0, 'basis' => $f->basis_cents !== null ? $f->basis_cents / 100 : null, 'due' => (string) $f->due_on, 'status' => (string) $f->status,
+                'basis' => $f->basis_cents !== null ? $f->basis_cents / 100 : null, 'due' => (string) $f->due_on, 'status' => (string) $f->status,
                 'reference' => $f->paid_reference]),
             'totals' => [
                 'toPay' => $sum($rows->where('payer_team_id', $team->id)->where('status', 'due')) / 100,
                 'toReceive' => $sum($rows->where('payee_team_id', $team->id)->whereIn('status', ['due', 'paid'])) / 100,
-                // Net of the platform fee: what the referring team actually keeps.
-                'receivedThisYear' => ($sum($rows->where('payee_team_id', $team->id)->where('status', 'received')->filter(fn ($f) => str_starts_with((string) $f->received_at, (string) now()->year)))
-                    - (int) $rows->where('payee_team_id', $team->id)->where('status', 'received')->filter(fn ($f) => str_starts_with((string) $f->received_at, (string) now()->year))->sum('platform_fee_cents')) / 100,
-                'platformOwed' => (int) $rows->where('payee_team_id', $team->id)->where('platform_fee_status', 'owed')->sum('platform_fee_cents') / 100,
+                'receivedThisYear' => $sum($rows->where('payee_team_id', $team->id)->where('status', 'received')->filter(fn ($f) => str_starts_with((string) $f->received_at, (string) now()->year))) / 100,
             ],
             'dashboard' => self::dashboard($team, $rows),
             'giveGet' => \App\Domains\Referrals\Credits::giveGet($team),
@@ -54,7 +51,7 @@ final class FeeController
     }
 
     /**
-     * Earnings for the referring side, net of the platform fee: expected, received (this year, all time), overdue,
+     * Earnings for the referring side: expected, received (this year, all time), overdue,
      * referrals in progress, and breakdowns by network and partner. Computed from the fee records themselves.
      *
      * @param  \Illuminate\Support\Collection<int, stdClass>  $rows
@@ -63,12 +60,12 @@ final class FeeController
     private static function dashboard(Team $team, \Illuminate\Support\Collection $rows): array
     {
         $in = $rows->where('payee_team_id', $team->id);
-        $net = fn ($set) => ((int) $set->sum('amount_cents') - (int) $set->sum('platform_fee_cents')) / 100;
+        $net = fn ($set) => (int) $set->sum('amount_cents') / 100;
         $received = $in->where('status', 'received');
         $ytd = $received->filter(fn ($f) => str_starts_with((string) $f->received_at, (string) now()->year));
         $groups = DB::table('referral_fees as f')->join('referrals as r', 'r.id', '=', 'f.referral_id')->join('groups as g', 'g.id', '=', 'r.group_id')
             ->where('f.payee_team_id', $team->id)->whereIn('f.status', ['due', 'paid', 'received'])->groupBy('g.name')
-            ->selectRaw("g.name as label, sum(case when f.status = 'received' then f.amount_cents - f.platform_fee_cents else 0 end) as received, sum(case when f.status <> 'received' then f.amount_cents - f.platform_fee_cents else 0 end) as expected")->get();
+            ->selectRaw("g.name as label, sum(case when f.status = 'received' then f.amount_cents else 0 end) as received, sum(case when f.status <> 'received' then f.amount_cents else 0 end) as expected")->get();
         $partners = $in->whereIn('status', ['due', 'paid', 'received'])->groupBy('payer')->map(fn ($set, $name) => ['label' => (string) $name,
             'received' => $net($set->where('status', 'received')), 'expected' => $net($set->where('status', '!=', 'received'))])->values();
 

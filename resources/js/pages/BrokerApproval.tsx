@@ -20,14 +20,14 @@ type Props = {
         licenseState: string;
         expiresAt: string;
     } | null;
-    network: { name: string; state: string; networkFee: number; referralFee: number; approved: boolean };
+    terms: { company: string; approved: boolean };
     agreement: { title: string; text: string }[];
     version: string;
     seo: Seo;
 };
 
-/** The broker's page from the email: the team, the master agreement, then approve (typed signature) or decline. */
-export default function BrokerApproval({ token, request: r, network, agreement, version, seo }: Props) {
+/** The broker's page from the email: the team, the Platform Terms, then approve (typed signature) or decline. */
+export default function BrokerApproval({ token, request: r, terms, agreement, version, seo }: Props) {
     const { flash } = usePage<{ flash?: { status?: string } }>().props;
     const [declining, setDeclining] = useState(false);
     const sign = useForm({ signed_name: '', consent: false });
@@ -56,8 +56,7 @@ export default function BrokerApproval({ token, request: r, network, agreement, 
                             <h1 className="mt-1 font-display text-2xl font-bold sm:text-3xl">Approve {r.summary.team}</h1>
                             <p className="mt-2 text-muted">
                                 Dear {r.brokerName}, {r.summary.leader} has named <strong className="text-ink">{r.brokerageName}</strong> as the
-                                brokerage for their team on Team to Team Referrals, run by {network.name} ({network.state}). The team can only send
-                                and receive referrals once you approve it.
+                                brokerage for their team on Team to Team Referrals. The team can only send and receive referrals once you approve it.
                             </p>
                         </div>
 
@@ -95,20 +94,19 @@ export default function BrokerApproval({ token, request: r, network, agreement, 
                             </dl>
                         </Card>
 
-                        <Card className="p-6" data-testid="network-agreement">
+                        <Card className="p-6" data-testid="platform-terms">
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                                <h2 className="font-semibold">Network Broker Agreement</h2>
+                                <h2 className="font-semibold">Platform Terms</h2>
                                 <span className="text-xs text-muted">Version {version}</span>
                             </div>
-                            {!network.approved && (
+                            {!terms.approved && (
                                 <Alert tone="info" className="mt-3">
                                     This wording is a draft awaiting attorney approval. We’ll send you the approved version.
                                 </Alert>
                             )}
                             <p className="mt-3 text-sm text-muted">
-                                In short: referral fees are paid only brokerage to brokerage. When a referred client closes, the receiving brokerage
-                                pays the referring brokerage its referral fee (usually {network.referralFee}%) and {network.name} a{' '}
-                                {network.networkFee}% network fee, both of the receiving brokerage’s commission.
+                                In short: {terms.company} provides the software only. It never receives or shares any commission or referral fee.
+                                Referral fees are paid only brokerage to brokerage, under each referral’s own agreement.
                             </p>
                             <ol className="mt-4 max-h-96 space-y-3 overflow-y-auto rounded-lg border border-line p-4 text-sm leading-relaxed">
                                 {agreement.map((c, i) => (
@@ -150,9 +148,8 @@ export default function BrokerApproval({ token, request: r, network, agreement, 
                                             onChange={(e) => sign.setData('consent', e.target.checked)}
                                         />
                                         <span>
-                                            I am the broker for {r.brokerageName}. I approve {r.summary.team} and agree to the Network Broker
-                                            Agreement above, and to sign it electronically. We record the time, IP address and device with my
-                                            signature.
+                                            I am the broker for {r.brokerageName}. I approve {r.summary.team} and accept the Platform Terms above, and
+                                            agree to sign electronically. We record the time, IP address and device with my signature.
                                         </span>
                                     </label>
                                     {sign.errors.consent && <p className="text-sm text-danger">{sign.errors.consent}</p>}

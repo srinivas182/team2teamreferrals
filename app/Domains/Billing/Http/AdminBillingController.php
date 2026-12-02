@@ -18,7 +18,7 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/** Admin → Billing: revenue, free months, failed payments, platform fees, coupons, switches, prices and refunds. */
+/** Admin → Billing: revenue, free months, failed payments, coupons, switches, prices and refunds. */
 final class AdminBillingController
 {
     public function index(Request $request): Response
@@ -34,7 +34,6 @@ final class AdminBillingController
             'stats' => [
                 'revenueMonth' => $paid(now()->startOfMonth()) / 100, 'revenueYear' => $paid(now()->startOfYear()) / 100, 'freeMonthsLastRun' => $freeThisMonth,
                 'failed' => DB::table('invoices')->whereIn('status', ['failed', 'action_required'])->count(), 'needNewCard' => DB::table('billing_customers')->where('needs_new_card', true)->count(),
-                'platformFees' => (int) DB::table('referral_fees')->where('platform_fee_status', 'paid')->sum('platform_fee_cents') / 100,
             ],
             'failed' => DB::table('invoices')->whereIn('status', ['failed', 'action_required'])->orderBy('created_at')->limit(50)->get()
                 ->map(fn ($i) => ['number' => (string) $i->number, 'payer' => $owner($i), 'total' => $i->total_cents / 100, 'attempts' => (int) $i->attempts, 'failure' => $i->failure]),
@@ -42,7 +41,7 @@ final class AdminBillingController
                 ->map(fn ($i) => ['id' => (int) $i->id, 'number' => (string) $i->number, 'payer' => $owner($i), 'total' => $i->total_cents / 100,
                     'refunded' => (int) DB::table('refunds')->where('invoice_id', $i->id)->sum('amount_cents') / 100]),
             'coupons' => DB::table('coupons')->orderByDesc('id')->get(['id', 'code', 'percent_off', 'amount_off_cents', 'months', 'max_redemptions', 'redeemed', 'expires_on', 'active']),
-            'settings' => ['platformFeeCollection' => PricingRules::platformFeeCollectionOn(), 'stripeTax' => PricingRules::stripeTaxOn(),
+            'settings' => ['stripeTax' => PricingRules::stripeTaxOn(),
                 'premiumPrice' => PricingRules::price('premium'), 'apiPlanPrice' => PricingRules::price('api_plan'), 'inviteRewardMonths' => \App\Domains\Network\Invites\InviteRewards::setting('reward_months'),
                 'inviteCap' => \App\Domains\Network\Invites\InviteRewards::setting('cap'), 'ownerPerSeats' => \App\Domains\Network\Invites\InviteRewards::setting('owner_per_seats'), 'privateNetworkPrice' => PricingRules::price('private_network'), 'stripeTaxSetting' => $s->get('billing.stripe_tax', '0'),
                 'consumerRequestFee' => (float) $s->get('billing.consumer_request_fee', '0')],
@@ -54,20 +53,16 @@ final class AdminBillingController
 
     public function settings(Request $request): RedirectResponse
     {
-        $d = $request->validate(['platform_fee_collection' => ['sometimes', 'boolean'], 'stripe_tax' => ['sometimes', 'boolean'],
+        $d = $request->validate(['stripe_tax' => ['sometimes', 'boolean'],
             'premium_price' => ['sometimes', 'numeric', 'min:0', 'max:10000'], 'api_plan_price' => ['sometimes', 'numeric', 'min:0', 'max:10000'], 'private_network_price' => ['sometimes', 'numeric', 'min:0', 'max:100000'],
             'invite_reward_months' => ['sometimes', 'integer', 'between:0,12'], 'invite_cap' => ['sometimes', 'integer', 'between:0,60'], 'owner_per_seats' => ['sometimes', 'integer', 'between:1,100'],
             'consumer_request_fee' => ['sometimes', 'numeric', 'min:0', 'max:1000']]);
-        // Collecting platform fees is locked until a super admin switches it on (after legal sign-off).
-        if (array_key_exists('platform_fee_collection', $d) && ! $this->user($request)->hasRole('super_admin')) {
-            abort(403, 'Only a super admin can switch platform fee collection.');
-        }
-        // So is charging teams per website request (0 = included in the seat), for the same reason.
+        // Charging teams per website request (0 = included in the seat) is for a super admin, after legal sign-off.
         if (array_key_exists('consumer_request_fee', $d) && ! $this->user($request)->hasRole('super_admin')) {
             abort(403, 'Only a super admin can set a website request fee.');
         }
         $s = app(Settings::class);
-        foreach (['platform_fee_collection', 'stripe_tax'] as $k) {
+        foreach (['stripe_tax'] as $k) {
             if (array_key_exists($k, $d)) {
                 $s->set("billing.{$k}", $d[$k] ? '1' : '0');
             }

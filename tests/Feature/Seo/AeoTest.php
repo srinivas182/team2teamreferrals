@@ -46,7 +46,7 @@ it('gives every public page answer-engine essentials', function (string $path, b
 
 it('publishes facts, answers and only public pages in llms.txt', function () {
     $txt = $this->get('/llms.txt')->assertOk()->getContent();
-    expect($txt)->toContain('46 industries')->toContain('## Key facts')->toContain('## Answers')->toContain('### How much does a seat cost?')
+    expect($txt)->toContain('46 industries')->toContain('## Key facts')->toContain('## Answers')->toContain('### How much does it cost to join?')
         ->toContain('/reserve')->toContain('/reserve/c/'.$this->shareId)
         ->not->toContain('/app/')->not->toContain('/admin')->not->toContain('Hidden Co')->not->toContain('the platform charges flat fees only')->not->toContain('\\$');
 });

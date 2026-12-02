@@ -91,32 +91,30 @@ it('agrees a different fee for one referral before signing, and regenerates the 
     $this->post("{$url}/fee", ['type' => 'percent', 'value' => 30])->assertSessionHasErrors('value');
 });
 
-it('bases the fee on the receiving team’s earnings, and takes the platform fee from the referring team’s fee once received', function () {
+it('bases the fee on the receiving team’s earnings, and the referring team keeps all of it', function () {
     [$r, $a, $b, $g] = deal($this, 'solar-installers-network');
-    // The group's fee: 30% of the receiving team's earnings. The admin's platform fee: 10% of the referral fee.
+    // The group's fee: 30% of the receiving team's earnings. The platform takes no share of it.
     $this->actingAs($this->owner)->post('/app/group/solar-installers-network/fee', ['type' => 'percent', 'value' => 30, 'due_days' => 10]);
-    (new App\Domains\Network\Industries\Models\PlatformFeeRule)->forceFill(['industry_id' => $g->industry_id, 'group_id' => null, 'mode' => 'percent', 'percent' => 10, 'charge_at' => 'closing', 'enabled' => true, 'enabled_at' => now()])->save();
     app(Referrals::class)->accept($r->fresh(), $b->leader);
     expect(fn () => app(Pipeline::class)->move($r->fresh(), $b->leader, 'won', null, ['closing_date' => '2026-12-20', 'closing_value' => 100000]))->toThrow(Illuminate\Validation\ValidationException::class);
     closeWon($r, $b, $a);
     $fee = DB::table('referral_fees')->first();
-    expect((int) $fee->basis_cents)->toBe(500000)->and((int) $fee->amount_cents)->toBe(150000)->and((int) $fee->platform_fee_cents)->toBe(15000)
-        ->and($fee->platform_fee_status)->toBe('pending')->and((int) $fee->payer_team_id)->toBe($b->id)->and($fee->due_on)->toBe(now()->addDays(10)->toDateString());
+    expect((int) $fee->basis_cents)->toBe(500000)->and((int) $fee->amount_cents)->toBe(150000)->and((int) $fee->platform_fee_cents)->toBe(0)
+        ->and($fee->platform_fee_status)->toBe('none')->and((int) $fee->payer_team_id)->toBe($b->id)->and($fee->due_on)->toBe(now()->addDays(10)->toDateString());
     Storage::disk('private')->assertExists($fee->statement_path);
     Notification::assertSentTo($b->leader, InAppNotification::class, fn ($n) => str_contains($n->title, 'Referral fee due: $1,500.00'));
-    Notification::assertSentTo($a->leader, InAppNotification::class, fn ($n) => str_contains($n->body, 'Platform fee $150.00, so you net $1,350.00'));
+    Notification::assertSentTo($a->leader, InAppNotification::class, fn ($n) => str_contains($n->title, 'Referral fee: $1,500.00') && ! str_contains($n->body, 'Platform fee'));
 
     $this->actingAs($a->leader)->post("/app/earnings/{$fee->id}/paid")->assertForbidden();
     $this->actingAs($b->leader)->post("/app/earnings/{$fee->id}/paid", ['reference' => 'ACH 4417'])->assertSessionHas('status', 'fee-paid');
-    expect(DB::table('referral_fees')->value('platform_fee_status'))->toBe('pending'); // not owed until the money arrives
     $this->actingAs($a->leader)->post("/app/earnings/{$fee->id}/received")->assertSessionHas('status', 'fee-received');
-    expect(DB::table('referral_fees')->value('platform_fee_status'))->toBe('owed');
-    $this->get('/app/earnings')->assertInertia(fn ($p) => $p->component('app/Earnings')->where('fees.0.incoming', true)->where('fees.0.platformFee', 150)
-        ->where('totals.receivedThisYear', 1350)->where('totals.platformOwed', 150));
+    expect(DB::table('referral_fees')->value('status'))->toBe('received')->and(DB::table('invoices')->count())->toBe(0); // nothing billed on it
+    $this->get('/app/earnings')->assertInertia(fn ($p) => $p->component('app/Earnings')->where('fees.0.incoming', true)->missing('fees.0.platformFee')
+        ->where('totals.receivedThisYear', 1500)->missing('totals.platformOwed'));
     $this->get("/app/earnings/{$fee->id}/statement.pdf")->assertOk();
     $this->actingAs(User::factory()->create())->get("/app/earnings/{$fee->id}/statement.pdf")->assertNotFound();
     $csv = $this->actingAs($a->leader)->get('/app/earnings/export.csv?month='.now()->format('Y-m'))->assertOk()->getContent();
-    expect($csv)->toContain('Receiving team earnings')->toContain('5000.00,1500.00,150.00,1350.00')->toContain('ACH 4417');
+    expect($csv)->toContain('Receiving team earnings')->toContain('5000.00,1500.00,')->not->toContain('Platform fee')->toContain('ACH 4417');
 });
 
 it('reminds the payer on the due date and a week later, once each', function () {

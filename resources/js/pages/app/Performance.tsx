@@ -38,7 +38,7 @@ type Props = {
         status: string;
         parts: Record<string, { label: string; tip: string; points: number | null; items: number; good?: number }>;
     } | null;
-    sharing?: { group: string; on: boolean; notReal: number; paused: boolean; pausedUntil: string | null }[];
+    quality?: { group: string; notReal: number; flagged: boolean }[];
     challenges: Ch[];
     isLeader: boolean;
     score: Score;
@@ -55,7 +55,7 @@ type Props = {
 /** The service score, fully explained: every part, the numbers behind it, and what would help most. */
 export default function Performance({
     trust = null,
-    sharing = [],
+    quality = [],
     challenges = [],
     isLeader = false,
     score,
@@ -70,7 +70,7 @@ export default function Performance({
 }: Props) {
     const { auth } = usePage<SharedProps>().props;
     const off = useForm({ from: '', to: '', reason: '' });
-    const notRealGroups = sharing.filter((g, i) => g.on && sharing.findIndex((x) => x.group === g.group) === i);
+    const notRealGroups = quality;
     const s = score.score;
     return (
         <PortalLayout title="Performance" user={{ name: auth.user?.name ?? '', team: '' }}>
@@ -101,13 +101,13 @@ export default function Performance({
                             {notRealGroups.map((g) => (
                                 <li key={g.group}>
                                     <span className="font-medium">{g.group}: </span>
-                                    {g.paused
-                                        ? `fee waiver paused until ${g.pausedUntil ?? 'later'} (${g.notReal} referrals marked not a real client in 90 days)`
-                                        : `${g.notReal} of 3 referrals marked not a real client in the last 90 days`}
-                                    {!g.paused && g.notReal > 0 && (
-                                        <span className="block text-xs text-muted">
-                                            At 3, the fee waiver for sending pauses in this group for a while.
-                                        </span>
+                                    {`${g.notReal} of 3 referrals marked not a real client in the last 90 days`}
+                                    {g.flagged ? (
+                                        <span className="block text-xs text-muted">The group owner is reviewing your referrals here.</span>
+                                    ) : (
+                                        g.notReal > 0 && (
+                                            <span className="block text-xs text-muted">At 3, the group owner reviews your team’s referrals.</span>
+                                        )
                                     )}
                                 </li>
                             ))}

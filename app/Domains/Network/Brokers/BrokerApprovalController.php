@@ -11,7 +11,7 @@ use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/** The page a broker opens from the email: review the team and the master agreement, then approve (sign) or decline. */
+/** The page a broker opens from the email: review the team and the Platform Terms, then approve (sign) or decline. */
 final class BrokerApprovalController
 {
     public function __construct(private readonly Brokers $brokers) {}
@@ -21,7 +21,7 @@ final class BrokerApprovalController
         $row = Brokers::byToken($token);
         $open = $row !== null && $row->status === 'pending' && now()->lt((string) $row->expires_at);
         $team = $open ? Team::query()->find((int) $row->team_id) : null;
-        $network = NetworkBrokerage::get();
+        $terms = PlatformTerms::get();
 
         return Inertia::render('BrokerApproval', [
             'token' => $token,
@@ -30,9 +30,9 @@ final class BrokerApprovalController
                 'brokerageName' => (string) $row->brokerage_name, 'brokerName' => (string) $row->broker_name, 'license' => (string) $row->broker_license, 'licenseState' => (string) $row->license_state,
                 'expiresAt' => \Carbon\CarbonImmutable::parse((string) $row->expires_at)->toFormattedDateString(),
             ] : null,
-            'network' => ['name' => $network['name'], 'state' => $network['state'], 'networkFee' => $network['network_fee'], 'referralFee' => $network['referral_fee'], 'approved' => $network['approved']],
-            'agreement' => NetworkBrokerage::agreement($open ? (string) $row->brokerage_name : null),
-            'version' => NetworkBrokerage::AGREEMENT_VERSION,
+            'terms' => ['company' => $terms['company'], 'approved' => $terms['approved']],
+            'agreement' => PlatformTerms::terms($open ? (string) $row->brokerage_name : null),
+            'version' => PlatformTerms::VERSION,
             'seo' => (new SeoData(title: 'Approve your agents’ team', description: 'Team to Team Referrals', index: false))->toArray(),
         ]);
     }

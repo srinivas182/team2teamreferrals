@@ -1,6 +1,6 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import { Check } from 'lucide-react';
-import { ClaimCard, needsCard, type ClaimBilling } from '@/components/billing/ClaimCard';
+import { ClaimCard, type ClaimBilling } from '@/components/billing/ClaimCard';
 import { SeoHead } from '@/components/seo/SeoHead';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -27,7 +27,7 @@ export default function Invitation({ invite, billing, seo }: { invite: Invite | 
                         <ul className="mt-6 space-y-2 text-sm">
                             {[
                                 `One verified ${invite.industry.toLowerCase()} pro per territory`,
-                                `${days(invite.freeDays)} free, then a ${money(invite.price)} a month platform fee`,
+                                `Free to join, no card. $0 for ${days(invite.freeDays)} and until your first lead, then ${money(invite.price)} a month`,
                                 'Send and receive tracked referrals across the country',
                             ].map((t) => (
                                 <li key={t} className="flex gap-2">
@@ -44,13 +44,8 @@ export default function Invitation({ invite, billing, seo }: { invite: Invite | 
                         <div className="mt-8">
                             {auth.user ? (
                                 <div className="space-y-4">
-                                    {billing && <ClaimCard billing={billing} error={errors.card} />}
-                                    <Button
-                                        size="lg"
-                                        className="w-full"
-                                        disabled={billing !== null && needsCard(billing)}
-                                        onClick={() => router.post(`/invites/${invite.token}/accept`)}
-                                    >
+                                    {billing && <ClaimCard billing={billing} />}
+                                    <Button size="lg" className="w-full" onClick={() => router.post(`/invites/${invite.token}/accept`)}>
                                         Accept and claim {invite.territory}
                                     </Button>
                                 </div>

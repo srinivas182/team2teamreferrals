@@ -48,7 +48,6 @@ final class CatalogueSync
                     $industry->forceFill(['needs_broker' => in_array($slug, Industry::BROKER_INDUSTRIES, true)])->save();
                     $industry->forceFill(['catalogue_snapshot' => $values])->save();
                     $this->templatesFor($industry, $entry);
-                    \App\Domains\Network\Industries\Compliance::defaultFeeRule($industry);
                     $stats['created']++;
 
                     return;

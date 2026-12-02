@@ -22,26 +22,26 @@ beforeEach(function () {
 
 function pricingPayload(array $over = []): array
 {
-    return ['when' => 'now', 'values' => [...['seat_price' => 89, 'founding_price' => 59, 'free_days' => 90, 'sharing_reward' => true, 'annual_months_free' => 2, 'discounts' => ['2' => 10, '5' => 15, '20' => 25]], ...$over]];
+    return ['when' => 'now', 'values' => [...['seat_price' => 89, 'founding_price' => 59, 'free_days' => 90, 'annual_months_free' => 2, 'discounts' => ['2' => 10, '5' => 15, '20' => 25]], ...$over]];
 }
 
 it('shows a group with its pricing, rules, owners and health', function () {
     $this->actingAs($this->admin)->get('/admin/groups/solar-installers-network')->assertOk()
-        ->assertInertia(fn ($p) => $p->component('admin/groups/Show')->where('group.pricing.seat_price', 49)->where('group.industry.rewardAllowed', true)->where('health.owners', 0)->where('affected.seats', 0));
+        ->assertInertia(fn ($p) => $p->component('admin/groups/Show')->where('group.pricing.seat_price', 149)->where('group.pricing.usage_fee', true)->missing('group.pricing.sharing_reward')->where('health.owners', 0)->where('affected.seats', 0));
 });
 
 it('updates pricing now and audits before and after', function () {
     $this->actingAs($this->admin)->put('/admin/groups/solar-installers-network/pricing', pricingPayload())->assertSessionHas('status', 'group-saved');
     expect($this->solar->fresh()->pricing['seat_price'])->toBe(89);
     $a = Activity::where('event', 'group-pricing-changed')->firstOrFail();
-    expect($a->properties['old']['seat_price'])->toBe(49)->and($a->properties['attributes']['seat_price'])->toBe(89);
+    expect($a->properties['old']['seat_price'])->toBe(149)->and($a->properties['attributes']['seat_price'])->toBe(89);
 });
 
-it('rejects invalid pricing and keeps the sharing reward off outside Tier A', function () {
+it('rejects invalid pricing, and prices every tier the same way', function () {
     $this->actingAs($this->admin)->put('/admin/groups/solar-installers-network/pricing', pricingPayload(['founding_price' => 120]))->assertSessionHasErrors('founding_price');
     $this->put('/admin/groups/solar-installers-network/pricing', pricingPayload(['discounts' => ['2' => 30, '5' => 15, '20' => 25]]))->assertSessionHasErrors('discounts');
-    $this->put("/admin/groups/{$this->hospice->slug}/pricing", pricingPayload())->assertSessionHasErrors('sharing_reward');
-    $this->put("/admin/groups/{$this->hospice->slug}/pricing", pricingPayload(['sharing_reward' => false]))->assertSessionHas('status', 'group-saved');
+    $this->put("/admin/groups/{$this->hospice->slug}/pricing", pricingPayload())->assertSessionHas('status', 'group-saved');
+    expect($this->hospice->fresh()->pricing)->toMatchArray(['seat_price' => 89, 'usage_fee' => true])->not->toHaveKey('sharing_reward');
 });
 
 it('schedules a change, notifies owners 30 days ahead, applies it on the day, and can be cancelled', function () {
@@ -70,7 +70,7 @@ it('schedules a change, notifies owners 30 days ahead, applies it on the day, an
     $this->delete("/admin/groups/solar-installers-network/scheduled/{$id}")->assertSessionHas('status', 'group-change-cancelled');
     $this->travel(70)->days();
     Artisan::call('t2t:groups:scheduled');
-    expect($this->solar->fresh()->pricing['seat_price'])->toBe(49);
+    expect($this->solar->fresh()->pricing['seat_price'])->toBe(149);
 });
 
 it('refuses to schedule changes in the past', function () {

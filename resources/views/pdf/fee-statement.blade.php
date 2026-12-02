@@ -16,10 +16,6 @@
   @endif
   <tr><td>Fee terms (signed agreement)</td><td>{{ $terms }}</td></tr>
   <tr class="total"><td>Referral fee due to the referring team</td><td>${{ number_format($fee->amount_cents / 100, 2) }} by {{ \Carbon\Carbon::parse($fee->due_on)->toFormattedDateString() }}</td></tr>
-  @if ($fee->platform_fee_cents > 0)
-  <tr><td>Platform fee (paid by the referring team from this referral fee, once received)</td><td>${{ number_format($fee->platform_fee_cents / 100, 2) }}</td></tr>
-  <tr><td>Referring team’s net earnings</td><td>${{ number_format(($fee->amount_cents - $fee->platform_fee_cents) / 100, 2) }}</td></tr>
-  @endif
 </table>
-<p class="muted" style="margin-top:24px">The referral fee is paid directly between the two businesses under their signed referral agreement. Team to Team Referrals never collects or holds it; the platform fee is billed to the referring team’s account.</p>
+<p class="muted" style="margin-top:24px">The referral fee is paid directly between the two businesses under their signed referral agreement. Team to Team Referrals never collects or holds it and takes no share of it.</p>
 </body></html>

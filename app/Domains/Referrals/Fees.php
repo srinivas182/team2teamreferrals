@@ -18,9 +18,8 @@ use stdClass;
  * Referral fees, in open (Tier A) industries only. The referring team earns a percentage of the receiving team's
  * earnings from the referral (e.g. 30% of their commission), or a flat amount; the group owner sets the default and the
  * two teams can agree a different fee for one referral before signing. When a Won close is confirmed the fee is
- * calculated and a statement goes to both; the receiving team pays the referring team directly. The platform fee
- * (admin rule: a percentage of, or flat amount from, the referral fee) is owed by the referring team once they confirm
- * they received the referral fee. Team to Team never holds the referral money.
+ * calculated and a statement goes to both; the receiving team pays the referring team directly. Team to Team never
+ * holds the referral money and never takes any share of it.
  */
 final class Fees
 {
@@ -115,11 +114,10 @@ final class Fees
         if ($amount <= 0) {
             return;
         }
-        $platform = self::platformFee($ref, $amount);
         $id = DB::table('referral_fees')->insertGetId([
             'referral_id' => $ref->id, 'payer_team_id' => $ref->receiver->id, 'payee_team_id' => $ref->sender_team_id, 'type' => $fee['type'], 'rate' => $fee['value'],
             'basis_cents' => $fee['type'] === 'percent' ? $ref->earnings_cents : null, 'amount_cents' => $amount,
-            'platform_fee_cents' => $platform, 'platform_fee_status' => $platform > 0 ? 'pending' : 'none', 'due_on' => now()->addDays((int) data_get($ref->group->rules, 'fee_due_days', 10))->toDateString(),
+            'platform_fee_cents' => 0, 'platform_fee_status' => 'none', 'due_on' => now()->addDays((int) data_get($ref->group->rules, 'fee_due_days', 10))->toDateString(),
             'status' => 'due', 'created_at' => now(), 'updated_at' => now(),
         ]);
         $row = $this->fee((int) $id);
@@ -128,8 +126,7 @@ final class Fees
         DB::table('referral_fees')->where('id', $id)->update(['statement_path' => $path]);
         $money = '$'.number_format($amount / 100, 2);
         $this->notifier->send($ref->receiver->leader, 'referral.message', ['headline' => "Referral fee due: {$money} to {$ref->sender->name}", 'body' => "For {$ref->client_name} ({$this->due($row)}). Pay them directly, then mark it paid on the Earnings page."], url('/app/earnings'), $ref->group->industry, $ref->group_id);
-        $net = $platform > 0 ? ' Platform fee $'.number_format($platform / 100, 2).', so you net $'.number_format(($amount - $platform) / 100, 2).'.' : '';
-        $this->notifier->send($ref->sender->leader, 'referral.message', ['headline' => "Referral fee: {$money} from {$ref->receiver->name}", 'body' => "For {$ref->client_name} ({$this->due($row)}).{$net} The statement is on the Earnings page."], url('/app/earnings'), $ref->group->industry, $ref->group_id);
+        $this->notifier->send($ref->sender->leader, 'referral.message', ['headline' => "Referral fee: {$money} from {$ref->receiver->name}", 'body' => "For {$ref->client_name} ({$this->due($row)}). The statement is on the Earnings page."], url('/app/earnings'), $ref->group->industry, $ref->group_id);
     }
 
     public function markPaid(int $feeId, User $user, ?string $reference): void
@@ -145,18 +142,13 @@ final class Fees
     {
         $fee = $this->fee($feeId);
         abort_unless($this->onTeam($user, (int) $fee->payee_team_id) && in_array($fee->status, ['due', 'paid'], true), 403);
-        // The referring team has the money now: the platform fee from it becomes owed (billed with their account, Sprint 22).
         $this->received($fee);
     }
 
-    /** The referring team has its money: the platform fee becomes owed and is charged to its card straight away. */
+    /** The referring team has its money. */
     private function received(stdClass $fee): void
     {
-        DB::table('referral_fees')->where('id', $fee->id)->update(['status' => 'received', 'received_at' => now(), 'updated_at' => now(),
-            'platform_fee_status' => (int) $fee->platform_fee_cents > 0 ? 'owed' : 'none', 'platform_fee_owed_at' => (int) $fee->platform_fee_cents > 0 ? now() : null]);
-        if ((int) $fee->platform_fee_cents > 0) {
-            app(\App\Domains\Billing\Invoicing::class)->chargePlatformFee((int) $fee->id);
-        }
+        DB::table('referral_fees')->where('id', $fee->id)->update(['status' => 'received', 'received_at' => now(), 'updated_at' => now()]);
     }
 
     /** Days after the paying team marks a fee paid before it counts as received, unless the referring team disputes it. */
@@ -170,7 +162,7 @@ final class Fees
             $this->received($fee);
             $payee = Team::query()->with('leader')->find((int) $fee->payee_team_id);
             if ($payee !== null) {
-                $this->notifier->send($payee->leader, 'referral.message', ['headline' => 'A referral fee was marked received', 'body' => 'It was marked paid '.self::AUTO_RECEIVED_DAYS.' days ago and you didn’t report a problem, so it now counts as received'.((int) $fee->platform_fee_cents > 0 ? '. The platform fee of $'.number_format($fee->platform_fee_cents / 100, 2).' has been charged to your card.' : '.')], url('/app/earnings'));
+                $this->notifier->send($payee->leader, 'referral.message', ['headline' => 'A referral fee was marked received', 'body' => 'It was marked paid '.self::AUTO_RECEIVED_DAYS.' days ago and you didn’t report a problem, so it now counts as received.'], url('/app/earnings'));
             }
         }
         foreach (DB::table('referral_fees')->where('status', 'due')->where('due_on', '<=', now()->toDateString())->get() as $fee) {
@@ -194,49 +186,16 @@ final class Fees
         if ($out === false) {
             return '';
         }
-        fputcsv($out, ['Date', 'Reference', 'Client', 'Direction', 'Other team', 'Receiving team earnings', 'Referral fee', 'Platform fee', 'Net', 'Due', 'Status', 'Paid on', 'Payment reference'], escape: '\\');
+        fputcsv($out, ['Date', 'Reference', 'Client', 'Direction', 'Other team', 'Receiving team earnings', 'Referral fee', 'Due', 'Status', 'Paid on', 'Payment reference'], escape: '\\');
         foreach ($rows as $r) {
             $in = (int) $r->payee_team_id === $team->id;
             fputcsv($out, [substr((string) $r->created_at, 0, 10), $r->ulid, $r->client_name, $in ? 'Receivable' : 'Payable', $in ? $r->payer : $r->payee,
                 $r->basis_cents !== null ? number_format($r->basis_cents / 100, 2, '.', '') : '', number_format($r->amount_cents / 100, 2, '.', ''),
-                $in ? number_format($r->platform_fee_cents / 100, 2, '.', '') : '', $in ? number_format(($r->amount_cents - $r->platform_fee_cents) / 100, 2, '.', '') : '', $r->due_on, $r->status, substr((string) $r->paid_at, 0, 10), $r->paid_reference], escape: '\\');
+                $r->due_on, $r->status, substr((string) $r->paid_at, 0, 10), $r->paid_reference], escape: '\\');
         }
         rewind($out);
 
         return (string) stream_get_contents($out);
-    }
-
-    /** The platform fee from a referral fee: the group's rule, else the industry's; Tier A only; never more than the fee. */
-    public static function platformFee(Referral $ref, int $referralFeeCents): int
-    {
-        if (! $ref->group->industry->tier->allowsPlatformFee()) {
-            return 0;
-        }
-        // A group's own rule wins (including "no fee" for that group); otherwise the industry's.
-        $own = \App\Domains\Network\Industries\Models\PlatformFeeRule::query()->where(['industry_id' => $ref->group->industry_id, 'group_id' => $ref->group_id])->first();
-        if ($own !== null && ($own->mode === 'none' || ! $own->enabled)) {
-            return $own->mode === 'none' ? 0 : self::industryFee($ref, $referralFeeCents);
-        }
-        $rule = $own ?? \App\Domains\Network\Industries\Models\PlatformFeeRule::query()->where(['industry_id' => $ref->group->industry_id, 'enabled' => true])->whereNull('group_id')->first();
-        $cents = match ($rule?->mode) {
-            'percent' => (int) round($referralFeeCents * (float) $rule->percent / 100),
-            'flat' => (int) $rule->flat_cents,
-            default => 0,
-        };
-
-        return min($cents, $referralFeeCents);
-    }
-
-    private static function industryFee(Referral $ref, int $referralFeeCents): int
-    {
-        $rule = \App\Domains\Network\Industries\Models\PlatformFeeRule::query()->where(['industry_id' => $ref->group->industry_id, 'enabled' => true])->whereNull('group_id')->first();
-        $cents = match ($rule?->mode) {
-            'percent' => (int) round($referralFeeCents * (float) $rule->percent / 100),
-            'flat' => (int) $rule->flat_cents,
-            default => 0,
-        };
-
-        return min($cents, $referralFeeCents);
     }
 
     public static function units(string $type, float $value): int

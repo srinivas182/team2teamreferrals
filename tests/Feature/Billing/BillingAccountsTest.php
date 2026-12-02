@@ -83,14 +83,16 @@ it('saves only a card that belongs to this account, keeping just a reference and
     $this->get('/app/billing')->assertInertia(fn ($p) => $p->where('accounts.0.card.last4', '4242'));
 });
 
-it('sends free-days-ending notices at 14, 7 and 1 days, once each, saying whether a card is on file, where the fee isn’t waived for sending', function () {
-    plainFee($this->seat->group, ['sharing_reward' => false]);
+it('sends free-days-ending notices at 14, 7 and 1 days, once each, saying whether a card is on file, only once the city has had its first lead', function () {
     $count = fn () => Notification::sent($this->team->leader, InAppNotification::class)->filter(fn ($n) => str_contains($n->title, 'Free days for'))->count();
     $this->travelTo($this->seat->trial_ends_at->copy()->subDays(14)->addHour());
     Artisan::call('t2t:billing:trial-notices');
+    expect($count())->toBe(0); // no lead yet: nothing will start, so nothing to say
+    $this->seat->forceFill(['fee_lead_at' => now(), 'fee_starts_on' => $this->seat->trial_ends_at->toDateString()])->save();
+    Artisan::call('t2t:billing:trial-notices');
     Artisan::call('t2t:billing:trial-notices');
     expect($count())->toBe(1);
-    Notification::assertSentTo($this->team->leader, InAppNotification::class, fn ($n) => str_contains($n->body, 'Add a card before then'));
+    Notification::assertSentTo($this->team->leader, InAppNotification::class, fn ($n) => str_contains($n->body, 'Please add a card on the Billing page before then'));
     $this->travelTo($this->seat->trial_ends_at->copy()->subDays(7)->addHour());
     Artisan::call('t2t:billing:trial-notices');
     $this->travelTo($this->seat->trial_ends_at->copy()->subHours(20));
@@ -99,7 +101,7 @@ it('sends free-days-ending notices at 14, 7 and 1 days, once each, saying whethe
 });
 
 it('tells the company admin and the city leader for company-paid seats', function () {
-    plainFee($this->seat->group, ['sharing_reward' => false]);
+    $this->seat->forceFill(['fee_lead_at' => now(), 'fee_starts_on' => $this->seat->trial_ends_at->toDateString()])->save();
     $admin = User::factory()->create();
     $co = Company::create(['name' => 'Sun Holdings', 'admin_id' => $admin->id]);
     $this->team->forceFill(['company_id' => $co->id])->save();

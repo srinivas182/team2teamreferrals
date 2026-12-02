@@ -29,11 +29,11 @@ it('DONE WHEN (site): a fresh install publishes finished core pages that pass th
         ($this->aeo)($url);
     }
     $p = ($this->aeo)('/pricing');
-    expect($p['page']['summary'])->toContain('$49 a month platform fee')->toContain('60 free days');
+    expect($p['page']['summary'])->toContain('free with no card')->toContain('nothing for 60 days')->toContain('Platform Usage Fee of $149 a month per city');
     $menus = $this->get('/blog')->viewData('page')['props']['menus'];
     expect(collect($menus['header'])->pluck(1))->toContain('/how-it-works', '/pricing');
     $llms = $this->get('/llms.txt')->getContent();
-    expect($llms)->toContain('/pricing): Each city seat has a $49 a month platform fee')->not->toMatch('/\{[a-z_]+\}/');
+    expect($llms)->toContain('/pricing): Joining Team to Team Referrals is free with no card')->not->toMatch('/\{[a-z_]+\}/');
     expect(file_exists(public_path('illustrations/network.svg')))->toBeTrue()->and(file_exists(public_path('illustrations/steps.svg')))->toBeTrue();
 });
 
@@ -47,7 +47,7 @@ it('takes figures from live settings, so a price change updates the pages and th
     $this->actingAs($admin)->post('/admin/billing/settings', ['premium_price' => 21]);
     $this->post('/logout');
     $p = ($this->aeo)('/pricing');
-    expect($p['page']['summary'])->toContain('$12 a month')->toContain('45 free days')
+    expect($p['page']['summary'])->toContain('$12 a month')->toContain('nothing for 45 days')
         ->and(json_encode($p['page']['blocks']))->toContain('$21');
     $faq = collect(($this->aeo)('/faq')['seo']['schema'])->firstWhere('@type', 'FAQPage');
     expect(json_encode($faq))->toContain('$12 a month');
@@ -61,6 +61,17 @@ it('never overwrites a page someone has edited', function () {
     $this->post("/admin/content/{$p->ulid}/publish");
     expect(ContentPack::install())->toBe(0);
     $this->get('/about')->assertInertia(fn ($x) => $x->where('page.title', 'Our story'));
+});
+
+it('puts the new fee copy on pages still showing the retired fee waiver, and leaves current or custom pages alone', function () {
+    $page = DB::table('cms_pages')->where('slug', 'pricing')->firstOrFail();
+    App\Domains\Content\Pages::save($page, ['title' => 'Pricing', 'slug' => 'pricing', 'template' => 'landing', 'answer_summary' => 'The platform fee is $49 a month, $0 while you send referrals.',
+        'seo' => ['title' => 'Our pricing'], 'blocks' => [['type' => 'rich_text', 'html' => '<p>The fee waiver: send one referral in any {window_days} days.</p>']]], null);
+    App\Domains\Content\Pages::publish(DB::table('cms_pages')->where('slug', 'pricing')->firstOrFail(), null, null);
+    expect(ContentPack::refreshFeeCopy())->toBe(['pricing'])->and(ContentPack::refreshFeeCopy())->toBe([]);
+    $p = ($this->aeo)('/pricing');
+    expect($p['page']['summary'])->toContain('free with no card')->and(json_encode($p['page']['blocks']))->not->toContain('waiver')->toContain('until you accept your first lead')
+        ->and($p['seo']['title'])->toContain('Our pricing');
 });
 
 it('offers 25+ valid sections that together pass the AEO rules', function () {

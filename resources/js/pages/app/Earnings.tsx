@@ -29,7 +29,7 @@ type Props = {
     dashboard: Dash;
     giveGet: { given: number; received: number; balance: number };
     fees: Fee[];
-    totals: { toPay: number; toReceive: number; receivedThisYear: number; platformOwed: number };
+    totals: { toPay: number; toReceive: number; receivedThisYear: number };
     canAct: boolean;
     status?: string;
     seo: Seo;
@@ -60,7 +60,7 @@ export default function Earnings({ dashboard: d, giveGet, fees, totals, canAct, 
                 ].map(([l, v]) => (
                     <Card key={l} className="p-4">
                         <div className="font-display text-xl font-bold tabular">{v}</div>
-                        <div className="text-xs text-muted">{l} (net of platform fees)</div>
+                        <div className="text-xs text-muted">{l}</div>
                     </Card>
                 ))}
             </div>

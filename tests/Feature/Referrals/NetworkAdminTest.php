@@ -75,7 +75,7 @@ it('classifies revenue by type the same for old and new invoices, nets refunds, 
     $s = RevenueTypes::summary(now()->subDays(30)->toDateTimeString(), now()->toDateTimeString());
     expect($s['gross'])->toBe(3900)->and($s['adjustments'])->toBe(-700)->and($s['refunds'])->toBe(400)->and($s['net'])->toBe(2800)->and($s['tax'])->toBe(300);
     $this->actingAs($this->admin)->get('/admin/revenue')->assertInertia(fn ($p) => $p->where('revenue.net', 2800)->where('invoices.0.payer', 'Lone Star Solar'));
-    expect($this->get('/admin/revenue/export.csv')->streamedContent())->toContain('"Seat subscriptions",10.00,0.00');
+    expect($this->get('/admin/revenue/export.csv')->streamedContent())->toContain('"Platform Usage Fees",10.00,0.00');
 });
 
 it('[7] gives support staff the CRM but not revenue', function () {
@@ -114,14 +114,14 @@ it('[12] opens every admin menu link for a super admin', function () {
 it('gives super admins full lead names, the money and totals, and logs their exports', function () {
     DB::table('referrals')->where('id', $this->refs[0]->id)->update(['earnings_cents' => 900000]);
     DB::table('referral_fees')->insert(['referral_id' => $this->refs[0]->id, 'payer_team_id' => $this->b->id, 'payee_team_id' => $this->a->id, 'type' => 'flat', 'rate' => 0, 'basis_cents' => 0,
-        'amount_cents' => 225000, 'platform_fee_cents' => 22500, 'status' => 'paid', 'due_on' => now()->toDateString(), 'created_at' => now(), 'updated_at' => now()]);
+        'amount_cents' => 225000, 'platform_fee_cents' => 0, 'status' => 'paid', 'due_on' => now()->toDateString(), 'created_at' => now(), 'updated_at' => now()]);
     $this->actingAs($this->admin)->get('/admin/referrals')->assertInertia(fn ($p) => $p->where('fullNames', true)
-        ->where('totals', ['count' => 3, 'gci' => 900000, 'commission' => 225000, 'platform' => 22500])
+        ->where('totals', ['count' => 3, 'gci' => 900000, 'commission' => 225000])
         ->where('rows.2.sn', 1)->where('rows.0.sn', 3) // newest first; S/N counts from the oldest
-        ->where('rows.2.client', 'Maria Lopez1')->where('rows.2.gci', 900000)->where('rows.2.commission', 225000)->where('rows.2.platform', 22500)
+        ->where('rows.2.client', 'Maria Lopez1')->where('rows.2.gci', 900000)->where('rows.2.commission', 225000)->missing('rows.2.platform')
         ->where('rows.2.senderPerson', $this->a->leader->name)->where('rows.2.receiverPerson', $this->b->leader->name)->where('rows.2.status', 'accepted'));
     $csv = $this->get('/admin/referrals/export.csv?from='.now()->subDay()->toDateString().'&to='.now()->toDateString())->streamedContent();
-    expect($csv)->toContain('S/N,Date,Referral,"Lead name"')->toContain('Maria Lopez1')->toContain('9000.00')->toContain('2250.00')->toContain('225.00');
+    expect($csv)->toContain('S/N,Date,Referral,"Lead name"')->toContain('Maria Lopez1')->toContain('9000.00')->toContain('2250.00')->not->toContain('Platform');
     expect(DB::table('activity_log')->where('event', 'referrals-exported')->count())->toBe(1);
     // Support staff still see short names, and exports aren't logged as name exports.
     $this->actingAs($this->support)->get('/admin/referrals')->assertInertia(fn ($p) => $p->where('fullNames', false)->where('rows.2.client', fn ($c) => ! str_contains((string) $c, 'Lopez')));

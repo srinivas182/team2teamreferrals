@@ -40,30 +40,23 @@ beforeEach(function () {
         'card_brand' => 'visa', 'card_last4' => '4242', 'needs_new_card' => false, 'created_at' => now(), 'updated_at' => now()]);
 });
 
-it('takes a card when claiming a city, reuses it for the next one, and says when billing starts', function () {
+it('lets a team claim a city with no card, and shows the Platform Usage Fee rule: free days, $0 until the first lead, then the flat fee', function () {
     ($this->stripeOn)();
     $team = Team::forLeader(User::factory()->create());
-    $this->actingAs($team->leader)->get('/app/groups/solar-installers-network/apply')->assertInertia(fn ($p) => $p->where('billing.stripeKey', 'pk_test_123')->where('billing.card', null)
-        ->where('billing.reward', true)->where('billing.freeDays', 60)->where('billing.price', 49)->where('billing.rule', fn ($r) => str_contains($r, 'in any 60 days'))
-        ->where('billing.firstCharge', now()->addDays(60)->addMonthNoOverflow()->startOfMonth()->toFormattedDateString()));
-    $this->post('/app/groups/solar-installers-network/apply', ['city_id' => $this->cities[2]->id, 'license_number' => 'L'])->assertSessionHasErrors('card');
-    ($this->card)($team);
+    $this->actingAs($team->leader)->get('/app/groups/solar-installers-network/apply')->assertInertia(fn ($p) => $p->where('billing.card', null)
+        ->where('billing.feeOn', true)->where('billing.freeDays', 60)->where('billing.price', 49)->where('billing.rule', fn ($r) => str_contains($r, 'you pay nothing until you accept your first lead')));
     $this->post('/app/groups/solar-installers-network/apply', ['city_id' => $this->cities[2]->id, 'license_number' => 'L'])->assertSessionHasNoErrors();
-    $this->get('/app/groups/solar-installers-network/apply')->assertInertia(fn ($p) => $p->where('billing.card', ['brand' => 'visa', 'last4' => '4242', 'payer' => 'team']));
-    // Without payments switched on, no card is asked for.
-    app(Settings::class)->set('payments.driver', null);
-    $other = Team::forLeader(User::factory()->create());
-    $this->actingAs($other->leader)->post('/app/groups/solar-installers-network/apply', ['city_id' => $this->cities[3]->id, 'license_number' => 'L'])->assertSessionHasNoErrors();
+    // A network with the fee off says so.
+    plainFee($this->g, ['usage_fee' => false]);
+    $this->get('/app/groups/solar-installers-network/apply')->assertInertia(fn ($p) => $p->where('billing.feeOn', false)->where('billing.rule', 'Free to use: this network has no Platform Usage Fee.'));
 });
 
-it('starts Tier A groups at a $49 platform fee with 60 free days and the fee waived for sending, and Tier B and C groups with the waiver off', function () {
-    expect(Group::defaultPricing($this->g->industry))->toMatchArray(['seat_price' => 49, 'founding_price' => 49, 'free_days' => 60, 'window_days' => 60, 'min_referrals' => 1, 'reminder_days' => 20, 'small_group_teams' => 5, 'sharing_reward' => true]);
-    $mortgage = App\Domains\Network\Industries\Models\Industry::where('slug', 'mortgage')->firstOrFail();
-    $hospice = App\Domains\Network\Industries\Models\Industry::where('slug', 'hospice')->firstOrFail();
-    expect(Group::defaultPricing($mortgage)['sharing_reward'])->toBeFalse()->and(Group::defaultPricing($hospice)['sharing_reward'])->toBeFalse();
-    // The claim page shows the reward only while it's on.
-    $this->g->update(['pricing' => [...$this->g->pricing, 'sharing_reward' => false]]);
-    $this->actingAs(User::factory()->create())->get('/app/groups/solar-installers-network/apply')->assertInertia(fn ($p) => $p->where('billing.reward', false));
+it('starts every group at a $149 Platform Usage Fee per city, $99 for founders, with 60 free days, in every tier', function () {
+    $expected = ['usage_fee' => true, 'seat_price' => 149, 'founding_price' => 99, 'free_days' => 60, 'small_group_teams' => 5];
+    expect(Group::defaultPricing($this->g->industry))->toMatchArray($expected)->not->toHaveKeys(['sharing_reward', 'window_days', 'min_referrals', 'reminder_days', 'free_join']);
+    foreach (['mortgage', 'hospice'] as $slug) {
+        expect(Group::defaultPricing(App\Domains\Network\Industries\Models\Industry::where('slug', $slug)->firstOrFail()))->toMatchArray($expected);
+    }
 });
 
 it('locks a team whose every seat is unpaid, except Renew, Billing and clients it already accepted, and lists what it missed', function () {
@@ -122,7 +115,7 @@ it('doesn’t lock a team that still has a paid seat', function () {
     $this->actingAs($team->leader)->get('/app')->assertOk();
 });
 
-it('asks for a card when accepting an invitation or a waitlist offer, and gives every group 60 free days', function () {
+it('needs no card to accept an invitation, and gives every group 60 free days', function () {
     ($this->stripeOn)();
     expect(Group::defaultPricing($this->g->industry)['free_days'])->toBe(60);
     $owner = User::factory()->create();
@@ -132,7 +125,6 @@ it('asks for a card when accepting an invitation or a waitlist offer, and gives 
     $token = Illuminate\Support\Str::random(48);
     DB::table('seat_invites')->insert(['group_id' => $this->g->id, 'seat_id' => $seat->id, 'email' => 'invited@example.com', 'token_hash' => hash('sha256', $token), 'expires_at' => now()->addDays(14), 'invited_by' => $owner->id, 'created_at' => now(), 'updated_at' => now()]);
     $this->actingAs($invited)->get("/invites/{$token}")->assertInertia(fn ($p) => $p->where('billing.card', null)->where('billing.freeDays', 60));
-    $this->post("/invites/{$token}/accept")->assertSessionHasErrors('card');
-    ($this->card)(Team::of($invited) ?? Team::forLeader($invited));
     $this->post("/invites/{$token}/accept")->assertSessionHasNoErrors();
+    expect($seat->fresh()->primary_team_id)->not->toBeNull();
 });

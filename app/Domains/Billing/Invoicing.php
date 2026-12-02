@@ -8,7 +8,6 @@ use App\Domains\Messaging\Notifier;
 use App\Domains\Network\Seats\Models\Seat;
 use App\Domains\Network\Seats\Seats;
 use App\Domains\Platform\Payments\Stripe;
-use App\Domains\Referrals\SharingReward;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -16,9 +15,9 @@ use RuntimeException;
 use stdClass;
 
 /**
- * Monthly billing, in arrears, so the platform fee waiver can be applied: on the 1st, each payer gets one invoice for
- * the month just ended, with one line per seat charging the platform fee for the days it was billable (after its free
- * days, while not inactive) and not covered by the team's referrals or the small-group rule (SharingReward).
+ * Monthly billing, in arrears: on the 1st, each payer gets one invoice for the month just ended, with one line per
+ * seat charging the Platform Usage Fee (UsageFee) for the days it was due: from the day its fee started (the first
+ * lead, after its free days) and while not inactive.
  * The saved card is charged through Stripe; failures retry on days 1, 3 and 5 and drive the agreed seat lifecycle.
  */
 final class Invoicing
@@ -48,8 +47,9 @@ final class Invoicing
             }
             // Annual prepay: billed on this run, covering the 12 months from the start of the coming month.
             $coming = $end->addDay()->startOfDay();
+            // Like the monthly fee, it waits for the city's first lead (and the end of its free days).
             if ($seat->billing_cycle === 'annual' && ($seat->annual_paid_until === null || $seat->annual_paid_until->lt($coming))
-                && ($seat->trial_ends_at === null || $seat->trial_ends_at->lte($coming->endOfMonth()))) {
+                && $seat->fee_starts_on !== null && $seat->fee_starts_on->lte($coming->endOfMonth()) && UsageFee::settings($seat->group)['on'] && ! UsageFee::smallGroup($seat->group)) {
                 $free = (int) data_get($seat->group->pricing, 'annual_months_free', 2);
                 $byPayer[$key][] = ['seat_id' => $seat->id, 'group_id' => $seat->group_id, 'annual' => true, 'days' => 0, 'free_reason' => null, 'amount_cents' => PricingRules::annualCents($seat),
                     'type' => 'seat', 'description' => "{$seat->territory_name} · {$seat->group->name} · annual plan, ".$coming->format('M Y').' to '.$coming->addYear()->subDay()->format('M Y').($free > 0 ? " ({$free} months free)" : '')];
@@ -78,13 +78,6 @@ final class Invoicing
         // AI credit packs bought since the last invoice (already usable; charged here).
         foreach (DB::table('ai_credit_ledger')->where('kind', 'purchase')->whereNull('invoice_id')->where('created_at', '<=', $end->addDay()->endOfDay())->get() as $p) {
             $byPayer['team:'.$p->team_id][] = ['type' => 'ai_credits', 'ai_purchase_id' => (int) $p->id, 'days' => 0, 'free_reason' => null, 'amount_cents' => (int) $p->price_cents, 'description' => 'AI credits: '.number_format((int) $p->credits).' credits'];
-        }
-        // Platform fees owed on referral fees received (only while collection is switched on).
-        if (PricingRules::platformFeeCollectionOn()) {
-            foreach (DB::table('referral_fees as f')->join('referrals as r', 'r.id', '=', 'f.referral_id')->where('f.platform_fee_status', 'owed')->whereNull('f.platform_invoice_id')->get(['f.*', 'r.client_name']) as $f) {
-                $byPayer['team:'.$f->payee_team_id][] = ['type' => 'platform_fee', 'platform_fee_id' => (int) $f->id, 'days' => 0, 'free_reason' => null, 'amount_cents' => (int) $f->platform_fee_cents,
-                    'description' => 'Platform fee on the $'.number_format($f->amount_cents / 100, 2)." referral fee for {$f->client_name}"];
-            }
         }
         $made = 0;
         foreach ($byPayer as $key => $lines) {
@@ -119,7 +112,6 @@ final class Invoicing
         ]);
         PricingRules::commit($type, $id, $lines);
         DB::table('ai_credit_ledger')->whereIn('id', array_filter(array_column($lines, 'ai_purchase_id')))->update(['invoice_id' => $invoiceId]);
-        DB::table('referral_fees')->whereIn('id', array_filter(array_column($lines, 'platform_fee_id')))->update(['platform_invoice_id' => $invoiceId, 'platform_fee_status' => 'invoiced']);
         $this->pdf($invoiceId);
         if ($total > 0) {
             $this->charge($invoiceId);
@@ -166,24 +158,6 @@ final class Invoicing
                 $this->notifier->send($u, 'seat.payment', ['group' => 'Billing', 'headline' => "Your card ending {$acc->card_last4} expires soon", 'body' => 'Add a new card on the Billing page so your seats keep running without interruption.'], url('/app/billing'));
             }
         }
-    }
-
-    /**
-     * A platform fee is charged as soon as it's owed (the referring team has its referral fee), on an invoice of its
-     * own, to the referring team's card. A failed charge is retried like any invoice; left unpaid past the grace days
-     * it locks the team (TeamLock) until paid. Does nothing while fee collection is off (it waits for the monthly run).
-     */
-    public function chargePlatformFee(int $feeId): ?int
-    {
-        $f = DB::table('referral_fees as f')->join('referrals as r', 'r.id', '=', 'f.referral_id')->where('f.id', $feeId)
-            ->where('f.platform_fee_status', 'owed')->whereNull('f.platform_invoice_id')->first(['f.*', 'r.client_name']);
-        if ($f === null || ! PricingRules::platformFeeCollectionOn() || (int) $f->platform_fee_cents <= 0) {
-            return null;
-        }
-        $line = ['type' => 'platform_fee', 'platform_fee_id' => (int) $f->id, 'days' => 0, 'free_reason' => null, 'amount_cents' => (int) $f->platform_fee_cents,
-            'description' => 'Platform fee on the $'.number_format($f->amount_cents / 100, 2).' referral fee for '.\App\Domains\Referrals\Referral::shorten((string) $f->client_name)];
-
-        return $this->issue('team', (int) $f->payee_team_id, now()->format('Y-m'), [$line], 'fee:'.$f->id);
     }
 
     /** Charge an open or failed invoice now (the billing run, a scheduled retry, or "Pay now"). */
@@ -238,7 +212,6 @@ final class Invoicing
         foreach (array_filter($lines, fn ($l) => ! empty($l['annual'])) as $l) {
             DB::table('seats')->where('id', $l['seat_id'])->update(['annual_paid_until' => $coming->addYear()->subDay()->toDateString()]);
         }
-        DB::table('referral_fees')->where('platform_invoice_id', $invoiceId)->update(['platform_fee_status' => 'paid']);
         if ($inv->owner_type === 'partner') {
             \App\Domains\Partners\PartnerBilling::paid($lines); // partner directory listings run to the date paid for
         }
@@ -265,9 +238,9 @@ final class Invoicing
     }
 
     /**
-     * One seat's line for a month: the platform fee for the days that weren't covered, after its free days and while
-     * not inactive. A day is covered while the group is small, or (where sending waives the fee) when the team sent the
-     * group's minimum of qualified referrals in the window ending that day. Annual plans pay a flat price instead.
+     * One seat's line for a month: the Platform Usage Fee for the days it was due, from the day the fee started (the
+     * city's first lead, after its free days) and while not inactive. Nothing in a network without the fee or while
+     * the group is still small. Annual plans pay a flat price instead.
      *
      * @param  array{type: string, id: int}  $payer
      * @return array<string, mixed>|null
@@ -277,33 +250,22 @@ final class Invoicing
         if ($seat->annual_paid_until !== null && $seat->annual_paid_until->gte($end->startOfDay())) {
             return null; // covered by an annual plan
         }
-        $from = $seat->trial_ends_at !== null && $seat->trial_ends_at->gt($start) ? CarbonImmutable::parse($seat->trial_ends_at)->startOfDay() : $start;
+        $group = $seat->group;
+        if ($seat->fee_starts_on === null || ! UsageFee::settings($group)['on'] || UsageFee::smallGroup($group)) {
+            return null; // no lead yet, no fee in this network, or the group is still small
+        }
+        $starts = CarbonImmutable::parse($seat->fee_starts_on)->startOfDay();
+        $from = $starts->gt($start) ? $starts : $start;
         $to = $seat->inactive_at !== null && $seat->inactive_at->lt($end) ? CarbonImmutable::parse($seat->inactive_at)->subDay()->endOfDay() : $end;
         if ($from->gt($end) || $to->lt($from)) {
-            return null; // still in its free days, or inactive all month
+            return null; // starts next month, or inactive all month
         }
-        $group = $seat->group;
-        $s = SharingReward::settings($group);
-        if ($s['free_join']) {
-            return null; // a free group: no platform fee
-        }
-        $small = SharingReward::smallGroup($group);
-        $teamId = (int) $seat->primary_team_id;
-        $dates = ! $small && $teamId > 0 && SharingReward::on($group) && ! SharingReward::paused($teamId, (int) $group->id)
-            ? SharingReward::qualifyingDates($teamId, (int) $group->id, $from->subDays($s['window_days'] - 1), $to) : [];
-        $charged = 0;
-        $covered = 0;
-        for ($d = $from->startOfDay(); $d->lte($to); $d = $d->addDay()) {
-            $small || SharingReward::coveredOn($dates, $d, $s['window_days'], $s['min_referrals']) ? $covered++ : $charged++;
-        }
-        $monthly = (float) ($seat->founding ? data_get($group->pricing, 'founding_price', $s['fee']) : $s['fee']);
-        $label = "{$seat->territory_name} · {$group->name} · platform fee · ".$start->format('M Y');
-        $why = $small ? "the group has fewer than {$s['small_group_teams']} teams" : 'your team sent '.($s['min_referrals'] === 1 ? 'a qualified referral' : "{$s['min_referrals']} qualified referrals")." in the last {$s['window_days']} days";
+        $days = (int) $from->diffInDays($to->startOfDay()) + 1;
+        $label = "{$seat->territory_name} · {$group->name} · Platform Usage Fee · ".$start->format('M Y');
 
-        return ['type' => 'seat', 'seat_id' => $seat->id, 'group_id' => $seat->group_id, 'days' => $charged, 'covered_days' => $covered,
-            'description' => $label.($charged > 0 && $charged < $start->daysInMonth ? " ({$charged} days)" : ''),
-            'amount_cents' => (int) round($monthly * 100 * $charged / $start->daysInMonth),
-            'free_reason' => $charged === 0 ? "No fee: {$why}." : ($covered > 0 ? "No fee for {$covered} days: {$why}." : null)];
+        return ['type' => 'seat', 'seat_id' => $seat->id, 'group_id' => $seat->group_id, 'days' => $days, 'free_reason' => null,
+            'description' => $label.($days < $start->daysInMonth ? " ({$days} days)" : ''),
+            'amount_cents' => (int) round(UsageFee::monthly($seat) * 100 * $days / $start->daysInMonth)];
     }
 
     private function failed(stdClass $inv, int $attempt, string $reason): string

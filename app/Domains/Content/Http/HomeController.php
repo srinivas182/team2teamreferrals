@@ -44,7 +44,11 @@ final class HomeController
                 ->map(fn ($r) => (int) round((strtotime((string) $r->accepted_at) - strtotime((string) $r->created_at)) / 60))->filter(fn ($m) => $m >= 0)->sort()->values();
             $mapGroup = $groups->sortByDesc(fn ($g) => (int) ($perGroup[$g->id] ?? 0))->first();
 
+            // The offer, from the live networks' pricing: free days, then the lowest Platform Usage Fee.
+            $fees = $groups->map(fn ($g) => \App\Domains\Billing\UsageFee::settings($g))->filter(fn ($s) => $s['on']);
+
             return [
+                'offer' => ['price' => '$'.($fees->min('fee') ?? \App\Domains\Billing\UsageFee::DEFAULTS['fee']), 'freeDays' => (string) ($fees->max('free_days') ?? 60)],
                 'industries' => $industries,
                 'stats' => ['seats' => (int) $perGroup->sum(), 'networks' => $groups->count(), 'industries' => count($industries),
                     'states' => $states, 'acceptMinutes' => $minutes->count() >= 20 ? (int) $minutes[intdiv($minutes->count(), 2)] : null],
