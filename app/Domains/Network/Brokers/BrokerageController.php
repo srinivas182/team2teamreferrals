@@ -12,6 +12,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
+use stdClass;
 
 /**
  * The team's Brokerage page: the brokerage and broker it gave, where the broker's approval stands, Send again, and
@@ -19,7 +20,7 @@ use Inertia\Response;
  */
 final class BrokerageController
 {
-    public function __construct(private readonly Brokers $brokers) {}
+    public function __construct(private readonly Brokers $brokers, private readonly BrokerageForms $forms) {}
 
     public function show(Request $request): Response
     {
@@ -44,6 +45,9 @@ final class BrokerageController
                 'decidedAt' => $row->decided_at !== null ? \Carbon\CarbonImmutable::parse((string) $row->decided_at)->toFormattedDateString() : null,
                 'declineReason' => $row->decline_reason, 'signedName' => $row->signed_name,
             ],
+            // The brokerage's referral form (real estate agreements into the team are signed on it), and teams waiting for it.
+            'form' => ($b = Brokerages::forTeam($team)) === null ? null : self::formInfo($b),
+            'waiting' => DB::table('form_requests')->where('receiver_team_id', $team->id)->whereNull('fulfilled_at')->distinct()->count('sender_team_id'),
             'states' => DB::table('states')->orderBy('name')->get(['code', 'name'])->map(fn ($s) => ['code' => (string) $s->code, 'name' => (string) $s->name])->values(),
             'seo' => SeoData::private('Brokerage')->toArray(),
         ]);
@@ -55,6 +59,40 @@ final class BrokerageController
         $this->brokers->enter($team, self::validated($request), $this->user($request));
 
         return redirect()->to('/app/brokerage')->with('status', Brokers::required($team) ? 'broker-sent' : 'broker-saved');
+    }
+
+    /** The team owner uploads the brokerage's referral form (the broker is told and can replace it). */
+    public function form(Request $request): RedirectResponse
+    {
+        $team = $this->ownTeam($request);
+        $request->validate(['form' => ['required', ...BrokerageForms::fileRules()]], ['form.required' => 'Choose your brokerage’s referral form (PDF).', 'form.mimes' => 'The referral form must be a PDF.']);
+        $b = Brokerages::forTeam($team);
+        abort_if($b === null, 422, 'Give your brokerage first.');
+        $file = $request->file('form');
+        abort_unless($file instanceof \Illuminate\Http\UploadedFile, 422);
+        $this->forms->store((int) $b->id, $file, 'team', $this->user($request));
+
+        return redirect()->to('/app/brokerage')->with('status', 'form-uploaded');
+    }
+
+    /** The brokerage's current referral form, for its teams to read. */
+    public function download(Request $request): \Symfony\Component\HttpFoundation\StreamedResponse
+    {
+        $team = Team::of($this->user($request));
+        $f = $team !== null ? BrokerageForms::forTeam($team) : null;
+        abort_if($f === null, 404);
+
+        return \Illuminate\Support\Facades\Storage::disk('private')->download((string) $f->file_path, (string) $f->file_name);
+    }
+
+    /** @return array{brokerage: string, name: string|null, version: int|null, uploadedAt: string|null, by: string|null} */
+    private static function formInfo(stdClass $b): array
+    {
+        $f = BrokerageForms::current((int) $b->id);
+
+        return ['brokerage' => (string) $b->name, 'name' => $f?->file_name, 'version' => $f !== null ? (int) $f->version : null,
+            'uploadedAt' => $f !== null ? \Carbon\CarbonImmutable::parse((string) $f->created_at)->toFormattedDateString() : null,
+            'by' => $f === null ? null : ($f->source === 'team' ? 'a team owner' : ($f->source === 'demo' ? 'demo' : 'your broker'))];
     }
 
     public function resend(Request $request): RedirectResponse

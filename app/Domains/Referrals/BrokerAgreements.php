@@ -6,8 +6,9 @@ namespace App\Domains\Referrals;
 
 use App\Domains\Identity\Models\User;
 use App\Domains\Messaging\Notifier;
+use App\Domains\Network\Brokers\BrokerageForms;
+use App\Domains\Network\Brokers\Brokerages;
 use App\Domains\Network\Brokers\Brokers;
-use App\Domains\Network\Brokers\ReferralForms;
 use App\Domains\Network\Groups\Models\Group;
 use App\Domains\Network\Industries\Tier;
 use App\Domains\Network\Seats\Models\Seat;
@@ -21,20 +22,21 @@ use Illuminate\Validation\ValidationException;
 use stdClass;
 
 /**
- * Real estate referral agreements, on the receiving side's own referral form (ReferralForms), between the two
- * brokerages through their agents:
+ * Real estate referral agreements, on the receiving team's brokerage's own referral form (BrokerageForms), between
+ * the two brokerages through their agents:
  *
  *  1. The sending agent reads the agreement (a page of the referral's details that adopts the attached local form)
  *     and signs before the referral is sent.
  *  2. The receiving agent reads it and signs to accept; the client's contact details only show after that.
- *  3. The receiving broker countersigns by email link, rejects it with a reason, or uploads a revised form, which
+ *  3. The receiving broker countersigns (email link or broker office), rejects it with a reason, or uploads a revised form, which
  *     both agents then sign again (the upload is that broker's signature).
  *  4. The sending broker countersigns (or rejects).
  *  5. The signed certificate and the form go to both agents and both brokers.
  *
  * If the referral passes to another team (declined, expired), the agreement is redone for the new team and the
  * sender confirms it again before the new team can accept. Every earlier version is kept. Brokers are reminded on
- * days 3 and 6; after that both teams and the group owners are told the broker hasn't signed.
+ * days 3 and 6; after that both teams and the group owners are told the broker hasn't signed. A team whose brokerage
+ * has no form yet can't be sent referrals: the sender saves theirs and asks for the form (BrokerageForms::request).
  *
  * Team to Team only provides the software: it is not a party and receives no part of any fee.
  */
@@ -50,11 +52,11 @@ final class BrokerAgreements
         return $group->industry->needs_broker && $group->industry->tier === Tier::Open;
     }
 
-    /** No form for the city: it isn't open for referrals yet. */
-    public static function mustBeOpen(Group $group, Seat $seat): void
+    /** The receiving team's brokerage has no referral form yet: the sender can save the referral and ask for it. */
+    public static function requireForm(Group $group, ?Team $receiver): void
     {
-        if (self::applies($group) && ! ReferralForms::open($group->industry, $seat)) {
-            throw ValidationException::withMessages(['city_id' => "{$seat->territory_name} isn’t open for referrals yet: we don’t have a referral form from a broker there. As soon as one is uploaded, you can send."]);
+        if (self::applies($group) && $receiver !== null && BrokerageForms::forTeam($receiver) === null) {
+            throw ValidationException::withMessages(['no_form' => "{$receiver->name}’s referral form isn’t in place yet. Notify them and we’ll save your referral."]);
         }
     }
 
@@ -66,8 +68,8 @@ final class BrokerAgreements
      */
     public function preview(User $sender, Group $group, Seat $seat, Team $receiver, string $client): array
     {
-        self::mustBeOpen($group, $seat);
-        $form = ReferralForms::for($group->industry, $seat);
+        self::requireForm($group, $receiver);
+        $form = BrokerageForms::forTeam($receiver);
         assert($form !== null);
         $team = Team::of($sender) ?? Team::forLeader($sender);
         $sections = $this->sections($group, $seat, $team, $receiver, $sender, $client, (string) $form->brokerage_name, (int) $form->version, (string) $form->file_hash, null);
@@ -78,7 +80,7 @@ final class BrokerAgreements
     /** @return array{name: string, brokerage: string, version: int, url: string} */
     public static function formInfo(stdClass $form): array
     {
-        return ['name' => (string) $form->file_name, 'brokerage' => (string) $form->brokerage_name, 'version' => (int) $form->version, 'url' => '/app/referral-forms/'.$form->id.'.pdf'];
+        return ['name' => (string) $form->file_name, 'brokerage' => (string) $form->brokerage_name, 'version' => (int) $form->version, 'url' => '/app/brokerage-forms/'.$form->id.'.pdf'];
     }
 
     /** A referral was just sent: its agreement, waiting for the sender's signature (given in the same step on the send page). */
@@ -88,7 +90,7 @@ final class BrokerAgreements
         if (! self::applies($ref->group) || $ref->source === 'consumer' || DB::table('referral_agreements')->where('referral_id', $ref->id)->exists()) {
             return;
         }
-        $form = ReferralForms::for($ref->group->industry, $ref->seat);
+        $form = $ref->receiver !== null ? BrokerageForms::forTeam($ref->receiver) : null;
         if ($form === null) {
             return;
         }
@@ -121,6 +123,9 @@ final class BrokerAgreements
     public function checkAccept(Referral $ref, ?array $sign): void
     {
         $a = $this->row($ref);
+        if ($a !== null && $a->status === 'no_form') {
+            throw ValidationException::withMessages(['agreement' => 'Referrals to your team are signed on your brokerage’s referral form, and it isn’t in place yet. Upload it on your Brokerage page (or ask your broker to), then accept.']);
+        }
         if ($a === null || $a->status !== 'agents') {
             throw ValidationException::withMessages(['agreement' => 'The referral agreement isn’t ready yet. Please try again in a moment.']);
         }
@@ -173,14 +178,25 @@ final class BrokerAgreements
         $a = $this->row($ref);
         $ref->loadMissing(['group.industry', 'seat', 'sender.leader']);
         $ref->refresh();
-        if ($a === null || ! in_array($a->status, ['agents', 'rejected'], true)) {
+        if ($a === null || ! in_array($a->status, ['agents', 'rejected', 'no_form'], true)) {
             return;
         }
-        $form = ReferralForms::for($ref->group->industry, $ref->seat);
+        $form = $ref->receiver !== null ? BrokerageForms::forTeam($ref->receiver) : null;
         if ($form === null) {
+            // The new team's brokerage has no form yet: the agreement waits for it, and they're asked for it.
+            if ($a->status !== 'no_form') {
+                $this->archive($ref, $a, 'receiver_changed');
+                DB::table('referral_agreements')->where('id', $a->id)->update(['status' => 'no_form', 'brokerage_form_id' => null, 'updated_at' => now()]);
+            }
+            if ($ref->receiver !== null) {
+                app(BrokerageForms::class)->askFor($ref->receiver, $ref->sender->name);
+            }
+
             return;
         }
-        $this->archive($ref, $a, 'receiver_changed');
+        if ($a->status !== 'no_form') {
+            $this->archive($ref, $a, 'receiver_changed');
+        }
         DB::table('referral_agreements')->where('id', $a->id)->update(['updated_at' => now()] + $this->fresh($ref, $form));
         $this->notifier->send($ref->sender->leader, 'referral.agreement', ['headline' => "Confirm the agreement for {$ref->shortClientName()}",
             'body' => "Your referral now goes to {$ref->receiver?->name}. Please read and sign the updated agreement so they can accept it."], url('/app/referrals/'.$ref->ulid), $ref->group->industry, $ref->group_id);
@@ -202,9 +218,29 @@ final class BrokerAgreements
         return null;
     }
 
-    public function brokerApproves(string $token, string $name, string $ip, string $device): Referral
+    /**
+     * An agreement waiting for this broker, from their broker office: which side they sign for (the brokerage whose
+     * email matches theirs).
+     *
+     * @return array{0: stdClass, 1: string, 2: Referral}
+     */
+    public function forBroker(int $agreementId, User $user): array
     {
-        [$a, $b, $ref] = $this->brokerLink($token);
+        $b = Brokerages::forUser($user);
+        $a = DB::table('referral_agreements')->where('id', $agreementId)->first();
+        abort_if($b === null || $a === null || ! in_array($a->status, ['receiving_broker', 'sending_broker'], true), 404);
+        abort_unless(strtolower((string) $a->{$a->status.'_email'}) === strtolower((string) $b->broker_email), 403);
+        $ref = Referral::query()->with(['group.industry', 'group.owners', 'sender.leader', 'receiver.leader', 'seat'])->findOrFail((int) $a->referral_id);
+
+        return [$a, (string) $a->status, $ref];
+    }
+
+    /**
+     * @param  string|array{0: stdClass, 1: string, 2: Referral}  $link  an email link's token, or forBroker()
+     */
+    public function brokerApproves(string|array $link, string $name, string $ip, string $device): Referral
+    {
+        [$a, $b, $ref] = is_array($link) ? $link : $this->brokerLink($link);
         DB::table('referral_agreements')->where('id', $a->id)->update([$b.'_signed_name' => $name, $b.'_signed_at' => now(), $b.'_ip' => $ip, $b.'_device' => mb_substr($device, 0, 255),
             $b.'_token_hash' => null, 'updated_at' => now()]);
         ReferralEvents::record($ref, 'broker_signed', null, null, ['broker' => $b]);
@@ -213,9 +249,10 @@ final class BrokerAgreements
         return $ref;
     }
 
-    public function brokerRejects(string $token, string $reason): Referral
+    /** @param  string|array{0: stdClass, 1: string, 2: Referral}  $link */
+    public function brokerRejects(string|array $link, string $reason): Referral
     {
-        [$a, $b, $ref] = $this->brokerLink($token);
+        [$a, $b, $ref] = is_array($link) ? $link : $this->brokerLink($link);
         DB::table('referral_agreements')->where('id', $a->id)->update(['status' => 'rejected', 'rejected_by' => $b, 'rejected_reason' => mb_substr($reason, 0, 500), 'rejected_at' => now(),
             $b.'_token_hash' => null, 'updated_at' => now()]);
         ReferralEvents::record($ref, 'broker_rejected', null, null, ['broker' => $b, 'reason' => $reason]);
@@ -226,9 +263,10 @@ final class BrokerAgreements
     }
 
     /** The receiving broker uploads their own form for this referral (their signature); both agents sign again. */
-    public function brokerRevises(string $token, string $name, UploadedFile $file, string $ip, string $device): Referral
+    /** @param  string|array{0: stdClass, 1: string, 2: Referral}  $link */
+    public function brokerRevises(string|array $link, string $name, UploadedFile $file, string $ip, string $device): Referral
     {
-        [$a, $b, $ref] = $this->brokerLink($token);
+        [$a, $b, $ref] = is_array($link) ? $link : $this->brokerLink($link);
         abort_unless($b === 'receiving_broker', 403, 'Only the receiving broker can give a revised form.');
         $bytes = (string) file_get_contents($file->getRealPath());
         $hash = hash('sha256', $bytes);
@@ -366,7 +404,7 @@ final class BrokerAgreements
         if ($a->revised_form_path !== null) {
             return ['path' => (string) $a->revised_form_path, 'name' => (string) $a->revised_form_name];
         }
-        $f = $a->form_id !== null ? DB::table('referral_forms')->where('id', $a->form_id)->first() : null;
+        $f = $a->brokerage_form_id !== null ? DB::table('brokerage_forms')->where('id', $a->brokerage_form_id)->first() : null;
 
         return $f !== null ? ['path' => (string) $f->file_path, 'name' => (string) $f->file_name] : null;
     }
@@ -397,7 +435,7 @@ final class BrokerAgreements
             $clear += [$b.'_token_hash' => null, $b.'_sent_at' => null, $b.'_signed_name' => null, $b.'_signed_at' => null, $b.'_ip' => null, $b.'_device' => null, $b.'_reminders' => 0];
         }
 
-        return [...$clear, 'status' => 'agents', 'flow' => 'broker', 'scope' => 'form', 'version' => (int) $form->version, 'form_id' => $form->id, 'form_hash' => $form->file_hash,
+        return [...$clear, 'status' => 'agents', 'flow' => 'broker', 'scope' => 'form', 'version' => (int) $form->version, 'brokerage_form_id' => $form->id, 'form_hash' => $form->file_hash,
             'revised_form_path' => null, 'revised_form_name' => null, 'revised_form_hash' => null, 'rejected_by' => null, 'rejected_reason' => null, 'rejected_at' => null,
             'sections' => json_encode($sections), 'summary' => json_encode([]), 'content_hash' => ReferralAgreements::contentHash($sections), 'pdf_path' => null,
             'receiving_broker_name' => $rb?->broker_name, 'receiving_broker_email' => $rb?->broker_email, 'receiving_broker_brokerage' => $rb?->brokerage_name,
@@ -428,8 +466,7 @@ final class BrokerAgreements
         $lic = fn (Team $t): string => (string) (DB::table('team_licenses')->join('states', 'states.id', '=', 'team_licenses.state_id')->where(['team_id' => $t->id, 'industry_id' => $group->industry_id, 'status' => 'verified'])
             ->value('team_licenses.number') ?? 'on file');
         $broker = fn (?stdClass $b, string $fallback): string => $b !== null ? "{$b->brokerage_name} (broker {$b->broker_name}, licence {$b->broker_license} {$b->license_state})" : $fallback;
-        $state = (string) DB::table('states')->where('code', $seat->state_code)->value('name');
-        $form = $formLabel ?? "the {$state} referral form provided by {$formBrokerage}".($formVersion > 0 ? " (version {$formVersion})" : '');
+        $form = $formLabel ?? "the referral form of {$formBrokerage}".($formVersion > 0 ? " (version {$formVersion})" : '');
         $t = $group->industry->terms();
         $protection = (int) data_get($group->rules, 'protection_months', 12);
         $due = (int) data_get($group->rules, 'fee_due_days', 10);

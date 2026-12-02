@@ -38,6 +38,7 @@ type Preview = {
     role: string | null;
     backup: string | null;
     avgAcceptMinutes: number | null;
+    needsForm?: boolean;
     matches?: Match[];
     radius?: number;
     radii?: number[];
@@ -116,6 +117,11 @@ export default function Send({
             </PortalLayout>
         );
     }
+    // Real estate: the receiving team's brokerage has no referral form yet. Save this referral and ask them for it.
+    const notifyAndSave = () => {
+        form.transform((d) => ({ group: d.group, city_id: d.city_id, answers: d.answers, notes: d.notes }));
+        form.post('/app/send/form-request', { preserveScroll: true });
+    };
     const submit = (confirm = false) => {
         form.transform((d) => ({ ...d, confirm_duplicate: confirm }));
         form.post('/app/send', { preserveScroll: true, onSuccess: () => setAgreement(null) });
@@ -254,6 +260,19 @@ export default function Send({
                                 </Button>
                             </div>
                         </Alert>
+                    ) : g?.signs && preview?.team && preview.needsForm ? (
+                        <Alert tone="info" data-testid="no-form">
+                            <p className="font-medium">{preview.team}’s referral form isn’t in place yet.</p>
+                            <p className="mt-1 text-sm">
+                                Referrals to them are signed on their brokerage’s own form. Notify them and we’ll save your referral; we’ll tell you
+                                as soon as you can send it.
+                            </p>
+                            <div className="mt-3">
+                                <Button size="sm" loading={form.processing} disabled={!form.data.city_id} onClick={notifyAndSave}>
+                                    Notify and save
+                                </Button>
+                            </div>
+                        </Alert>
                     ) : (
                         <Button
                             size="lg"
@@ -266,6 +285,7 @@ export default function Send({
                     )}
                     {agreementError && <p className="text-sm text-danger">{agreementError}</p>}
                     {e.agreement && <p className="text-sm text-danger">{e.agreement}</p>}
+                    {e.no_form && <p className="text-sm text-danger">{e.no_form}</p>}
                 </Card>
                 <Card className="h-fit space-y-3 p-6">
                     <h2 className="font-semibold">Who will receive it</h2>

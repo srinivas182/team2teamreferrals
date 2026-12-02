@@ -108,6 +108,8 @@ final class ReferralController
 
         return response()->json(['territory' => $r['territory'], 'team' => $team?->name, 'role' => $team ? $r['role'] : null, 'backup' => $r['role'] === 'holder' ? $r['seat']->backup?->name : null,
             'avgAcceptMinutes' => is_numeric($avg) ? (int) round((float) $avg) : null,
+            // Real estate: their brokerage's referral form isn't in place yet, so the sender can save and ask for it.
+            'needsForm' => $team !== null && \App\Domains\Referrals\BrokerAgreements::applies($group) && \App\Domains\Network\Brokers\BrokerageForms::forTeam($team) === null,
             // No one to receive it here: the best nearby seat holders in this network.
             'matches' => $team === null ? \App\Domains\Referrals\Assist\Matches::nearby($group, (int) $d['city_id'], Team::of($this->user($request))?->id, (int) ($d['radius'] ?? \App\Domains\Referrals\Assist\Matches::MILES)) : [],
             'radius' => (int) ($d['radius'] ?? \App\Domains\Referrals\Assist\Matches::MILES), 'radii' => \App\Domains\Referrals\Assist\Matches::RADII]);
@@ -648,13 +650,37 @@ final class ReferralController
         return \Illuminate\Support\Facades\Storage::disk('private')->download($f['path'], $f['name']);
     }
 
-    /** A local referral form (members read it before signing on it). */
+    /** A brokerage's referral form (members read it before signing on it). */
     public function referralForm(int $form): \Symfony\Component\HttpFoundation\StreamedResponse
     {
-        $f = DB::table('referral_forms')->where('id', $form)->first();
+        $f = DB::table('brokerage_forms')->where('id', $form)->first();
         abort_if($f === null, 404);
 
         return \Illuminate\Support\Facades\Storage::disk('private')->download((string) $f->file_path, (string) $f->file_name);
+    }
+
+    /**
+     * Real estate: the receiving team's brokerage has no referral form yet. Save the referral as a draft and ask the
+     * team's owner and broker for the form; the sender is told when they can send it.
+     */
+    public function formRequest(Request $request): RedirectResponse
+    {
+        $d = $request->validate(['group' => ['required', 'exists:groups,slug'], 'city_id' => ['required', 'integer', 'exists:cities,id'], 'answers' => ['required', 'array'],
+            'notes' => ['nullable', 'string', 'max:2000']]);
+        $user = $this->user($request);
+        $group = Group::query()->where('slug', $d['group'])->firstOrFail();
+        $city = City::query()->findOrFail((int) $d['city_id']);
+        abort_unless(\App\Domains\Referrals\BrokerAgreements::applies($group), 404);
+        $route = $this->referrals->route($group, $city);
+        if ($route['team'] === null) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['city_id' => "No verified pro can take referrals in {$route['territory']} yet."]);
+        }
+        if (\App\Domains\Network\Brokers\BrokerageForms::forTeam($route['team']) !== null) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['agreement' => 'Their referral form is in place now. Read the agreement and send.']);
+        }
+        app(\App\Domains\Network\Brokers\BrokerageForms::class)->request($user, $group, $city, $route['team'], (array) $d['answers'], $d['notes'] ?? null);
+
+        return redirect('/app/drafts')->with('status', "Saved. We’ve asked {$route['team']->name} for their referral form, and we’ll tell you as soon as you can send it.");
     }
 
     /** Real estate: the agreement the sender reads before sending, for this city's team and this client. */

@@ -64,7 +64,9 @@ it('asks for the brokerage when applying, emails the broker once the seat is app
     $this->post("/app/groups/{$this->g->slug}/apply", ['city_id' => $this->cities[0]->id])->assertSessionHasErrors(['brokerage_name', 'broker_email', 'broker_license', 'license_state']);
     $this->post("/app/groups/{$this->g->slug}/apply", ['city_id' => $this->cities[0]->id, ...$this->broker])->assertSessionHasNoErrors();
     expect(Brokers::current($this->team)->status)->toBe('draft');
-    Mail::assertNothingQueued(); // not until the seat is approved
+    // The broker's account is made and they're welcomed at once; the approval link waits until the seat is approved.
+    Mail::assertNotQueued(BrokerApprovalMail::class);
+    Mail::assertQueued(App\Domains\Network\Brokers\BrokerNoticeMail::class, fn ($m) => $m->hasTo('chris@redrock.example') && str_contains($m->lines[1], 'referral form'));
     app(Seats::class)->approve((int) DB::table('seat_applications')->where('team_id', $this->team->id)->value('id'), $this->admin);
     $row = Brokers::current($this->team);
     expect($row->status)->toBe('pending')->and($row->expires_at)->toStartWith('2027-03-08');
@@ -86,8 +88,9 @@ it('lets the broker review the team and the Platform Terms (no fees), then appro
         ->where('request.brokerageName', 'Red Rock Realty')->where('terms.approved', false)->missing('network')
         ->where('agreement.2.title', 'A software provider only')->where('agreement', fn ($a) => ! str_contains(json_encode($a), '%'))->where('version', PlatformTerms::VERSION));
     $this->post("/broker/{$token}/approve", ['signed_name' => ''])->assertSessionHasErrors(['signed_name', 'consent']);
-    $this->post("/broker/{$token}/approve", ['signed_name' => 'Chris Dunn', 'consent' => true])->assertSessionHasErrors('form'); // Utah has no referral form yet
+    $this->get("/broker/{$token}")->assertInertia(fn ($p) => $p->where('needsForm', true)); // the form is recommended, not required
     $this->post("/broker/{$token}/approve", ['signed_name' => 'Chris Dunn', 'consent' => true, 'form' => pdfFile('red-rock.pdf')])->assertRedirect("/broker/{$token}")->assertSessionHas('status', 'broker-approved');
+    expect(App\Domains\Network\Brokers\BrokerageForms::forTeam($this->team)->file_name)->toBe('red-rock.pdf');
     $row = Brokers::current($this->team);
     expect($row->status)->toBe('approved')->and($row->signed_name)->toBe('Chris Dunn')->and($row->agreement_version)->toBe(PlatformTerms::VERSION)
         ->and($row->agreement_hash)->toBe(PlatformTerms::hash('Red Rock Realty'))->and($row->signed_ip)->not->toBeNull()->and($row->token_hash)->toBeNull();
