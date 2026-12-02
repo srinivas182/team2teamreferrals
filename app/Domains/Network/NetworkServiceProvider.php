@@ -27,6 +27,7 @@ final class NetworkServiceProvider extends ServiceProvider
             $s->command('t2t:training:reminders')->dailyAt('15:30')->onOneServer();
             // Every 15 minutes, so a missed 24-hour deadline moves the client to the backup promptly.
             $s->command('t2t:referrals:expire')->everyFifteenMinutes()->onOneServer();
+            $s->command('t2t:referrals:ask')->monthlyOn(3, '15:10')->onOneServer();
             $s->command('t2t:performance')->dailyAt('08:00')->onOneServer();
         });
         // Public directory pages follow their data: a seat, team or group change refreshes the cached pages.
@@ -66,7 +67,7 @@ final class NetworkServiceProvider extends ServiceProvider
         }
         $this->loadRoutesFrom(__DIR__.'/routes.php');
         if ($this->app->runningInConsole()) {
-            $this->commands([ImportLocations::class, ImportMetros::class, Industries\Catalogue\SyncCatalogue::class, Groups\ApplyScheduledChanges::class, Seats\RunSeatLifecycle::class, Licenses\SendLicenseReminders::class, Onboarding\SendOnboardingNudges::class, Training\SendTrainingReminders::class, \App\Domains\Referrals\ExpireReferrals::class, \App\Domains\Referrals\Performance\PerformanceJobs::class, Teams\SendTeamReports::class, Brokers\BrokerTick::class]);
+            $this->commands([ImportLocations::class, ImportMetros::class, Industries\Catalogue\SyncCatalogue::class, Groups\ApplyScheduledChanges::class, Seats\RunSeatLifecycle::class, Licenses\SendLicenseReminders::class, Onboarding\SendOnboardingNudges::class, Training\SendTrainingReminders::class, \App\Domains\Referrals\ExpireReferrals::class, \App\Domains\Referrals\AskForReferrals::class, \App\Domains\Referrals\Performance\PerformanceJobs::class, Teams\SendTeamReports::class, Brokers\BrokerTick::class]);
         }
     }
 }

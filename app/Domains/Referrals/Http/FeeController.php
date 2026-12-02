@@ -44,6 +44,7 @@ final class FeeController
             ],
             'dashboard' => self::dashboard($team, $rows),
             'giveGet' => \App\Domains\Referrals\Credits::giveGet($team),
+            'defaultFee' => \App\Domains\Referrals\ReferralHabits::defaultFee($team),
             'canAct' => in_array($team->roleOf($this->user($request)), ['leader', 'assistant'], true),
             'status' => session('status'),
             'seo' => SeoData::private('Earnings')->toArray(),

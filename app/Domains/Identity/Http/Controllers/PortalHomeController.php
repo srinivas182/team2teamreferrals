@@ -39,6 +39,8 @@ final class PortalHomeController
             'strength' => $strength,
             // Where each city's Platform Usage Fee stands (free days, first lead, paying).
             'sharing' => \App\Domains\Billing\UsageFee::progress($team),
+            // Once the team holds a seat: what it has sent and earned, its place this month, and refer-by-email.
+            'habits' => $holds ? \App\Domains\Referrals\ReferralHabits::card($team, $user) : null,
             'seo' => SeoData::private('Home')->toArray(),
         ]);
     }

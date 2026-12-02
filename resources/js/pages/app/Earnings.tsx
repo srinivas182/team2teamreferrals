@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/field';
+import { EarningsCalculator, type Habits } from '@/components/referrals/ReferralHabits';
 import { PortalLayout } from '@/layouts/PortalLayout';
 import { statusMessage } from '@/lib/status';
 import type { SharedProps } from '@/types/auth';
@@ -31,6 +32,7 @@ type Props = {
     fees: Fee[];
     totals: { toPay: number; toReceive: number; receivedThisYear: number };
     canAct: boolean;
+    defaultFee?: Habits['defaultFee'];
     status?: string;
     seo: Seo;
 };
@@ -38,7 +40,7 @@ type Props = {
 const usd = (n: number) => n.toLocaleString(undefined, { style: 'currency', currency: 'USD' });
 
 /** Referral fees between teams (paid directly; Team to Team never holds the money). */
-export default function Earnings({ dashboard: d, giveGet, fees, totals, canAct, status, seo }: Props) {
+export default function Earnings({ dashboard: d, giveGet, fees, totals, canAct, defaultFee = null, status, seo }: Props) {
     const { auth } = usePage<SharedProps>().props;
     const [refs, setRefs] = useState<Record<number, string>>({});
     const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7));
@@ -213,6 +215,9 @@ export default function Earnings({ dashboard: d, giveGet, fees, totals, canAct, 
                         <Download /> Export CSV
                     </a>
                 </Button>
+            </div>
+            <div className="mt-6 max-w-3xl">
+                <EarningsCalculator defaultFee={defaultFee} />
             </div>
             <p className="mt-3 max-w-5xl text-xs text-muted">
                 Referral fees are paid directly between businesses under their signed agreement. Team to Team Referrals never collects or holds them.
