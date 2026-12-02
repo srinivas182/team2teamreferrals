@@ -10,6 +10,7 @@ use App\Domains\Network\Groups\Models\Group;
 use App\Domains\Network\Industries\Tier;
 use App\Domains\Network\Seats\Models\Team;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use stdClass;
@@ -121,9 +122,15 @@ final class Fees
             'status' => 'due', 'created_at' => now(), 'updated_at' => now(),
         ]);
         $row = $this->fee((int) $id);
+        $brokers = self::brokers($ref);
         $path = 'fees/'.$ref->ulid.'.pdf';
-        Storage::disk('private')->put($path, \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.fee-statement', ['ref' => $ref, 'fee' => $row, 'terms' => self::describe($fee)])->output());
+        Storage::disk('private')->put($path, \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.fee-statement', ['ref' => $ref, 'fee' => $row, 'terms' => self::describe($fee), 'brokers' => $brokers])->output());
         DB::table('referral_fees')->where('id', $id)->update(['statement_path' => $path]);
+        // The statement by email to both team owners and, in real estate, both brokers (fees go brokerage to brokerage).
+        foreach (self::statementRecipients($ref, $brokers) as [$email, $name, $side]) {
+            Mail::to($email)->queue(new FeeStatementMail($name, $side, $ref->sender->name, (string) $ref->receiver->name, $ref->shortClientName(), (int) $amount, (string) $row->due_on,
+                $path, $brokers, $side === 'broker' ? url('/broker/office?tab=fees') : url('/app/earnings')));
+        }
         $money = '$'.number_format($amount / 100, 2);
         $this->notifier->send($ref->receiver->leader, 'referral.message', ['headline' => "Referral fee due: {$money} to {$ref->sender->name}", 'body' => "For {$ref->client_name} ({$this->due($row)}). Pay them directly, then mark it paid on the Earnings page."], url('/app/earnings'), $ref->group->industry, $ref->group_id);
         $this->notifier->send($ref->sender->leader, 'referral.message', ['headline' => "Referral fee: {$money} from {$ref->receiver->name}", 'body' => "For {$ref->client_name} ({$this->due($row)}). The statement is on the Earnings page."], url('/app/earnings'), $ref->group->industry, $ref->group_id);
@@ -132,7 +139,7 @@ final class Fees
     public function markPaid(int $feeId, User $user, ?string $reference): void
     {
         $fee = $this->fee($feeId);
-        abort_unless($this->onTeam($user, (int) $fee->payer_team_id) && $fee->status === 'due', 403);
+        abort_unless($this->canAct($user, (int) $fee->payer_team_id) && $fee->status === 'due', 403);
         DB::table('referral_fees')->where('id', $feeId)->update(['status' => 'paid', 'paid_at' => now(), 'paid_reference' => $reference, 'updated_at' => now()]);
         $payee = Team::query()->with('leader')->findOrFail((int) $fee->payee_team_id);
         $this->notifier->send($payee->leader, 'referral.message', ['headline' => 'A referral fee was marked paid', 'body' => '$'.number_format($fee->amount_cents / 100, 2).($reference ? " (reference {$reference})" : '').'. Please confirm when you’ve received it.'], url('/app/earnings'));
@@ -141,7 +148,7 @@ final class Fees
     public function markReceived(int $feeId, User $user): void
     {
         $fee = $this->fee($feeId);
-        abort_unless($this->onTeam($user, (int) $fee->payee_team_id) && in_array($fee->status, ['due', 'paid'], true), 403);
+        abort_unless($this->canAct($user, (int) $fee->payee_team_id) && in_array($fee->status, ['due', 'paid'], true), 403);
         $this->received($fee);
     }
 
@@ -166,14 +173,102 @@ final class Fees
             }
         }
         foreach (DB::table('referral_fees')->where('status', 'due')->where('due_on', '<=', now()->toDateString())->get() as $fee) {
-            $overdue = now()->toDateString() >= now()->parse((string) $fee->due_on)->addDays(7)->toDateString();
-            $kind = $overdue ? 'fee_overdue' : 'fee_due';
-            if (DB::table('referral_reminders')->insertOrIgnore(['referral_id' => $fee->referral_id, 'kind' => $kind, 'cycle' => 'fee', 'sent_at' => now()]) !== 1) {
+            $late = (int) now()->parse((string) $fee->due_on)->startOfDay()->diffInDays(now()->startOfDay());
+            // The furthest step reached that hasn't been sent (a missed day never sends two at once).
+            $step = collect(self::REMINDER_DAYS)->filter(fn ($d) => $late >= $d)->keys()->last();
+            if ($step === null || DB::table('referral_reminders')->insertOrIgnore(['referral_id' => $fee->referral_id, 'kind' => $step, 'cycle' => 'fee', 'sent_at' => now()]) !== 1) {
                 continue;
             }
-            $payer = Team::query()->with('leader')->findOrFail((int) $fee->payer_team_id);
-            $this->notifier->send($payer->leader, 'referral.message', ['headline' => ($overdue ? 'Overdue: ' : 'Due today: ').'referral fee of $'.number_format($fee->amount_cents / 100, 2), 'body' => 'Pay the referring team directly, then mark it paid on the Earnings page.'], url('/app/earnings'));
+            $this->remindStep($fee, (string) $step, $late);
         }
+    }
+
+    /** Reminder steps for an unpaid fee, in days after the due date. */
+    public const REMINDER_DAYS = ['fee_due' => 0, 'fee_overdue' => 7, 'fee_overdue_14' => 14, 'fee_overdue_30' => 30];
+
+    private function remindStep(stdClass $fee, string $step, int $late): void
+    {
+        $ref = Referral::query()->with(['group.industry', 'group.owners', 'sender.leader', 'receiver.leader'])->find((int) $fee->referral_id);
+        $payer = Team::query()->with('leader')->find((int) $fee->payer_team_id);
+        $payee = Team::query()->with('leader')->find((int) $fee->payee_team_id);
+        if ($ref === null || $payer === null || $payee === null) {
+            return;
+        }
+        $money = '$'.number_format($fee->amount_cents / 100, 2);
+        $brokers = self::brokers($ref);
+        $headline = match ($step) {
+            'fee_due' => "Due today: referral fee of {$money}",
+            'fee_overdue' => "Overdue: referral fee of {$money}",
+            default => "{$late} days overdue: referral fee of {$money}",
+        };
+        $this->notifier->send($payer->leader, 'referral.message', ['headline' => $headline, 'body' => "To {$payee->name}, for {$ref->shortClientName()}. "
+            .($brokers !== null ? "Your brokerage pays {$brokers['payee']} directly" : 'Pay the referring team directly').', then mark it paid on the Earnings page.'], url('/app/earnings'), $ref->group->industry, $ref->group_id);
+        if ($step === 'fee_due' || $step === 'fee_overdue') {
+            return;
+        }
+        // From 14 days late: the paying broker is emailed, and the referring team is told it can raise a dispute.
+        if ($brokers !== null) {
+            self::mailBroker($brokers['payerEmail'], $brokers['payerBroker'], "{$late} days overdue: referral fee of {$money} to {$brokers['payee']}",
+                ["{$brokers['payer']} owes {$brokers['payee']} a referral fee of {$money} for {$ref->shortClientName()} ({$payer->name}), due ".now()->parse((string) $fee->due_on)->toFormattedDateString().'.',
+                    'Please pay it brokerage to brokerage and mark it paid in your broker office.'], 'Open your broker office', url('/broker/office?tab=fees'));
+        }
+        $this->notifier->send($payee->leader, 'referral.message', ['headline' => "Still unpaid: {$money} from {$payer->name}", 'body' => "The referral fee for {$ref->shortClientName()} is {$late} days overdue. We’ve reminded them"
+            .($brokers !== null ? ' and their broker' : '').'. If there’s a problem, you can raise a dispute on the Earnings page.'], url('/app/earnings'), $ref->group->industry, $ref->group_id);
+        if ($step === 'fee_overdue_30') {
+            // 30 days: the network owners are told too, and the referring broker.
+            foreach ($ref->group->owners as $owner) {
+                $this->notifier->send($owner, 'referral.message', ['headline' => "A referral fee is {$late} days overdue", 'body' => "{$payer->name} owes {$payee->name} {$money} for a referral in {$ref->group->name}."], url('/app/groups/'.$ref->group->slug), $ref->group->industry, $ref->group_id);
+            }
+            if ($brokers !== null) {
+                self::mailBroker($brokers['payeeEmail'], $brokers['payeeBroker'], "{$late} days overdue: referral fee of {$money} from {$brokers['payer']}",
+                    ["{$brokers['payer']} hasn’t paid the referral fee of {$money} owed to {$brokers['payee']} for {$ref->shortClientName()} ({$payee->name}). We’ve reminded them and their broker.",
+                        'You can raise a dispute from your team’s Earnings page if needed.'], 'Open your broker office', url('/broker/office?tab=fees'));
+            }
+        }
+    }
+
+    /**
+     * Real estate: the two brokerages a referral's fee is paid between (from its signed agreement), or null elsewhere.
+     *
+     * @return array{payer: string, payerBroker: string, payerEmail: string, payee: string, payeeBroker: string, payeeEmail: string}|null
+     */
+    public static function brokers(Referral $ref): ?array
+    {
+        $a = DB::table('referral_agreements')->where(['referral_id' => $ref->id, 'flow' => 'broker'])->first();
+        if ($a === null || (string) $a->receiving_broker_email === '' || (string) $a->sending_broker_email === '') {
+            return null;
+        }
+
+        return ['payer' => (string) $a->receiving_broker_brokerage, 'payerBroker' => (string) $a->receiving_broker_name, 'payerEmail' => (string) $a->receiving_broker_email,
+            'payee' => (string) $a->sending_broker_brokerage, 'payeeBroker' => (string) $a->sending_broker_name, 'payeeEmail' => (string) $a->sending_broker_email];
+    }
+
+    /**
+     * @param  array{payer: string, payerBroker: string, payerEmail: string, payee: string, payeeBroker: string, payeeEmail: string}|null  $brokers
+     * @return list<array{0: string, 1: string, 2: string}> email, name, side (payer, payee or broker)
+     */
+    private static function statementRecipients(Referral $ref, ?array $brokers): array
+    {
+        $out = [];
+        if ($ref->receiver?->leader !== null) {
+            $out[] = [(string) $ref->receiver->leader->email, $ref->receiver->leader->name, 'payer'];
+        }
+        $out[] = [(string) $ref->sender->leader->email, $ref->sender->leader->name, 'payee'];
+        if ($brokers !== null) {
+            $out[] = [$brokers['payerEmail'], $brokers['payerBroker'], 'broker'];
+            $out[] = [$brokers['payeeEmail'], $brokers['payeeBroker'], 'broker'];
+        }
+
+        return array_values(array_filter(collect($out)->unique(fn ($r) => strtolower($r[0]))->values()->all(), fn ($r) => $r[0] !== '' && ! str_ends_with(strtolower($r[0]), '.invalid')));
+    }
+
+    /** @param  list<string>  $lines */
+    private static function mailBroker(string $email, string $name, string $heading, array $lines, string $button, string $link): void
+    {
+        if ($email === '' || str_ends_with(strtolower($email), '.invalid')) {
+            return;
+        }
+        Mail::to($email)->queue(new \App\Domains\Network\Brokers\BrokerNoticeMail($heading, $name, $lines, $button, $link));
     }
 
     /** CSV for the team's accountant: fees paid and received in a month. */
@@ -228,6 +323,18 @@ final class Fees
         abort_unless($team !== null && in_array($team->id, [$ref->sender_team_id, $ref->receiver_team_id], true) && in_array($team->roleOf($user), ['leader', 'assistant'], true), 403);
 
         return $team;
+    }
+
+    /** The team's owner or an assistant, or (real estate) the broker of the team's brokerage. */
+    private function canAct(User $user, int $teamId): bool
+    {
+        if ($this->onTeam($user, $teamId)) {
+            return true;
+        }
+        $b = \App\Domains\Network\Brokers\Brokerages::forUser($user);
+        $team = Team::query()->find($teamId);
+
+        return $b !== null && $team !== null && (int) (\App\Domains\Network\Brokers\Brokers::current($team)->brokerage_id ?? 0) === (int) $b->id;
     }
 
     private function onTeam(User $user, int $teamId): bool

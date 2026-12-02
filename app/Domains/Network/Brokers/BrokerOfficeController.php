@@ -61,8 +61,8 @@ final class BrokerOfficeController
             'signed' => $agreements->where('status', 'signed')->map(fn ($a) => $this->agreementRow($a, $byRef->get($a->referral_id), $date))->values(),
             'fees' => DB::table('referral_fees as f')->join('referrals as r', 'r.id', '=', 'f.referral_id')->join('teams as p', 'p.id', '=', 'f.payer_team_id')->join('teams as e', 'e.id', '=', 'f.payee_team_id')
                 ->where(fn ($q) => $q->whereIn('f.payer_team_id', $teamIds)->orWhereIn('f.payee_team_id', $teamIds))->latest('f.id')->limit(200)
-                ->get(['f.amount_cents', 'f.status', 'f.due_on', 'f.payer_team_id', 'r.ulid', 'r.client_name', 'p.name as payer', 'e.name as payee'])
-                ->map(fn ($f) => ['ref' => (string) $f->ulid, 'client' => Referral::shorten((string) $f->client_name), 'payer' => (string) $f->payer, 'payee' => (string) $f->payee,
+                ->get(['f.id', 'f.statement_path', 'f.paid_reference', 'f.amount_cents', 'f.status', 'f.due_on', 'f.payer_team_id', 'r.ulid', 'r.client_name', 'p.name as payer', 'e.name as payee'])
+                ->map(fn ($f) => ['id' => (int) $f->id, 'statement' => $f->statement_path !== null, 'reference' => $f->paid_reference, 'ref' => (string) $f->ulid, 'client' => Referral::shorten((string) $f->client_name), 'payer' => (string) $f->payer, 'payee' => (string) $f->payee,
                     'direction' => in_array((int) $f->payer_team_id, $teamIds, true) ? 'pay' : 'receive', 'amount' => (int) $f->amount_cents, 'status' => (string) $f->status, 'due' => $date($f->due_on)])->values(),
             'earnings' => self::earnings(array_values($teamIds), $rows),
             'seo' => SeoData::private('Broker office')->toArray(),
@@ -94,6 +94,31 @@ final class BrokerOfficeController
         };
 
         return back()->with('status', ['approve' => 'agreement-countersigned', 'reject' => 'agreement-rejected', 'revise' => 'agreement-revised'][$v['action']]);
+    }
+
+    /** Real estate fees are paid brokerage to brokerage: the paying broker marks a fee paid, the referring broker marks it received. */
+    public function fee(Request $request, int $fee, string $action): RedirectResponse
+    {
+        $this->brokerage($request);
+        $fees = app(\App\Domains\Referrals\Fees::class);
+        if ($action === 'paid') {
+            $fees->markPaid($fee, $this->user($request), $request->validate(['reference' => ['nullable', 'string', 'max:120']])['reference'] ?? null);
+        } else {
+            $fees->markReceived($fee, $this->user($request));
+        }
+
+        return redirect()->to('/broker/office?tab=fees')->with('status', 'fee-'.$action);
+    }
+
+    /** The statement of a fee one of the brokerage's teams pays or earns. */
+    public function feeStatement(Request $request, int $fee): \Symfony\Component\HttpFoundation\StreamedResponse
+    {
+        $b = $this->brokerage($request);
+        $teams = Brokerages::teamRows((int) $b->id)->pluck('team_id')->map(fn ($v) => (int) $v)->all();
+        $f = DB::table('referral_fees')->where('id', $fee)->first();
+        abort_if($f === null || $f->statement_path === null || ! (in_array((int) $f->payer_team_id, $teams, true) || in_array((int) $f->payee_team_id, $teams, true)), 404);
+
+        return Storage::disk('private')->download((string) $f->statement_path, 'referral-fee-statement.pdf');
     }
 
     public function upload(Request $request): RedirectResponse

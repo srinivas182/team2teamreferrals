@@ -304,3 +304,33 @@ it('reminds a broker on days 3 and 6, then tells both teams', function () {
     Artisan::call('t2t:brokers:tick');
     Notification::assertSentTo($this->sender->leader, InAppNotification::class, fn ($n) => str_contains($n->title, 'A broker hasn’t signed'));
 });
+
+it('sends the fee statement brokerage to brokerage, and lets the brokers mark it paid and received', function () {
+    app(App\Domains\Referrals\Fees::class)->setGroupDefault($this->g, $this->admin, 'percent', 25, 10);
+    $r = ($this->send)($this->cities[3]);
+    $this->actingAs($this->receiver->leader)->post("/app/referrals/{$r->ulid}/accept", ['agreement_name' => 'Chris Delgado', 'agreement_consent' => true])->assertSessionHasNoErrors();
+    $a = ($this->ag)($r);
+    $ana = User::query()->where('email', 'ana@bayou.example')->firstOrFail();
+    $chris = User::query()->where('email', 'chris@redrock.example')->firstOrFail();
+    app(App\Domains\Referrals\BrokerAgreements::class)->brokerApproves(app(App\Domains\Referrals\BrokerAgreements::class)->forBroker((int) $a->id, $ana), 'Ana Ruiz', '1.1.1.1', 'x');
+    app(App\Domains\Referrals\BrokerAgreements::class)->brokerApproves(app(App\Domains\Referrals\BrokerAgreements::class)->forBroker((int) $a->id, $chris), 'Chris Dunn', '1.1.1.1', 'x');
+    app(App\Domains\Referrals\Pipeline::class)->move($r->fresh(), $this->receiver->leader, 'won', null, ['closing_date' => now()->toDateString(), 'closing_value' => 400000, 'earnings' => 12000]);
+    app(App\Domains\Referrals\Closing::class)->confirm($r->fresh(), $this->sender->leader);
+    $fee = DB::table('referral_fees')->where('referral_id', $r->id)->first();
+    expect((int) $fee->amount_cents)->toBe(300000);
+    foreach (['ana@bayou.example', 'chris@redrock.example', $this->sender->leader->email, $this->receiver->leader->email] as $to) {
+        Mail::assertQueued(App\Domains\Referrals\FeeStatementMail::class, fn ($m) => $m->hasTo($to) && $m->brokers['payer'] === 'Bayou Realty' && $m->brokers['payee'] === 'Red Rock Realty');
+    }
+    // The referring broker can't mark it paid; the paying broker can, then the referring broker confirms.
+    $this->post('/logout');
+    $this->actingAs($chris)->post("/broker/office/fees/{$fee->id}/paid")->assertForbidden();
+    $this->get("/broker/office/fees/{$fee->id}/statement.pdf")->assertOk();
+    $this->post('/logout');
+    $this->actingAs($ana)->get('/broker/office')->assertInertia(fn ($p) => $p->where('fees.0.direction', 'pay')->where('fees.0.statement', true));
+    $this->post("/broker/office/fees/{$fee->id}/paid", ['reference' => 'Wire 88'])->assertRedirect('/broker/office?tab=fees');
+    $this->post('/logout');
+    $this->actingAs($chris)->post("/broker/office/fees/{$fee->id}/received")->assertRedirect('/broker/office?tab=fees');
+    expect(DB::table('referral_fees')->where('id', $fee->id)->value('status'))->toBe('received')
+        ->and(DB::table('referral_fees')->where('id', $fee->id)->value('paid_reference'))->toBe('Wire 88');
+    $this->get('/broker/office')->assertInertia(fn ($p) => $p->where('earnings.receivedAll', 300000));
+});
