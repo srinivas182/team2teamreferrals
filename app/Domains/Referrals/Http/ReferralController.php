@@ -36,6 +36,8 @@ final class ReferralController
                 'form' => $this->templates->resolve('form', $g->industry, $g->id)['body'], 'consent' => Referrals::consentText($g),
                 'blocked' => app(\App\Domains\Network\Training\Training::class)->blocks($user, $g), 'trainingUrl' => '/app/training/'.$g->industry->slug,
                 'canText' => $g->industry->client_texting_approved,
+                // Real estate: the sender reads and signs the agreement (on the receiving city's form) before it's sent.
+                'signs' => \App\Domains\Referrals\BrokerAgreements::applies($g),
             ], $groups),
             'refresher' => $firstTime && $groups !== [] ? $groups[0]->industry->slug : null,
             // From a team's public profile: their network and city chosen already.
@@ -118,12 +120,30 @@ final class ReferralController
             'consent' => ['accepted'], 'notes' => ['nullable', 'string', 'max:2000'], 'confirm_duplicate' => ['boolean'], 'text_client' => ['boolean'],
             'from_profile' => ['nullable', 'string', 'max:80'],
             'draft' => ['nullable', 'string', 'size:26'], 'client_city_id' => ['nullable', 'integer', 'exists:cities,id'],
+            'agreement_name' => ['nullable', 'string', 'max:160'], 'agreement_consent' => ['nullable', 'boolean'], 'agreement_hash' => ['nullable', 'string', 'size:64'],
         ], ['consent.accepted' => 'Your client must agree to be contacted before you send a referral.']);
         $user = $this->user($request);
-        $r = $this->referrals->send($user, Group::query()->where('slug', $d['group'])->firstOrFail(), City::query()->findOrFail((int) $d['city_id']), (array) $d['answers'], true, $d['notes'] ?? null, (bool) ($d['confirm_duplicate'] ?? false), (bool) ($d['text_client'] ?? false),
+        $group = Group::query()->where('slug', $d['group'])->firstOrFail();
+        $city = City::query()->findOrFail((int) $d['city_id']);
+        // Real estate: the sender reads and signs the agreement (on the receiving city's form) before it's sent.
+        $signs = \App\Domains\Referrals\BrokerAgreements::applies($group);
+        if ($signs) {
+            if (trim((string) ($d['agreement_name'] ?? '')) === '' || empty($d['agreement_consent']) || empty($d['agreement_hash'])) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['agreement' => 'Read the referral agreement, then type your name and agree to sign, to send.']);
+            }
+            $route = $this->referrals->route($group, $city);
+            $read = $route['team'] !== null ? app(\App\Domains\Referrals\BrokerAgreements::class)->preview($user, $group, $route['seat'], $route['team'], (string) ($d['answers']['client_name'] ?? 'Client'))['hash'] : null;
+            if ($read !== null && ! hash_equals($read, (string) $d['agreement_hash'])) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['agreement' => 'The agreement changed while you were reading it (the receiving team or the fee changed). Please read it again.']);
+            }
+        }
+        $r = $this->referrals->send($user, $group, $city, (array) $d['answers'], true, $d['notes'] ?? null, (bool) ($d['confirm_duplicate'] ?? false), (bool) ($d['text_client'] ?? false),
             clientCity: ! empty($d['client_city_id']) ? City::query()->find((int) $d['client_city_id']) : null);
         if ($r['duplicate']) {
             return back()->with('duplicate', true);
+        }
+        if ($signs) {
+            app(\App\Domains\Referrals\BrokerAgreements::class)->senderSigns($r['referral'], $user, (string) $d['agreement_name'], (string) $request->ip(), (string) $request->userAgent());
         }
         DB::table('onboarding_nudges')->insertOrIgnore(['user_id' => $user->id, 'kind' => 'refresher', 'sent_at' => now()]);
         // Sent from a draft: mark it sent, and delete the original email, audio or photo now rather than in 14 days.
@@ -557,6 +577,10 @@ final class ReferralController
     public function quickAccept(Request $request, Referral $referral, int $team): RedirectResponse
     {
         abort_unless($referral->status === 'sent' && $referral->receiver_team_id === $team, 410, 'This referral is no longer waiting for you.');
+        // Real estate: accepting means reading and signing the agreement, so the one-tap link opens the referral to do that.
+        if (\App\Domains\Referrals\BrokerAgreements::applies($referral->group)) {
+            return redirect()->to('/app/referrals/'.$referral->ulid);
+        }
         $t = Team::query()->findOrFail($team);
         // A teammate's own link (signed with their id) gives the referral to them; the leader's has no id.
         $u = $request->query('u') !== null ? User::query()->find((int) $request->query('u')) : null;
@@ -596,7 +620,10 @@ final class ReferralController
     public function sign(Request $request, Referral $referral, \App\Domains\Referrals\ReferralAgreements $agreements): RedirectResponse
     {
         $d = $request->validate(['name' => ['required', 'string', 'max:160'], 'consent' => ['accepted']], ['consent.accepted' => 'Please agree to sign electronically.']);
-        $agreements->sign($referral, $this->user($request), (string) $d['name'], (string) $request->ip(), (string) $request->userAgent());
+        abort_unless($this->referrals->canView($referral, $this->user($request)), 403);
+        DB::table('referral_agreements')->where('referral_id', $referral->id)->value('flow') === 'broker'
+            ? app(\App\Domains\Referrals\BrokerAgreements::class)->sign($referral, $this->user($request), (string) $d['name'], (string) $request->ip(), (string) $request->userAgent())
+            : $agreements->sign($referral, $this->user($request), (string) $d['name'], (string) $request->ip(), (string) $request->userAgent());
 
         return back()->with('status', 'agreement-signed');
     }
@@ -610,6 +637,41 @@ final class ReferralController
         return \Illuminate\Support\Facades\Storage::disk('private')->download($path, 'referral-agreement-'.$referral->ulid.'.pdf');
     }
 
+    /** The referral form a real estate agreement adopts (the local form, or the broker's revised one). */
+    public function agreementForm(Request $request, Referral $referral): \Symfony\Component\HttpFoundation\StreamedResponse
+    {
+        abort_unless($this->referrals->canView($referral, $this->user($request)), 404);
+        $a = DB::table('referral_agreements')->where(['referral_id' => $referral->id, 'flow' => 'broker'])->first();
+        $f = $a !== null ? app(\App\Domains\Referrals\BrokerAgreements::class)->formFile($a) : null;
+        abort_if($f === null, 404);
+
+        return \Illuminate\Support\Facades\Storage::disk('private')->download($f['path'], $f['name']);
+    }
+
+    /** A local referral form (members read it before signing on it). */
+    public function referralForm(int $form): \Symfony\Component\HttpFoundation\StreamedResponse
+    {
+        $f = DB::table('referral_forms')->where('id', $form)->first();
+        abort_if($f === null, 404);
+
+        return \Illuminate\Support\Facades\Storage::disk('private')->download((string) $f->file_path, (string) $f->file_name);
+    }
+
+    /** Real estate: the agreement the sender reads before sending, for this city's team and this client. */
+    public function agreementPreview(Request $request): JsonResponse
+    {
+        $d = $request->validate(['group' => ['required', 'exists:groups,slug'], 'city_id' => ['required', 'integer', 'exists:cities,id'], 'client_name' => ['nullable', 'string', 'max:160']]);
+        $group = Group::query()->where('slug', $d['group'])->firstOrFail();
+        abort_unless(\App\Domains\Referrals\BrokerAgreements::applies($group), 404);
+        $route = $this->referrals->route($group, City::query()->findOrFail((int) $d['city_id']));
+        if ($route['team'] === null) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['city_id' => "No verified pro can take referrals in {$route['territory']} yet."]);
+        }
+        $p = app(\App\Domains\Referrals\BrokerAgreements::class)->preview($this->user($request), $group, $route['seat'], $route['team'], trim((string) ($d['client_name'] ?? '')) ?: 'Client');
+
+        return response()->json($p + ['signer' => $this->user($request)->name]);
+    }
+
     /** @return array<string, mixed>|null */
     private function agreementFor(Referral $referral, User $user): ?array
     {
@@ -619,6 +681,22 @@ final class ReferralController
         }
         $team = Team::of($user);
         $side = $team?->id === $referral->sender_team_id ? 'sender' : ($team?->id === $referral->receiver_team_id ? 'receiver' : null);
+        if ($a->flow === 'broker') {
+            // Real estate: both agents sign (the receiver as part of accepting), then both brokers countersign by email.
+            $broker = fn (string $b) => ['name' => $a->{$b.'_name'}, 'brokerage' => $a->{$b.'_brokerage'}, 'signedName' => $a->{$b.'_signed_name'}, 'at' => $a->{$b.'_signed_at'}];
+
+            return [
+                'flow' => 'broker', 'status' => (string) $a->status, 'version' => $a->version, 'summary' => [], 'sections' => $a->sections ? json_decode((string) $a->sections, true) : [],
+                'sender' => ['name' => $a->sender_signed_name, 'at' => $a->sender_signed_at], 'receiver' => ['name' => $a->receiver_signed_name, 'at' => $a->receiver_signed_at],
+                'brokers' => ['receiving' => $broker('receiving_broker'), 'sending' => $broker('sending_broker')],
+                'form' => '/app/referrals/'.$referral->ulid.'/agreement-form.pdf', 'revised' => $a->revised_form_path !== null,
+                'rejected' => $a->status === 'rejected' ? ['by' => $a->rejected_by === 'receiving_broker' ? 'the receiving broker' : 'the referring broker', 'reason' => $a->rejected_reason] : null,
+                // Sign again (after a broker's revised form, or to confirm for a new receiving team); the receiver's first signature is part of accepting.
+                'canSign' => $a->status === 'agents' && $side !== null && $a->{$side.'_signed_at'} === null && ($side === 'sender' || $referral->status === 'accepted'),
+                'signerName' => $user->name,
+                'pdf' => $a->status === 'signed' ? '/app/referrals/'.$referral->ulid.'/agreement.pdf' : null,
+            ];
+        }
 
         return [
             'status' => (string) $a->status, 'version' => $a->version, 'summary' => $a->summary ? json_decode((string) $a->summary, true) : [], 'sections' => $a->sections ? json_decode((string) $a->sections, true) : [],
@@ -630,7 +708,9 @@ final class ReferralController
 
     public function accept(Request $request, Referral $referral): RedirectResponse
     {
-        $this->referrals->accept($referral, $this->user($request));
+        $d = $request->validate(['agreement_name' => ['nullable', 'string', 'max:160'], 'agreement_consent' => ['nullable', 'boolean']]);
+        $this->referrals->accept($referral, $this->user($request), ['name' => (string) ($d['agreement_name'] ?? ''), 'consent' => (bool) ($d['agreement_consent'] ?? false),
+            'ip' => (string) $request->ip(), 'device' => (string) $request->userAgent()]);
 
         return back()->with('status', 'referral-accepted');
     }

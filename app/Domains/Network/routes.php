@@ -183,6 +183,8 @@ Route::middleware(['web', 'noindex:always', 'auth', EnsureAccountIsActive::class
 Route::middleware(['web', 'noindex:always', 'auth', EnsureAccountIsActive::class, 'verified'])->group(function (): void {
     Route::get('app/send', [App\Domains\Referrals\Http\ReferralController::class, 'create'])->name('referrals.create');
     Route::get('app/send/preview', [App\Domains\Referrals\Http\ReferralController::class, 'preview'])->middleware('throttle:60,1')->name('referrals.preview');
+    Route::get('app/send/agreement', [App\Domains\Referrals\Http\ReferralController::class, 'agreementPreview'])->middleware('throttle:60,1')->name('referrals.agreement-preview');
+    Route::get('app/referral-forms/{form}.pdf', [App\Domains\Referrals\Http\ReferralController::class, 'referralForm'])->whereNumber('form')->name('referral-forms.download');
     Route::post('app/send', [App\Domains\Referrals\Http\ReferralController::class, 'store'])->middleware('throttle:30,60')->name('referrals.store');
     Route::get('app/inbox', [App\Domains\Referrals\Http\ReferralController::class, 'inbox'])->name('referrals.inbox');
     Route::get('app/sent', [App\Domains\Referrals\Http\ReferralController::class, 'sent'])->name('referrals.sent');
@@ -239,6 +241,7 @@ Route::middleware(['web', 'noindex:always', 'auth', EnsureAccountIsActive::class
     Route::post('app/referrals/{referral}/messages', [App\Domains\Referrals\Http\ReferralController::class, 'message'])->middleware('throttle:60,60')->name('referrals.message');
     Route::post('app/referrals/{referral}/sign', [App\Domains\Referrals\Http\ReferralController::class, 'sign'])->middleware('throttle:20,60')->name('referrals.sign');
     Route::get('app/referrals/{referral}/agreement.pdf', [App\Domains\Referrals\Http\ReferralController::class, 'agreementPdf'])->name('referrals.agreement.pdf');
+    Route::get('app/referrals/{referral}/agreement-form.pdf', [App\Domains\Referrals\Http\ReferralController::class, 'agreementForm'])->name('referrals.agreement.form');
     Route::post('app/referrals/{referral}/decline', [App\Domains\Referrals\Http\ReferralController::class, 'decline'])->name('referrals.decline');
 });
 
@@ -428,11 +431,21 @@ Route::middleware(['web', 'noindex:always', 'auth', EnsureAccountIsActive::class
     Route::post('app/brokerage/resend', [App\Domains\Network\Brokers\BrokerageController::class, 'resend'])->middleware('throttle:6,60')->name('brokerage.resend');
 });
 Route::middleware(['web', 'noindex:always', 'throttle:30,10'])->group(function (): void {
+    // A broker countersigning a referral agreement (or rejecting it, or giving a revised form), from the email link.
+    Route::get('broker/agreement/{token}', [App\Domains\Network\Brokers\BrokerAgreementController::class, 'show'])->where('token', '[A-Za-z0-9]{48}')->name('broker.agreement');
+    Route::get('broker/agreement/{token}/form.pdf', [App\Domains\Network\Brokers\BrokerAgreementController::class, 'form'])->where('token', '[A-Za-z0-9]{48}')->name('broker.agreement.form');
+    Route::post('broker/agreement/{token}/approve', [App\Domains\Network\Brokers\BrokerAgreementController::class, 'approve'])->where('token', '[A-Za-z0-9]{48}')->name('broker.agreement.approve');
+    Route::post('broker/agreement/{token}/reject', [App\Domains\Network\Brokers\BrokerAgreementController::class, 'reject'])->where('token', '[A-Za-z0-9]{48}')->name('broker.agreement.reject');
+    Route::post('broker/agreement/{token}/revise', [App\Domains\Network\Brokers\BrokerAgreementController::class, 'revise'])->where('token', '[A-Za-z0-9]{48}')->name('broker.agreement.revise');
     Route::get('broker/{token}', [App\Domains\Network\Brokers\BrokerApprovalController::class, 'show'])->where('token', '[A-Za-z0-9]{48}')->name('broker.show');
     Route::post('broker/{token}/approve', [App\Domains\Network\Brokers\BrokerApprovalController::class, 'approve'])->where('token', '[A-Za-z0-9]{48}')->name('broker.approve');
     Route::post('broker/{token}/decline', [App\Domains\Network\Brokers\BrokerApprovalController::class, 'decline'])->where('token', '[A-Za-z0-9]{48}')->name('broker.decline');
 });
 Route::middleware(['web', 'noindex:always', 'auth', EnsureAccountIsActive::class, 'verified', EnsureStaff::class, 'can:industries.manage'])->group(function (): void {
     Route::get('admin/platform-terms', [App\Domains\Network\Brokers\AdminPlatformTermsController::class, 'show'])->name('admin.platform-terms');
+    Route::get('admin/referral-forms', [App\Domains\Network\Brokers\AdminReferralFormsController::class, 'index'])->name('admin.referral-forms');
+    Route::post('admin/referral-forms', [App\Domains\Network\Brokers\AdminReferralFormsController::class, 'store'])->middleware('throttle:30,10')->name('admin.referral-forms.store');
+    Route::post('admin/referral-forms/{form}/retire', [App\Domains\Network\Brokers\AdminReferralFormsController::class, 'retire'])->whereNumber('form')->name('admin.referral-forms.retire');
+    Route::get('admin/referral-forms/{form}.pdf', [App\Domains\Network\Brokers\AdminReferralFormsController::class, 'download'])->whereNumber('form')->name('admin.referral-forms.download');
     Route::post('admin/platform-terms/approve', [App\Domains\Network\Brokers\AdminPlatformTermsController::class, 'approve'])->name('admin.platform-terms.approve');
 });

@@ -28,7 +28,7 @@ final class LaunchResetCommand extends Command
     public const KEEP = [
         'migrations', 'settings', 'roles', 'permissions', 'role_has_permissions', 'menus', 'redirects', 'gone_urls',
         'states', 'counties', 'cities', 'city_aliases', 'metros', 'county_metro',
-        'industries', 'industry_content', 'industry_licensing', 'industry_pairings', 'industry_templates', 'agreement_state_addenda',
+        'industries', 'industry_content', 'industry_licensing', 'industry_pairings', 'industry_templates', 'agreement_state_addenda', 'referral_forms',
         'groups', 'group_cities', 'group_message_wording', 'group_scheduled_changes', 'coupons', 'training_modules',
         'cms_pages', 'cms_page_versions', 'posts', 'blog_categories', 'help_articles', 'help_categories', 'support_macros',
         'notification_templates', 'campaigns', 'campaign_steps', 'ai_prompts', 'ally_evals', 'aeo_questions', 'partner_categories',
@@ -56,7 +56,7 @@ final class LaunchResetCommand extends Command
         'notification_outbox', 'notifications', 'nurture_touchpoints', 'onboarding_nudges', 'owner_checkins', 'owner_reward_seats',
         'partner_endorsements', 'partner_enquiries', 'partner_listings', 'partner_shares', 'partner_stats', 'partners',
         'password_reset_tokens', 'profile_leads', 'profile_stats', 'prospect_activities', 'prospect_tasks', 'prospect_views', 'prospects',
-        'referral_agreements', 'referral_attachments', 'referral_drafts', 'referral_events', 'referral_fees', 'referral_messages',
+        'referral_agreements', 'referral_agreement_history', 'referral_attachments', 'referral_drafts', 'referral_events', 'referral_fees', 'referral_messages',
         'referral_mutes', 'referral_ratings', 'referral_reads', 'referral_reminders', 'referral_scores', 'referrals', 'refunds',
         'report_cards', 'report_deliveries', 'report_recipient_runs', 'report_schedules', 'reservations', 'saved_reports',
         'seat_applications', 'seat_challenges', 'seat_events', 'seat_invites', 'seat_offers', 'seat_waitlist', 'seats',

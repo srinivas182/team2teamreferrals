@@ -4,6 +4,18 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 
 ## [Unreleased]
 
+### Real estate referral agreements on the local broker's form, countersigned by both brokers
+1. **Referral forms** (Admin → Referral forms): the form a local broker uses, for a state or one city (a city's own form wins), per real estate network, versioned. One list of every state, with which are open and which have teams waiting for a form; upload or replace in one step (PDF), retire, download.
+   - Brokers give their form when they approve a team, if that state has none (required then).
+   - **No form, not open:** a city with no form can't receive real estate referrals yet. There is no national fallback form.
+2. **Sender signs to send:** "Review agreement and send" shows the agreement (the two brokerages through their agents, the client, the fee, the receiving city's form, Team to Team's role) and the form; typing a name and agreeing signs it, and only then is the referral sent. If anything changed while they read (another team, another fee), they're asked to read it again.
+3. **Receiver signs to accept:** "Sign and accept" in one step; the client's contact details show only after it.
+4. **Brokers countersign by email link:** the receiving broker countersigns, rejects with a reason, or uploads their own form for this referral (their signature; both agents then sign again, and can keep working meanwhile); then the referring broker countersigns or rejects. Reminders on days 3 and 6, then both teams and the group owners are told.
+5. When everyone has signed, the signed agreement (with a certificate of all four signatures) and the form go by email to both agents and both brokers, and are on the referral.
+6. If the referral passes to the backup, the agreement is redone for them and the sender confirms it before they can accept. Every earlier version is kept.
+7. The client's consent now says their agent's brokerage may receive a referral fee from the brokerage that helps them (real estate only).
+8. Demo real estate teams get a sample form for their state, and demo brokers (at .invalid addresses) get no email.
+
 ### Card before more leads
 Once a city's Platform Usage Fee has started and there's no card on file (with payments switched on):
 1. The team gets 7 days to add one (a group setting), with a reminder every 2 days and a banner on its dashboard. Leads keep coming meanwhile; the first lead is always theirs.

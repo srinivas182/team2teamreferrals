@@ -1,5 +1,5 @@
 import { Link, useForm, usePage } from '@inertiajs/react';
-import { AlertTriangle, ArrowRight, ShieldCheck, Timer } from 'lucide-react';
+import { AlertTriangle, ArrowRight, FileText, ShieldCheck, Timer } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { CityPicker, type CityOption } from '@/components/CityPicker';
 import { shows, AnswerInput, type Answer, type FormField } from '@/components/referrals/AnswerInput';
@@ -7,7 +7,8 @@ import { SeoHead } from '@/components/seo/SeoHead';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Field, Select, Textarea } from '@/components/ui/field';
+import { Dialog, DialogContent } from '@/components/ui/dialog';
+import { Field, Input, Select, Textarea } from '@/components/ui/field';
 import { PortalLayout } from '@/layouts/PortalLayout';
 import type { SharedProps } from '@/types/auth';
 import type { Seo } from '@/types/seo';
@@ -22,6 +23,13 @@ type G = {
     blocked: boolean;
     trainingUrl: string;
     canText: boolean;
+    signs?: boolean;
+};
+type AgreementPreview = {
+    sections: { title: string; text: string }[];
+    form: { name: string; brokerage: string; version: number; url: string };
+    hash: string;
+    signer: string;
 };
 type Match = { team: string; teamSlug: string; cityId: number; city: string; miles: number; score: number | null };
 type Preview = {
@@ -68,7 +76,14 @@ export default function Send({
         confirm_duplicate: false,
         text_client: false,
         client_city_id: null as number | null,
+        agreement_name: '',
+        agreement_consent: false,
+        agreement_hash: '',
     });
+    // Real estate: the agreement the sender reads and signs before sending.
+    const [agreement, setAgreement] = useState<AgreementPreview | null>(null);
+    const [agreementError, setAgreementError] = useState<string | null>(null);
+    const [loadingAgreement, setLoadingAgreement] = useState(false);
     // Nearby search: how far to look, and the client's own city once a nearby team's city is chosen instead.
     const [radius, setRadius] = useState(60);
     const [clientCity, setClientCity] = useState<{ label: string; miles: number } | null>(null);
@@ -103,7 +118,30 @@ export default function Send({
     }
     const submit = (confirm = false) => {
         form.transform((d) => ({ ...d, confirm_duplicate: confirm }));
-        form.post('/app/send', { preserveScroll: true });
+        form.post('/app/send', { preserveScroll: true, onSuccess: () => setAgreement(null) });
+    };
+    // Real estate: fetch the agreement for this city's team and client, to read and sign first.
+    const review = () => {
+        setLoadingAgreement(true);
+        setAgreementError(null);
+        const client = String(form.data.answers.client_name ?? '');
+        fetch(`/app/send/agreement?group=${form.data.group}&city_id=${form.data.city_id}&client_name=${encodeURIComponent(client)}`, {
+            headers: { Accept: 'application/json' },
+        })
+            .then(async (r) => {
+                const body = await r.json();
+                if (!r.ok)
+                    throw new Error(
+                        Object.values((body.errors ?? {}) as Record<string, string[]>)[0]?.[0] ?? body.message ?? 'Couldn’t load the agreement.',
+                    );
+                return body as AgreementPreview;
+            })
+            .then((a) => {
+                setAgreement(a);
+                form.setData({ ...form.data, agreement_hash: a.hash, agreement_name: form.data.agreement_name || a.signer });
+            })
+            .catch((err: Error) => setAgreementError(err.message))
+            .finally(() => setLoadingAgreement(false));
     };
     return (
         <PortalLayout title="Send a referral" user={{ name: auth.user?.name ?? '', team: '' }}>
@@ -220,12 +258,14 @@ export default function Send({
                         <Button
                             size="lg"
                             disabled={!form.data.city_id || !form.data.consent || g?.blocked}
-                            loading={form.processing}
-                            onClick={() => submit(false)}
+                            loading={form.processing || loadingAgreement}
+                            onClick={() => (g?.signs ? review() : submit(false))}
                         >
-                            Send referral <ArrowRight />
+                            {g?.signs ? 'Review agreement and send' : 'Send referral'} <ArrowRight />
                         </Button>
                     )}
+                    {agreementError && <p className="text-sm text-danger">{agreementError}</p>}
+                    {e.agreement && <p className="text-sm text-danger">{e.agreement}</p>}
                 </Card>
                 <Card className="h-fit space-y-3 p-6">
                     <h2 className="font-semibold">Who will receive it</h2>
@@ -297,6 +337,70 @@ export default function Send({
                     )}
                 </Card>
             </div>
+            <Dialog open={agreement !== null} onOpenChange={(o) => !o && setAgreement(null)}>
+                <DialogContent
+                    title="Referral agreement"
+                    description="Read it, then sign to send. The receiving agent signs it to accept, and both brokers countersign."
+                >
+                    {agreement && (
+                        <form
+                            className="space-y-4"
+                            data-testid="send-agreement"
+                            onSubmit={(ev) => {
+                                ev.preventDefault();
+                                submit(false);
+                            }}
+                        >
+                            <ol className="max-h-80 space-y-3 overflow-y-auto rounded-lg border border-line p-4 text-sm leading-relaxed">
+                                {agreement.sections.map((c, i) => (
+                                    <li key={c.title}>
+                                        <strong>
+                                            {i + 1}. {c.title}.
+                                        </strong>{' '}
+                                        {c.text}
+                                    </li>
+                                ))}
+                            </ol>
+                            <a
+                                href={agreement.form.url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-2 text-sm font-medium text-primary hover:underline"
+                            >
+                                <FileText className="size-4" aria-hidden /> Read the referral form ({agreement.form.brokerage}, version{' '}
+                                {agreement.form.version})
+                            </a>
+                            <Field label="Type your full name to sign" error={e.agreement_name}>
+                                <Input
+                                    value={form.data.agreement_name}
+                                    onChange={(ev) => form.setData('agreement_name', ev.target.value)}
+                                    autoComplete="name"
+                                />
+                            </Field>
+                            <label className="flex items-start gap-3 text-sm">
+                                <input
+                                    type="checkbox"
+                                    className="mt-1"
+                                    checked={form.data.agreement_consent}
+                                    onChange={(ev) => form.setData('agreement_consent', ev.target.checked)}
+                                />
+                                <span>
+                                    I’ve read the agreement and the referral form, and I sign electronically. We record the time, IP address and
+                                    device.
+                                </span>
+                            </label>
+                            {e.agreement && <p className="text-sm text-danger">{e.agreement}</p>}
+                            <Button
+                                type="submit"
+                                disabled={!form.data.agreement_consent || !form.data.agreement_name.trim()}
+                                loading={form.processing}
+                            >
+                                Sign and send <ArrowRight />
+                            </Button>
+                        </form>
+                    )}
+                </DialogContent>
+            </Dialog>
         </PortalLayout>
     );
 }

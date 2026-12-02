@@ -23,14 +23,15 @@ type Props = {
     terms: { company: string; approved: boolean };
     agreement: { title: string; text: string }[];
     version: string;
+    formsNeeded?: string[];
     seo: Seo;
 };
 
 /** The broker's page from the email: the team, the Platform Terms, then approve (typed signature) or decline. */
-export default function BrokerApproval({ token, request: r, terms, agreement, version, seo }: Props) {
+export default function BrokerApproval({ token, request: r, terms, agreement, version, formsNeeded = [], seo }: Props) {
     const { flash } = usePage<{ flash?: { status?: string } }>().props;
     const [declining, setDeclining] = useState(false);
-    const sign = useForm({ signed_name: '', consent: false });
+    const sign = useForm<{ signed_name: string; consent: boolean; form: File | null }>({ signed_name: '', consent: false, form: null });
     const no = useForm({ reason: '' });
     const done = flash?.status === 'broker-approved' || flash?.status === 'broker-declined';
 
@@ -130,9 +131,22 @@ export default function BrokerApproval({ token, request: r, terms, agreement, ve
                                     className="mt-4 space-y-4"
                                     onSubmit={(e) => {
                                         e.preventDefault();
-                                        sign.post(`/broker/${token}/approve`, { preserveScroll: true });
+                                        sign.post(`/broker/${token}/approve`, { preserveScroll: true, forceFormData: true });
                                     }}
                                 >
+                                    {formsNeeded.length > 0 && (
+                                        <Field
+                                            label={`Your brokerage’s referral form for ${formsNeeded.join(', ')} (PDF)`}
+                                            hint="Referrals into your agents’ city are signed on your own local form. You can update it any time by emailing us."
+                                            error={sign.errors.form}
+                                        >
+                                            <Input
+                                                type="file"
+                                                accept="application/pdf"
+                                                onChange={(e) => sign.setData('form', e.target.files?.[0] ?? null)}
+                                            />
+                                        </Field>
+                                    )}
                                     <Field label="Type your full name to sign" error={sign.errors.signed_name}>
                                         <Input
                                             value={sign.data.signed_name}
