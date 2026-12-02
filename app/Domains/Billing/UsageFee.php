@@ -21,6 +21,11 @@ use Illuminate\Support\Facades\DB;
  *    happens with referrals. Yearly, multi-city and founding prices still apply.
  *  - While a group has fewer teams than its small-group number, nobody in it pays.
  *
+ * A card is asked for when the first lead arrives. Once the fee has started, a city with no card on file gets the
+ * group's card days (default 7, with a reminder every 2 days) and then stops getting new leads, which go to its
+ * backup, until a card is added; after the group's release days without one, the city is released. Days without a
+ * card aren't billed: billing starts from the day the card is added. The team itself is never locked for this.
+ *
  * The fee is for using the software. It is never a share of a commission or a referral fee, nothing is charged on a
  * closing, and sending referrals earns no discount (RESPA section 8 and similar rules in other industries).
  */
@@ -28,7 +33,102 @@ final class UsageFee
 {
     public const DEFAULTS = ['usage_fee' => true, 'fee' => 149, 'founding' => 149, 'free_days' => 60, 'small_group_teams' => 5];
 
+    public const CARD_REMIND_EVERY = 2;
+
     public function __construct(private readonly Notifier $notifier) {}
+
+    /** Whether the payer for this seat has a usable card on file. */
+    public static function hasCard(Seat $seat): bool
+    {
+        $payer = BillingAccounts::payerFor($seat);
+
+        return $payer !== null && DB::table('billing_customers')->where(['owner_type' => $payer['type'], 'owner_id' => $payer['id']])->whereNotNull('payment_method_id')->exists();
+    }
+
+    /** The fee is due on this seat (started, charged in its network) and there's no card to take it from. */
+    public static function needsCard(Seat $seat): bool
+    {
+        return $seat->primary_team_id !== null && $seat->fee_starts_on !== null && ! $seat->fee_starts_on->isFuture() && self::settings($seat->group)['on']
+            && ! self::smallGroup($seat->group) && app(\App\Domains\Platform\Payments\Stripe::class)->connected() && ! self::hasCard($seat);
+    }
+
+    /**
+     * Daily: cities whose fee has started with no card. A reminder every 2 days while the card days run, then new
+     * leads stop (they go to the backup) until a card is added, and after the release days the city is released.
+     * Cities that have a card again start getting leads at once.
+     */
+    public function cardCheck(): void
+    {
+        foreach (Seat::query()->with(['group.industry', 'primary.leader'])->whereNotNull('primary_team_id')->whereNotNull('fee_starts_on')->whereDate('fee_starts_on', '<=', now()->toDateString())
+            ->whereIn('status', ['trial', 'active'])->whereHas('group', fn ($q) => $q->where('is_sandbox', false))->get() as $seat) {
+            if (! self::needsCard($seat)) {
+                if ($seat->card_paused_at !== null) {
+                    $this->resume($seat);
+                }
+
+                continue;
+            }
+            $starts = CarbonImmutable::parse((string) $seat->fee_starts_on);
+            $days = (int) $starts->diffInDays(CarbonImmutable::today());
+            $grace = (int) $seat->group->rule('card_grace_days');
+            if ($seat->card_paused_at === null && $days < $grace) {
+                if ($days % self::CARD_REMIND_EVERY === 0 && DB::table('billing_notices')->insertOrIgnore(['seat_id' => $seat->id, 'kind' => 'card_'.$starts->format('Ymd').'_'.$days, 'sent_at' => now()]) === 1) {
+                    $left = $grace - $days;
+                    $this->tell($seat, "Add a card to keep your {$seat->territory_name} leads coming", "Your Platform Usage Fee for {$seat->territory_name} has started. Please add a card on the Billing page within {$left} ".($left === 1 ? 'day' : 'days').'. Without one, new leads for this city go to another team until you do. The clients you already have stay yours.');
+                }
+
+                continue;
+            }
+            if ($seat->card_paused_at === null) {
+                $seat->forceFill(['card_paused_at' => now()])->save();
+                DB::table('seat_events')->insert(['seat_id' => $seat->id, 'team_id' => $seat->primary_team_id, 'event' => 'card_paused', 'meta' => null, 'actor_id' => null, 'created_at' => now()]);
+                $release = (int) $seat->group->rule('release_days');
+                $this->tell($seat, "New leads for {$seat->territory_name} are paused", "There’s no card on file, so new leads for {$seat->territory_name} now go to another team. Add a card on the Billing page and they start again at once. Your team and your current clients aren’t affected. Without a card within {$release} days, the city is offered to another team.");
+
+                continue;
+            }
+            if ($seat->card_paused_at->lte(now()->subDays((int) $seat->group->rule('release_days')))) {
+                app(\App\Domains\Network\Seats\Seats::class)->release($seat, 'no card on file', null);
+            }
+        }
+    }
+
+    /**
+     * A payer added its first card: its paused cities get leads again at once, and their fee is billed from today
+     * (days without a card were never billed: there was nothing to bill).
+     */
+    public function cardAdded(string $type, int $id): void
+    {
+        foreach (Seat::query()->with(['group.industry', 'primary.leader'])->whereNotNull('primary_team_id')->whereNotNull('fee_starts_on')->whereDate('fee_starts_on', '<', now()->toDateString())->get() as $seat) {
+            $payer = BillingAccounts::payerFor($seat);
+            if ($payer === null || $payer['type'] !== $type || $payer['id'] !== $id) {
+                continue;
+            }
+            $seat->forceFill(['fee_starts_on' => now()->toDateString()])->save();
+            if ($seat->card_paused_at !== null) {
+                $this->resume($seat);
+            }
+        }
+    }
+
+    private function resume(Seat $seat): void
+    {
+        $seat->forceFill(['card_paused_at' => null])->save();
+        DB::table('seat_events')->insert(['seat_id' => $seat->id, 'team_id' => $seat->primary_team_id, 'event' => 'card_resumed', 'meta' => null, 'actor_id' => null, 'created_at' => now()]);
+        $this->tell($seat, "Leads for {$seat->territory_name} are back on", 'Thanks for adding a card. New leads for this city come to your team again.');
+    }
+
+    private function tell(Seat $seat, string $headline, string $body): void
+    {
+        $payer = BillingAccounts::payerFor($seat);
+        $recipients = $payer !== null ? BillingAccounts::contacts($payer['type'], $payer['id']) : [];
+        if ($seat->primary !== null) {
+            $recipients[] = $seat->primary->leader;
+        }
+        foreach (collect($recipients)->unique('id') as $u) {
+            $this->notifier->send($u, 'seat.payment', ['group' => $seat->group->name, 'headline' => $headline, 'body' => $body], url('/app/billing'), $seat->group->industry, $seat->group_id);
+        }
+    }
 
     /**
      * A group's fee settings, with defaults for anything not set (and an older monthly trial read as days).
@@ -119,7 +219,10 @@ final class UsageFee
      * reason: off (no fee in this network), small_group, no_lead (free until the first lead), starts (lead in, fee
      * starts on startsOn), annual, paying.
      *
-     * @return array{group: string, fee: int, reason: string, freeUntil: ?string, startsOn: ?string, leadOn: ?string, smallGroupTeams: int, annual: bool}
+     * cardMissing: the fee has started or is about to and there's no card yet (payments on); cardNeeded: it has
+     * started with no card; cardPaused: new leads have stopped for that reason.
+     *
+     * @return array{group: string, fee: int, reason: string, freeUntil: ?string, startsOn: ?string, leadOn: ?string, smallGroupTeams: int, annual: bool, cardNeeded: bool, cardPaused: bool, cardBy: ?string, cardMissing: bool}
      */
     public static function seatStatus(Seat $seat): array
     {
@@ -137,7 +240,10 @@ final class UsageFee
         };
 
         return ['group' => $seat->group->name, 'fee' => self::monthly($seat), 'reason' => $reason, 'freeUntil' => $free?->toFormattedDateString(),
-            'startsOn' => $starts?->toFormattedDateString(), 'leadOn' => $seat->fee_lead_at?->toFormattedDateString(), 'smallGroupTeams' => $s['small_group_teams'], 'annual' => $annual];
+            'startsOn' => $starts?->toFormattedDateString(), 'leadOn' => $seat->fee_lead_at?->toFormattedDateString(), 'smallGroupTeams' => $s['small_group_teams'], 'annual' => $annual,
+            'cardNeeded' => $needs = in_array($reason, ['paying', 'annual'], true) && self::needsCard($seat), 'cardPaused' => $needs && $seat->card_paused_at !== null,
+            'cardBy' => $needs && $starts !== null && $seat->card_paused_at === null ? $starts->addDays((int) $seat->group->rule('card_grace_days'))->toFormattedDateString() : null,
+            'cardMissing' => $needs || ($reason === 'starts' && app(\App\Domains\Platform\Payments\Stripe::class)->connected() && ! self::hasCard($seat))];
     }
 
     /**

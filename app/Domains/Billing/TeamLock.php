@@ -60,7 +60,7 @@ final class TeamLock
     /** Record that an inactive seat's holder missed this referral (it went to the backup, or wasn't sent there). */
     public static function recordMissed(Seat $seat, ?Referral $ref, string $client): void
     {
-        if ($seat->status !== 'inactive' || $seat->primary_team_id === null) {
+        if (($seat->status !== 'inactive' && $seat->card_paused_at === null) || $seat->primary_team_id === null) {
             return;
         }
         DB::table('missed_referrals')->insert(['team_id' => $seat->primary_team_id, 'seat_id' => $seat->id, 'referral_id' => $ref?->id, 'client' => mb_substr(Referral::shorten($client), 0, 80), 'created_at' => now()]);

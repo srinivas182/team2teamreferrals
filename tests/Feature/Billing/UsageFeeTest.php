@@ -72,7 +72,9 @@ it('starts the fee after the free days when the first lead comes during them, an
     // A second lead changes nothing.
     app(Referrals::class)->accept(($this->lead)('+14355550402')->fresh(), $this->team->leader);
     expect(($this->started)())->toHaveCount(1)->and($this->seat->fresh()->fee_starts_on->toDateString())->toBe('2027-04-30');
-    // April is free; May is billed in full.
+    // They add a card. April is free; May is billed in full.
+    Illuminate\Support\Facades\Http::fake(['api.stripe.com/*' => Illuminate\Support\Facades\Http::response(['id' => 'pi_1', 'status' => 'succeeded'])]);
+    DB::table('billing_customers')->insert(['owner_type' => 'team', 'owner_id' => $this->team->id, 'stripe_customer_id' => 'cus_1', 'payment_method_id' => 'pm_1', 'card_brand' => 'visa', 'card_last4' => '4242', 'created_at' => now(), 'updated_at' => now()]);
     $this->travelTo('2027-05-01 06:00:00');
     app(Invoicing::class)->run('2027-04');
     expect((int) DB::table('invoices')->sum('total_cents'))->toBe((int) round(14900 / 30)); // Apr 30 only

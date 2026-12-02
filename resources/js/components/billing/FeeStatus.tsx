@@ -12,10 +12,24 @@ export type FeeSeat = {
     leadOn: string | null;
     smallGroupTeams: number;
     annual: boolean;
+    cardNeeded?: boolean;
+    cardPaused?: boolean;
+    cardBy?: string | null;
+    cardMissing?: boolean;
 };
 
 /** What to tell the team about one city: the headline and a line of detail. */
 export function feeMessage(s: FeeSeat): { title: string; detail: string; free: boolean } {
+    if (s.cardPaused) {
+        return { title: 'New leads paused: add a card', detail: 'New leads for this city go to another team until you add a card.', free: false };
+    }
+    if (s.cardNeeded) {
+        return {
+            title: `Add a card by ${s.cardBy ?? 'soon'}`,
+            detail: `Your ${money(s.fee)} a month fee has started. Without a card, new leads for this city pause after that date.`,
+            free: false,
+        };
+    }
     switch (s.reason) {
         case 'off':
             return { title: '$0: free to use', detail: 'This network has no Platform Usage Fee.', free: true };

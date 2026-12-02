@@ -158,11 +158,10 @@ it('retries a declined card on days 3 and 5, and reactivates when it goes throug
     expect(($this->inv)()->status)->toBe('paid')->and($this->seat->fresh()->status)->toBe('active');
 });
 
-it('treats no card once the fee has started like a failed payment', function () {
+it('bills nothing to a city with no card on file: the card step pauses its leads instead', function () {
     DB::table('billing_customers')->update(['payment_method_id' => null]);
     ($this->offer)($this->seat, '2027-01-10 12:00:00');
-    app(Invoicing::class)->run('2027-01');
-    expect(($this->inv)()->failure)->toBe('No card on file.')->and($this->seat->fresh()->status)->toBe('grace')->and($this->charges)->toBe([]);
+    expect(app(Invoicing::class)->run('2027-01'))->toBe(0)->and($this->seat->fresh()->status)->toBe('trial')->and($this->charges)->toBe([]);
 });
 
 it('requires a new card after three failed invoices in a year, and a new card clears it', function () {
