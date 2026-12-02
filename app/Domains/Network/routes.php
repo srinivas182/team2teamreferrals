@@ -439,6 +439,8 @@ Route::middleware(['web', 'noindex:always', 'auth', EnsureAccountIsActive::class
     Route::post('teams/{row}', [App\Domains\Network\Brokers\BrokerOfficeController::class, 'team'])->whereNumber('row')->middleware('throttle:30,10')->name('broker.office.team');
     Route::post('agreements/{agreement}', [App\Domains\Network\Brokers\BrokerOfficeController::class, 'agreement'])->whereNumber('agreement')->middleware('throttle:30,10')->name('broker.office.agreement');
     Route::get('agreements/{agreement}/{kind}.pdf', [App\Domains\Network\Brokers\BrokerOfficeController::class, 'agreementFile'])->whereNumber('agreement')->whereIn('kind', ['signed', 'form'])->name('broker.office.agreement-file');
+    Route::post('fees/{fee}/{action}', [App\Domains\Network\Brokers\BrokerOfficeController::class, 'fee'])->whereNumber('fee')->whereIn('action', ['paid', 'received'])->middleware('throttle:30,10')->name('broker.office.fee');
+    Route::get('fees/{fee}/statement.pdf', [App\Domains\Network\Brokers\BrokerOfficeController::class, 'feeStatement'])->whereNumber('fee')->name('broker.office.fee-statement');
     Route::post('form', [App\Domains\Network\Brokers\BrokerOfficeController::class, 'upload'])->middleware('throttle:10,60')->name('broker.office.form');
     Route::get('forms/{form}.pdf', [App\Domains\Network\Brokers\BrokerOfficeController::class, 'formFile'])->whereNumber('form')->name('broker.office.form-file');
 });

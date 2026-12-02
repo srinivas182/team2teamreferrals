@@ -8,14 +8,19 @@
 <h1>Referral fee statement</h1>
 <div class="muted">{{ $ref->group->name }} · Reference {{ $ref->ulid }} · Issued {{ now()->toFormattedDateString() }}</div>
 <table>
+  @if (! empty($brokers))
+  <tr><td>Receiving brokerage (pays the referral fee)</td><td>{{ $brokers['payer'] }} · broker {{ $brokers['payerBroker'] }} · for {{ $ref->receiver?->name }}</td></tr>
+  <tr><td>Referring brokerage (earns the referral fee)</td><td>{{ $brokers['payee'] }} · broker {{ $brokers['payeeBroker'] }} · for {{ $ref->sender->name }}</td></tr>
+  @else
   <tr><td>Receiving team (pays the referral fee)</td><td>{{ $ref->receiver?->name }}</td></tr>
   <tr><td>Referring team (earns the referral fee)</td><td>{{ $ref->sender->name }}</td></tr>
+  @endif
   <tr><td>Client</td><td>{{ $ref->client_name }} · {{ $ref->seat->territory_name }} · closed {{ $ref->closing_date?->toFormattedDateString() }}</td></tr>
   @if ($fee->basis_cents !== null)
   <tr><td>Receiving team’s earnings from this referral</td><td>${{ number_format($fee->basis_cents / 100, 2) }}</td></tr>
   @endif
   <tr><td>Fee terms (signed agreement)</td><td>{{ $terms }}</td></tr>
-  <tr class="total"><td>Referral fee due to the referring team</td><td>${{ number_format($fee->amount_cents / 100, 2) }} by {{ \Carbon\Carbon::parse($fee->due_on)->toFormattedDateString() }}</td></tr>
+  <tr class="total"><td>Referral fee due to the referring {{ ! empty($brokers) ? 'brokerage' : 'team' }}</td><td>${{ number_format($fee->amount_cents / 100, 2) }} by {{ \Carbon\Carbon::parse($fee->due_on)->toFormattedDateString() }}</td></tr>
 </table>
-<p class="muted" style="margin-top:24px">The referral fee is paid directly between the two businesses under their signed referral agreement. Team to Team Referrals never collects or holds it and takes no share of it.</p>
+<p class="muted" style="margin-top:24px">{{ ! empty($brokers) ? 'Real estate referral fees are paid brokerage to brokerage, never to or from an agent directly. ' : '' }}The referral fee is paid directly between the two businesses under their signed referral agreement. Team to Team Referrals never collects or holds it and takes no share of it.</p>
 </body></html>

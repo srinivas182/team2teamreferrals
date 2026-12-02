@@ -1,4 +1,4 @@
-import { useForm, usePage } from '@inertiajs/react';
+import { router, useForm, usePage } from '@inertiajs/react';
 import { FileSignature, FileText, Landmark, Upload } from 'lucide-react';
 import { useState } from 'react';
 import { SeoHead } from '@/components/seo/SeoHead';
@@ -35,6 +35,9 @@ type AgreementRow = {
     side?: 'receiving_broker' | 'sending_broker';
 };
 type Fee = {
+    id: number;
+    statement: boolean;
+    reference: string | null;
     ref: string;
     client: string;
     payer: string;
@@ -243,11 +246,7 @@ export default function Office(p: Props) {
                                 head={['Team', 'Referrals sent', 'Fees received', 'Expected']}
                                 rows={p.earnings.byTeam.map((t) => [t.team, String(t.sent), money(t.received), money(t.expected)])}
                             />
-                            <Table
-                                empty="No referral fees yet."
-                                head={['Client', 'Pays', 'Receives', 'Amount', 'Status', 'Due']}
-                                rows={p.fees.map((f) => [f.client, f.payer, f.payee, money(f.amount), f.status, f.due ?? ''])}
-                            />
+                            <FeeList fees={p.fees} />
                         </div>
                     )}
                     {tab === 'form' && <FormTab form={p.form} history={p.formHistory} waiting={p.waiting} />}
@@ -459,6 +458,87 @@ function Countersign({ a, brokerage }: { a: AgreementRow; brokerage: string }) {
                     {mode === 'approve' ? 'Countersign' : mode === 'revise' ? 'Upload and sign' : 'Reject'}
                 </Button>
             </form>
+        </Card>
+    );
+}
+
+const feeStatus: Record<string, [string, BadgeTone]> = {
+    due: ['Due', 'warning'],
+    paid: ['Marked paid', 'info'],
+    received: ['Received', 'success'],
+    disputed: ['Disputed', 'danger'],
+};
+
+/** Each fee between the brokerage's teams and others: the statement, and mark paid (paying side) or received (referring side). */
+function FeeList({ fees }: { fees: Fee[] }) {
+    const f = useForm({ reference: '' });
+    const [paying, setPaying] = useState<number | null>(null);
+    if (fees.length === 0) return <Card className="p-6 text-muted">No referral fees yet.</Card>;
+    return (
+        <Card className="divide-y divide-line" data-testid="office-fees">
+            {fees.map((x) => {
+                const [label, tone] = feeStatus[x.status] ?? [x.status, 'neutral'];
+                return (
+                    <div key={x.id} className="flex flex-wrap items-center gap-3 p-4 text-sm">
+                        <div className="min-w-0 flex-1">
+                            <p className="font-medium">
+                                {money(x.amount)} · {x.client}
+                            </p>
+                            <p className="text-muted">
+                                {x.payer} pays {x.payee}
+                                {x.due && ` · due ${x.due}`}
+                                {x.reference && ` · ref ${x.reference}`}
+                            </p>
+                        </div>
+                        <Badge tone={tone}>{label}</Badge>
+                        {x.statement && (
+                            <a href={`/broker/office/fees/${x.id}/statement.pdf`} className="text-primary hover:underline">
+                                Statement
+                            </a>
+                        )}
+                        {x.direction === 'pay' && x.status === 'due' && paying !== x.id && (
+                            <Button size="sm" variant="secondary" onClick={() => setPaying(x.id)}>
+                                Mark paid
+                            </Button>
+                        )}
+                        {x.direction === 'receive' && ['due', 'paid'].includes(x.status) && (
+                            <Button
+                                size="sm"
+                                variant="secondary"
+                                onClick={() => router.post(`/broker/office/fees/${x.id}/received`, {}, { preserveScroll: true })}
+                            >
+                                Mark received
+                            </Button>
+                        )}
+                        {paying === x.id && (
+                            <form
+                                className="flex w-full flex-wrap items-end gap-2"
+                                onSubmit={(e) => {
+                                    e.preventDefault();
+                                    f.post(`/broker/office/fees/${x.id}/paid`, {
+                                        preserveScroll: true,
+                                        onSuccess: () => (setPaying(null), f.reset()),
+                                    });
+                                }}
+                            >
+                                <Field label="Payment reference (optional)" error={f.errors.reference}>
+                                    <Input
+                                        value={f.data.reference}
+                                        onChange={(e) => f.setData('reference', e.target.value)}
+                                        placeholder="Check or wire number"
+                                    />
+                                </Field>
+                                <Button type="submit" size="sm" loading={f.processing}>
+                                    Mark paid
+                                </Button>
+                                <Button type="button" size="sm" variant="ghost" onClick={() => setPaying(null)}>
+                                    Cancel
+                                </Button>
+                            </form>
+                        )}
+                    </div>
+                );
+            })}
         </Card>
     );
 }

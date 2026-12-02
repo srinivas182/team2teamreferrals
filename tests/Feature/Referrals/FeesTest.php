@@ -131,6 +131,30 @@ it('reminds the payer on the due date and a week later, once each', function () 
     expect($count('Due today'))->toBe(1)->and($count('Overdue'))->toBe(1);
 });
 
+it('emails the statement to both teams, and escalates an unpaid fee at 14 and 30 days', function () {
+    Illuminate\Support\Facades\Mail::fake();
+    [$r, $a, $b, $g] = deal($this, 'solar-installers-network');
+    $this->actingAs($this->owner)->post('/app/group/solar-installers-network/fee', ['type' => 'flat', 'value' => 500, 'due_days' => 5]);
+    app(Referrals::class)->accept($r->fresh(), $b->leader);
+    closeWon($r, $b, $a);
+    foreach ([[$b->leader->email, 'payer'], [$a->leader->email, 'payee']] as [$to, $side]) {
+        Illuminate\Support\Facades\Mail::assertQueued(App\Domains\Referrals\FeeStatementMail::class, fn ($m) => $m->hasTo($to) && $m->side === $side && $m->amountCents === 50000 && count($m->attachments()) === 1);
+    }
+    $titles = fn ($u) => Notification::sent($u, InAppNotification::class)->map(fn ($n) => $n->title);
+    // A missed run doesn't send two at once: day 20 sends only the 14-day step.
+    $this->travel(5 + 20)->days();
+    Artisan::call('t2t:performance');
+    expect($titles($b->leader)->filter(fn ($t) => str_starts_with($t, '20 days overdue'))->count())->toBe(1)
+        ->and($titles($b->leader)->filter(fn ($t) => str_starts_with($t, 'Overdue:'))->count())->toBe(0)
+        ->and($titles($a->leader)->filter(fn ($t) => str_starts_with($t, 'Still unpaid'))->count())->toBe(1)
+        ->and($titles($this->owner)->filter(fn ($t) => str_contains($t, 'overdue'))->count())->toBe(0);
+    $this->travel(10)->days();
+    Artisan::call('t2t:performance');
+    Artisan::call('t2t:performance');
+    expect($titles($b->leader)->filter(fn ($t) => str_starts_with($t, '30 days overdue'))->count())->toBe(1)
+        ->and($titles($this->owner)->filter(fn ($t) => str_contains($t, 'A referral fee is 30 days overdue'))->count())->toBe(1);
+});
+
 it('never creates fees in restricted industries', function () {
     [$r, $a, $b] = deal($this, 'mortgage-lenders-circle');
     app(Referrals::class)->accept($r->fresh(), $b->leader);

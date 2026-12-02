@@ -4,6 +4,12 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 
 ## [Unreleased]
 
+### Referral fee statements and payment tracking
+1. **Statement by email at closing.** When a Won close is confirmed, the fee statement (PDF) is emailed to both team owners and, in real estate, both brokers, besides the in-app notices.
+2. **Real estate fees are brokerage to brokerage** on the statement: the receiving brokerage pays the referring brokerage (each with its broker and the team it's for).
+3. **Brokers track payments in the broker office:** each fee with its statement; the paying broker marks it paid (with a payment reference), the referring broker marks it received. Team owners and assistants can still do it from Earnings.
+4. **Reminders for unpaid fees:** on the due date and 7 days late (to the paying team), then 14 days late (also the paying broker by email, and the referring team, which can raise a dispute), then 30 days late (also the network owners and the referring broker). A missed day never sends two at once; a fee marked paid counts as received after 14 days unless disputed.
+
 ### Encouraging referrals
 1. **Your referrals** on the dashboard (once the team holds a seat): sent this month and all time, accepted, referral fees received and on the way, the Top Referrer badge when held, and the team's place on this month's board. Plus the member's **refer-by-email** address with a Copy button: forward any email about a client and a draft referral is made to check and send.
 2. **Earnings calculator** (dashboard and Earnings): referrals a month × how many close × the other side's average earnings × the fee, starting from the network's default fee. An estimate; fees are agreed between the two sides.
