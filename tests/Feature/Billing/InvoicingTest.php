@@ -114,12 +114,6 @@ it('charges nothing until the city’s first lead, then from that day (or the en
     expect((int) ($this->inv)()->total_cents)->toBe((int) round(2500 * 19 / 28))->and(json_decode((string) ($this->inv)()->lines, true)[0]['days'])->toBe(19);
 });
 
-it('charges nobody while the group is small, in any tier', function () {
-    plainFee($this->g, ['small_group_teams' => 5]);
-    $this->travelTo('2027-02-01 06:00:00');
-    expect(app(Invoicing::class)->run('2027-01'))->toBe(0)->and(DB::table('invoices')->count())->toBe(0);
-});
-
 it('charges nothing in a network with the fee switched off', function () {
     plainFee($this->g, ['usage_fee' => false]);
     expect(app(Invoicing::class)->run('2027-01'))->toBe(0);

@@ -28,7 +28,7 @@ beforeEach(function () {
         }
     });
     $this->g = Group::where('slug', 'solar-installers-network')->firstOrFail();
-    plainFee($this->g, ['seat_price' => 49, 'founding_price' => 49, 'small_group_teams' => 5]); // paid, so a card is asked for
+    plainFee($this->g, ['seat_price' => 49, 'founding_price' => 49]); // paid, so a card is asked for
     $this->cities = City::where('is_enabled', true)->orderBy('id')->get(); // 1 Hurricane, 2 Austin, 3 Houston
     $this->stripeOn = function (): void {
         $s = app(Settings::class);
@@ -52,7 +52,7 @@ it('lets a team claim a city with no card, and shows the Platform Usage Fee rule
 });
 
 it('starts every group at a $149 Platform Usage Fee per city (founders the same unless a group sets less), with 60 free days, in every tier', function () {
-    $expected = ['usage_fee' => true, 'seat_price' => 149, 'founding_price' => 149, 'free_days' => 60, 'small_group_teams' => 5];
+    $expected = ['usage_fee' => true, 'seat_price' => 149, 'founding_price' => 149, 'free_days' => 60, 'extension_days' => 30];
     expect(Group::defaultPricing($this->g->industry))->toMatchArray($expected)->not->toHaveKeys(['sharing_reward', 'window_days', 'min_referrals', 'reminder_days', 'free_join']);
     foreach (['mortgage', 'hospice'] as $slug) {
         expect(Group::defaultPricing(App\Domains\Network\Industries\Models\Industry::where('slug', $slug)->firstOrFail()))->toMatchArray($expected);

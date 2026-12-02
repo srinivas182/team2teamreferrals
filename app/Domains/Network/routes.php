@@ -104,6 +104,7 @@ Route::middleware(['web', 'noindex:always', 'auth', EnsureAccountIsActive::class
             Route::get("{$prefix}/{group}/referrals", [App\Domains\Network\Groups\Http\GroupReferralsController::class, 'index'])->name("groups.referrals.{$who}");
             Route::post("{$prefix}/{group}/not-real/{referral}", [App\Domains\Network\Groups\Http\GroupReferralsController::class, 'decideNotReal'])->name("groups.not-real.{$who}");
             Route::post("{$prefix}/{group}/quality-review/{team}", [App\Domains\Network\Groups\Http\GroupReferralsController::class, 'qualityReview'])->whereNumber('team')->name("groups.quality-review.{$who}");
+            Route::post("{$prefix}/{group}/minimum/{team}", [App\Domains\Network\Groups\Http\GroupReferralsController::class, 'minimumDecision'])->whereNumber('team')->name("groups.minimum.{$who}");
             Route::get("{$prefix}/{group}/referrals.csv", [App\Domains\Network\Groups\Http\GroupReferralsController::class, 'csv'])->name("groups.referrals.csv.{$who}");
             Route::get("{$prefix}/{group}/seat-map", [App\Domains\Network\Seats\Http\SeatController::class, 'map'])->name("seats.map.{$who}");
             Route::post("{$prefix}/{group}/invites", [App\Domains\Network\Seats\Http\SeatController::class, 'invite'])->middleware('throttle:20,60')->name("seats.invite.{$who}");
@@ -185,6 +186,7 @@ Route::middleware(['web', 'noindex:always', 'auth', EnsureAccountIsActive::class
     Route::get('app/send/preview', [App\Domains\Referrals\Http\ReferralController::class, 'preview'])->middleware('throttle:60,1')->name('referrals.preview');
     Route::get('app/send/agreement', [App\Domains\Referrals\Http\ReferralController::class, 'agreementPreview'])->middleware('throttle:60,1')->name('referrals.agreement-preview');
     Route::get('app/brokerage-forms/{form}.pdf', [App\Domains\Referrals\Http\ReferralController::class, 'referralForm'])->whereNumber('form')->name('brokerage-forms.download');
+    Route::post('app/send/wait', [App\Domains\Referrals\Http\ReferralController::class, 'wait'])->middleware('throttle:20,60')->name('referrals.wait');
     Route::post('app/send/form-request', [App\Domains\Referrals\Http\ReferralController::class, 'formRequest'])->middleware('throttle:20,60')->name('referrals.form-request');
     Route::post('app/send', [App\Domains\Referrals\Http\ReferralController::class, 'store'])->middleware('throttle:30,60')->name('referrals.store');
     Route::get('app/inbox', [App\Domains\Referrals\Http\ReferralController::class, 'inbox'])->name('referrals.inbox');

@@ -11,8 +11,7 @@ export type ClaimBilling = {
     feeOn: boolean;
     needsBroker: boolean;
     rule: string;
-    smallGroup: boolean;
-    smallGroupTeams: number;
+    extensionDays: number;
 };
 
 /**
@@ -26,8 +25,8 @@ export function ClaimCard({ billing }: { billing: ClaimBilling }) {
               'Free to join. No card needed.',
               `Your first ${days(billing.freeDays)} are free.`,
               `$0 until you accept your first lead in this ${billing.unit}.`,
+              ...(billing.extensionDays > 0 ? [`No lead in your free days? You get ${days(billing.extensionDays)} more.`] : []),
               `Then ${money(billing.price)} a month per ${billing.unit}${billing.founding < billing.price ? ` (founding members ${money(billing.founding)}, locked)` : ''}. A flat fee, never a share of your commission.`,
-              ...(billing.smallGroup ? [`Nobody pays while this network has fewer than ${billing.smallGroupTeams} teams.`] : []),
           ]
         : ['Free to join. No card needed.', 'This network has no Platform Usage Fee.'];
     return (

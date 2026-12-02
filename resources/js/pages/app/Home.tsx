@@ -1,6 +1,7 @@
 import { Link, usePage } from '@inertiajs/react';
 import { CreditCard, Send, ShieldCheck } from 'lucide-react';
 import { FeeStatus, type FeeSeat } from '@/components/billing/FeeStatus';
+import { MinimumCard, type Missed, type MinimumRow } from '@/components/referrals/MinimumCard';
 import { EarningsCalculator, ReferralHabitsCard, type Habits } from '@/components/referrals/ReferralHabits';
 import { SeoHead } from '@/components/seo/SeoHead';
 import { Button } from '@/components/ui/button';
@@ -18,12 +19,16 @@ export default function Home({
     strength,
     sharing = [],
     habits = null,
+    minimum = [],
+    missed = [],
     seo,
 }: {
     checklist: Item[];
     strength: Strength;
     sharing?: FeeSeat[];
     habits?: Habits | null;
+    minimum?: MinimumRow[];
+    missed?: Missed[];
     seo: Seo;
 }) {
     const next = checklist.find((i) => !i.done);
@@ -67,6 +72,7 @@ export default function Home({
                             </p>
                         </div>
                     </Card>
+                    <MinimumCard rows={minimum} missed={missed} />
                     {habits && <ReferralHabitsCard h={habits} />}
                     <FeeStatus seats={sharing} />
                     <Card>

@@ -124,7 +124,7 @@ final class BillingAccounts
                 default => null,
             };
             $payer = self::payerFor($seat);
-            if (! UsageFee::settings($seat->group)['on'] || UsageFee::smallGroup($seat->group)) {
+            if (! UsageFee::settings($seat->group)['on']) {
                 continue;
             }
             if ($kind === null || $payer === null || DB::table('billing_notices')->insertOrIgnore(['seat_id' => $seat->id, 'kind' => $kind, 'sent_at' => now()]) !== 1) {

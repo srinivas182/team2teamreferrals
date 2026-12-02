@@ -30,6 +30,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property ?\Illuminate\Support\Carbon $card_paused_at
  * @property ?\Illuminate\Support\Carbon $grace_started_at
  * @property ?\Illuminate\Support\Carbon $inactive_at
+ * @property ?\Illuminate\Support\Carbon $referral_paused_at
+ * @property ?\Illuminate\Support\Carbon $minimum_from
  * @property-read Group $group
  * @property-read ?Team $primary
  * @property-read ?Team $backup
@@ -40,11 +42,11 @@ final class Seat extends Model
 
     protected $fillable = ['group_id', 'territory_type', 'territory_id', 'territory_name', 'state_code', 'status', 'primary_team_id', 'backup_team_id', 'founding', 'payer', 'below_since', 'trial_ends_at', 'grace_started_at', 'inactive_at'];
 
-    protected $attributes = ['status' => 'open', 'founding' => false, 'payer' => 'team', 'billing_cycle' => 'monthly', 'annual_paid_until' => null, 'primary_team_id' => null, 'backup_team_id' => null, 'trial_ends_at' => null, 'fee_lead_at' => null, 'fee_starts_on' => null, 'card_paused_at' => null, 'grace_started_at' => null, 'inactive_at' => null, 'state_code' => null];
+    protected $attributes = ['status' => 'open', 'founding' => false, 'payer' => 'team', 'billing_cycle' => 'monthly', 'annual_paid_until' => null, 'primary_team_id' => null, 'backup_team_id' => null, 'trial_ends_at' => null, 'fee_lead_at' => null, 'fee_starts_on' => null, 'card_paused_at' => null, 'referral_paused_at' => null, 'minimum_from' => null, 'grace_started_at' => null, 'inactive_at' => null, 'state_code' => null];
 
     protected function casts(): array
     {
-        return ['founding' => 'boolean', 'trial_ends_at' => 'datetime', 'grace_started_at' => 'datetime', 'inactive_at' => 'datetime', 'below_since' => 'date', 'annual_paid_until' => 'date', 'fee_lead_at' => 'datetime', 'fee_starts_on' => 'date', 'card_paused_at' => 'datetime'];
+        return ['founding' => 'boolean', 'trial_ends_at' => 'datetime', 'grace_started_at' => 'datetime', 'inactive_at' => 'datetime', 'below_since' => 'date', 'annual_paid_until' => 'date', 'fee_lead_at' => 'datetime', 'fee_starts_on' => 'date', 'card_paused_at' => 'datetime', 'referral_paused_at' => 'datetime', 'minimum_from' => 'date'];
     }
 
     /** @return BelongsTo<Group, $this> */

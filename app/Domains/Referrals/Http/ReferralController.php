@@ -108,11 +108,30 @@ final class ReferralController
 
         return response()->json(['territory' => $r['territory'], 'team' => $team?->name, 'role' => $team ? $r['role'] : null, 'backup' => $r['role'] === 'holder' ? $r['seat']->backup?->name : null,
             'avgAcceptMinutes' => is_numeric($avg) ? (int) round((float) $avg) : null,
+            // The city's team isn't taking new referrals here right now (inactive in this network, or no card): say so,
+            // without the reason, which is private to them.
+            'holderInactive' => ($seat = $r['seat'])->referral_paused_at !== null || $seat->card_paused_at !== null ? $seat->primary?->name : null,
             // Real estate: their brokerage's referral form isn't in place yet, so the sender can save and ask for it.
             'needsForm' => $team !== null && \App\Domains\Referrals\BrokerAgreements::applies($group) && \App\Domains\Network\Brokers\BrokerageForms::forTeam($team) === null,
             // No one to receive it here: the best nearby seat holders in this network.
             'matches' => $team === null ? \App\Domains\Referrals\Assist\Matches::nearby($group, (int) $d['city_id'], Team::of($this->user($request))?->id, (int) ($d['radius'] ?? \App\Domains\Referrals\Assist\Matches::MILES)) : [],
             'radius' => (int) ($d['radius'] ?? \App\Domains\Referrals\Assist\Matches::MILES), 'radii' => \App\Domains\Referrals\Assist\Matches::RADII]);
+    }
+
+    /** Nobody can take referrals in the city right now: save this one, and tell the sender when someone can. */
+    public function wait(Request $request): RedirectResponse
+    {
+        $d = $request->validate(['group' => ['required', 'exists:groups,slug'], 'city_id' => ['required', 'integer', 'exists:cities,id'], 'answers' => ['required', 'array'],
+            'notes' => ['nullable', 'string', 'max:2000']]);
+        $group = Group::query()->where('slug', $d['group'])->firstOrFail();
+        $city = City::query()->findOrFail((int) $d['city_id']);
+        $route = $this->referrals->route($group, $city);
+        if ($route['team'] !== null) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['city_id' => "{$route['team']->name} can take it now. Send it."]);
+        }
+        app(\App\Domains\Network\Seats\SeatWaits::class)->wait($this->user($request), $group, $city, $route['seat'], (array) $d['answers'], $d['notes'] ?? null);
+
+        return redirect('/app/drafts')->with('status', "Saved. We’ll tell you as soon as a team can take referrals in {$route['territory']}.");
     }
 
     public function store(Request $request): RedirectResponse

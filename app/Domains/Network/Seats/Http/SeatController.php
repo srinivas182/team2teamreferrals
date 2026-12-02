@@ -192,7 +192,7 @@ final class SeatController
      * join, nothing until the first lead and never in the free days) and the card on file, if any. No card is needed
      * to claim: we ask for one when the fee is about to start.
      *
-     * @return array{stripeKey: ?string, card: array{brand: string, last4: string, payer: string}|null, freeDays: int, price: int, founding: int, unit: string, feeOn: bool, needsBroker: bool, rule: string, smallGroup: bool, smallGroupTeams: int}
+     * @return array{stripeKey: ?string, card: array{brand: string, last4: string, payer: string}|null, freeDays: int, price: int, founding: int, unit: string, feeOn: bool, needsBroker: bool, rule: string, extensionDays: int}
      */
     public static function billing(?Team $team, Group $group): array
     {
@@ -205,7 +205,7 @@ final class SeatController
             'freeDays' => $s['free_days'], 'price' => $s['fee'], 'founding' => min($s['fee'], $s['founding']),
             'unit' => ['city' => 'city', 'county' => 'county', 'metro' => 'metro area', 'state' => 'state'][$group->industry->territory_unit] ?? 'city',
             'feeOn' => $s['on'], 'needsBroker' => $group->industry->needs_broker, 'rule' => \App\Domains\Billing\UsageFee::text($group),
-            'smallGroup' => \App\Domains\Billing\UsageFee::smallGroup($group), 'smallGroupTeams' => $s['small_group_teams'],
+            'extensionDays' => $s['extension_days'],
         ];
     }
 

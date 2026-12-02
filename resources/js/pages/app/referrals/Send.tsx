@@ -37,6 +37,7 @@ type Preview = {
     team: string | null;
     role: string | null;
     backup: string | null;
+    holderInactive?: string | null;
     avgAcceptMinutes: number | null;
     needsForm?: boolean;
     matches?: Match[];
@@ -118,6 +119,10 @@ export default function Send({
         );
     }
     // Real estate: the receiving team's brokerage has no referral form yet. Save this referral and ask them for it.
+    const saveAndWait = () => {
+        form.transform((d) => ({ group: d.group, city_id: d.city_id, answers: d.answers, notes: d.notes }));
+        form.post('/app/send/wait', { preserveScroll: true });
+    };
     const notifyAndSave = () => {
         form.transform((d) => ({ group: d.group, city_id: d.city_id, answers: d.answers, notes: d.notes }));
         form.post('/app/send/form-request', { preserveScroll: true });
@@ -299,6 +304,12 @@ export default function Send({
                                     Your client is in {clientCity.label}, {clientCity.miles} miles away. The team will see that.
                                 </p>
                             )}
+                            {preview.holderInactive && (
+                                <p className="rounded-md bg-bg p-2 text-sm" data-testid="holder-inactive">
+                                    {preview.holderInactive} is inactive in this network right now. Your referral goes to their backup, {preview.team}
+                                    .
+                                </p>
+                            )}
                             <p className="text-sm text-muted">
                                 {preview.territory} ·{' '}
                                 {preview.role === 'backup' ? 'backup pro (the holder isn’t taking referrals right now)' : 'seat holder'}
@@ -315,7 +326,11 @@ export default function Send({
                         </>
                     ) : (
                         <div className="space-y-2">
-                            <p className="text-sm text-muted">No verified pro can take referrals in {preview.territory} yet.</p>
+                            <p className="text-sm text-muted" data-testid="no-receiver">
+                                {preview.holderInactive
+                                    ? `${preview.holderInactive} is inactive in this network right now, and there’s no backup team for ${preview.territory}.`
+                                    : `No verified pro can take referrals in ${preview.territory} yet.`}
+                            </p>
                             {(preview.matches ?? []).length > 0 && (
                                 <>
                                     <p className="text-sm font-medium">Nearby pros in this network</p>
@@ -353,6 +368,21 @@ export default function Send({
                                     </Button>
                                 ) : null;
                             })()}
+                            <div className="border-t border-line pt-2">
+                                <p className="text-sm">
+                                    Or save it and wait. We’ll tell you as soon as a team can take referrals in {preview.territory}.
+                                </p>
+                                <Button
+                                    size="sm"
+                                    variant="secondary"
+                                    className="mt-2"
+                                    loading={form.processing}
+                                    onClick={saveAndWait}
+                                    data-testid="save-and-wait"
+                                >
+                                    Save and wait
+                                </Button>
+                            </div>
                         </div>
                     )}
                 </Card>

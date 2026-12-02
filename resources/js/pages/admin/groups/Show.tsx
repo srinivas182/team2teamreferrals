@@ -18,7 +18,7 @@ type Pricing = {
     seat_price: number;
     founding_price: number;
     free_days: number;
-    small_group_teams: number;
+    extension_days: number;
     annual_months_free: number;
     discounts: Record<string, number>;
 };
@@ -32,6 +32,7 @@ type Rules = {
     waitlist: string;
     grace_days: number;
     card_grace_days: number;
+    min_referrals: number;
     release_days: number;
     offer_hours: number;
     auto_approve: boolean;
@@ -276,11 +277,11 @@ export default function GroupShow({
                                 <Input type="number" value={p.free_days} onChange={(e) => setP('free_days', +e.target.value)} />
                             </Field>
                         </div>
-                        <Field label="No fee for anyone while the group has fewer than (teams, 0 = off)" error={errs(pricing, 'small_group_teams')}>
+                        <Field label="Extra free days when no lead is accepted in the free days (0 = none)" error={errs(pricing, 'extension_days')}>
                             <Input
                                 type="number"
-                                value={p.small_group_teams}
-                                onChange={(e) => setP('small_group_teams', +e.target.value)}
+                                value={p.extension_days}
+                                onChange={(e) => setP('extension_days', +e.target.value)}
                                 className="max-w-32"
                             />
                         </Field>
@@ -337,9 +338,7 @@ export default function GroupShow({
                                         ? [
                                               'Free to join, no card needed',
                                               `${firstFree(p.free_days)}, and $0 until your first lead`,
-                                              ...(p.small_group_teams > 0
-                                                  ? [`No fee while the group has fewer than ${p.small_group_teams} teams`]
-                                                  : []),
+                                              ...(p.extension_days > 0 ? [`No lead in the free days: ${p.extension_days} more free days`] : []),
                                               `Founding members: ${money(p.founding_price)}, locked`,
                                               `Annual billing: ${p.annual_months_free} months free`,
                                           ]
@@ -382,6 +381,7 @@ export default function GroupShow({
                                 ['company_cap_pct', 'Company cap (% of a state’s seats)'],
                                 ['grace_days', 'Grace after a failed payment (days)'],
                                 ['card_grace_days', 'Days to add a card once the fee starts'],
+                                ['min_referrals', 'Referrals each team sends a month (0 = no minimum; never in restricted industries)'],
                                 ['release_days', 'Release an unpaid seat after (days)'],
                                 ['offer_hours', 'Time to claim an offered seat (hours)'],
                                 ['credit_sent', 'Credits for a referral sent and accepted'],

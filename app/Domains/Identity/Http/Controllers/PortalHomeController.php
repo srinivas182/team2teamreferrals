@@ -41,6 +41,13 @@ final class PortalHomeController
             'sharing' => \App\Domains\Billing\UsageFee::progress($team),
             // Once the team holds a seat: what it has sent and earned, its place this month, and refer-by-email.
             'habits' => $holds ? \App\Domains\Referrals\ReferralHabits::card($team, $user) : null,
+            // Each network's monthly referral minimum, and leads the team missed while it couldn't take them (60 days).
+            'minimum' => $holds ? \App\Domains\Referrals\ReferralMinimum::status($team) : [],
+            'missed' => $holds ? \Illuminate\Support\Facades\DB::table('missed_referrals as m')->join('seats as s', 's.id', '=', 'm.seat_id')->join('groups as g', 'g.id', '=', 's.group_id')
+                ->where('m.team_id', $team->id)->where('m.created_at', '>=', now()->subDays(60))->latest('m.id')->limit(50)
+                ->get(['m.client', 'm.reason', 'm.created_at', 's.territory_name', 'g.name as group'])
+                ->map(fn ($m) => ['client' => (string) $m->client, 'reason' => (string) ($m->reason ?? 'payment'), 'city' => (string) $m->territory_name, 'group' => (string) $m->group,
+                    'date' => \Carbon\CarbonImmutable::parse((string) $m->created_at)->toFormattedDateString()])->values() : [],
             'seo' => SeoData::private('Home')->toArray(),
         ]);
     }

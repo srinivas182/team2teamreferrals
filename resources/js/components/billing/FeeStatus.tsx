@@ -6,11 +6,11 @@ export type FeeSeat = {
     seat: string;
     group: string;
     fee: number;
-    reason: 'off' | 'small_group' | 'no_lead' | 'starts' | 'annual' | 'paying';
+    reason: 'off' | 'no_lead' | 'starts' | 'annual' | 'paying';
     freeUntil: string | null;
     startsOn: string | null;
     leadOn: string | null;
-    smallGroupTeams: number;
+    extended?: boolean;
     annual: boolean;
     cardNeeded?: boolean;
     cardPaused?: boolean;
@@ -33,14 +33,14 @@ export function feeMessage(s: FeeSeat): { title: string; detail: string; free: b
     switch (s.reason) {
         case 'off':
             return { title: '$0: free to use', detail: 'This network has no Platform Usage Fee.', free: true };
-        case 'small_group':
-            return { title: '$0 for now', detail: `Nobody pays while the network has fewer than ${s.smallGroupTeams} teams.`, free: true };
         case 'no_lead':
             return {
-                title: '$0 until your first lead',
-                detail: s.freeUntil
-                    ? `Free until at least ${s.freeUntil}, and after that until you accept your first lead here. Then ${money(s.fee)} a month.`
-                    : `You pay nothing until you accept your first lead here. Then ${money(s.fee)} a month.`,
+                title: s.extended ? `$0: ${s.freeUntil ? `extended to ${s.freeUntil}` : 'extended'}` : '$0 until your first lead',
+                detail: s.extended
+                    ? `No lead in your free days, so you have more free days, until ${s.freeUntil}. After that it stays free until you accept your first lead here. Then ${money(s.fee)} a month.`
+                    : s.freeUntil
+                      ? `Free until at least ${s.freeUntil}, and after that until you accept your first lead here. Then ${money(s.fee)} a month.`
+                      : `You pay nothing until you accept your first lead here. Then ${money(s.fee)} a month.`,
                 free: true,
             };
         case 'starts':

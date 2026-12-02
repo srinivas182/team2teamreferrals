@@ -4,6 +4,18 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 
 ## [Unreleased]
 
+### Monthly referral minimum, and the fee extension
+1. **Minimum referrals a month per network** (group setting, default 1 for every existing group; 0 = no minimum). Restricted (Tier B) networks never have one: a referral quota there could count as a thing of value for referrals (RESPA section 8). Counted: referrals a team sent in that network in the calendar month, not from the website and not found to be "not a real client". Checked from the first full month after a team takes a city (teams holding cities now: from next month).
+2. **Reminders** to the team owner and members while behind: on the 21st (email and app) and 2 days before the month ends (email, SMS and app).
+3. **On the 1st, a team that sent fewer becomes inactive in that network only** (other networks and its login are unaffected):
+   - referrals not yet accepted pass to the backup at once; accepted ones carry on;
+   - new leads go to the backup; senders see "[Team] is inactive in this network right now" (never the reason). With no backup, senders choose a nearby team or **Save and wait**, and are told with a "send now" link when someone can take the city (reactivated, a card added, a backup joins or a new team claims it);
+   - every lead it misses is listed on its dashboard with the reason, and it's told each time;
+   - its Platform Usage Fee in that network pauses (those days aren't billed) and resumes when reactivated;
+   - it can still send referrals.
+4. **Group owners and admin** see teams behind this month and inactive teams (with missed leads) on the group's Referrals page, and **reactivate** (checked again from the next full month) or **release the cities** so another team can claim them.
+5. **Platform Usage Fee:** the small-group exemption is gone: every network charges the same way. New **extension**: a team with no accepted lead by the end of its free days gets 30 more free days (group setting); a lead accepted in them starts the fee when they end, and after that it stays free until the first accepted lead. Teams are told when the extension starts. A city whose team is inactive in the network isn't asked for a card.
+
 ### Referral fee statements and payment tracking
 1. **Statement by email at closing.** When a Won close is confirmed, the fee statement (PDF) is emailed to both team owners and, in real estate, both brokers, besides the in-app notices.
 2. **Real estate fees are brokerage to brokerage** on the statement: the receiving brokerage pays the referring brokerage (each with its broker and the team it's for).

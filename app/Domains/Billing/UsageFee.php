@@ -17,9 +17,10 @@ use Illuminate\Support\Facades\DB;
  *
  *  - Joining is free and needs no card.
  *  - Nothing is charged until the team accepts its first lead in that city, and never during its free days (default 60).
+ *    A team with no accepted lead by the end of its free days gets an extension (default 30 days): a lead accepted
+ *    during it starts the fee when it ends. After that it stays free until the first accepted lead.
  *  - From then on the fee is flat every month (billed monthly in arrears, by the day for a part month), whatever
  *    happens with referrals. Yearly, multi-city and founding prices still apply.
- *  - While a group has fewer teams than its small-group number, nobody in it pays.
  *
  * A card is asked for when the first lead arrives. Once the fee has started, a city with no card on file gets the
  * group's card days (default 7, with a reminder every 2 days) and then stops getting new leads, which go to its
@@ -31,7 +32,7 @@ use Illuminate\Support\Facades\DB;
  */
 final class UsageFee
 {
-    public const DEFAULTS = ['usage_fee' => true, 'fee' => 149, 'founding' => 149, 'free_days' => 60, 'small_group_teams' => 5];
+    public const DEFAULTS = ['usage_fee' => true, 'fee' => 149, 'founding' => 149, 'free_days' => 60, 'extension_days' => 30];
 
     public const CARD_REMIND_EVERY = 2;
 
@@ -48,8 +49,8 @@ final class UsageFee
     /** The fee is due on this seat (started, charged in its network) and there's no card to take it from. */
     public static function needsCard(Seat $seat): bool
     {
-        return $seat->primary_team_id !== null && $seat->fee_starts_on !== null && ! $seat->fee_starts_on->isFuture() && self::settings($seat->group)['on']
-            && ! self::smallGroup($seat->group) && app(\App\Domains\Platform\Payments\Stripe::class)->connected() && ! self::hasCard($seat);
+        return $seat->primary_team_id !== null && $seat->referral_paused_at === null && $seat->fee_starts_on !== null && ! $seat->fee_starts_on->isFuture() && self::settings($seat->group)['on']
+            && app(\App\Domains\Platform\Payments\Stripe::class)->connected() && ! self::hasCard($seat);
     }
 
     /**
@@ -116,6 +117,7 @@ final class UsageFee
         $seat->forceFill(['card_paused_at' => null])->save();
         DB::table('seat_events')->insert(['seat_id' => $seat->id, 'team_id' => $seat->primary_team_id, 'event' => 'card_resumed', 'meta' => null, 'actor_id' => null, 'created_at' => now()]);
         $this->tell($seat, "Leads for {$seat->territory_name} are back on", 'Thanks for adding a card. New leads for this city come to your team again.');
+        app(\App\Domains\Network\Seats\SeatWaits::class)->open($seat);
     }
 
     private function tell(Seat $seat, string $headline, string $body): void
@@ -133,7 +135,7 @@ final class UsageFee
     /**
      * A group's fee settings, with defaults for anything not set (and an older monthly trial read as days).
      *
-     * @return array{on: bool, fee: int, founding: int, free_days: int, small_group_teams: int}
+     * @return array{on: bool, fee: int, founding: int, free_days: int, extension_days: int}
      */
     public static function settings(Group $group): array
     {
@@ -142,7 +144,7 @@ final class UsageFee
 
         return ['on' => (bool) ($p['usage_fee'] ?? self::DEFAULTS['usage_fee']), 'fee' => (int) ($p['seat_price'] ?? self::DEFAULTS['fee']),
             'founding' => (int) ($p['founding_price'] ?? self::DEFAULTS['founding']), 'free_days' => max(0, $free),
-            'small_group_teams' => max(0, (int) ($p['small_group_teams'] ?? self::DEFAULTS['small_group_teams']))];
+            'extension_days' => max(0, (int) ($p['extension_days'] ?? self::DEFAULTS['extension_days']))];
     }
 
     /** The rule teams see before they join (kept in step with feeRuleText in resources/js/lib/utils.ts). */
@@ -153,7 +155,9 @@ final class UsageFee
             return 'Free to use: this network has no Platform Usage Fee.';
         }
 
-        return "Free to join, no card needed. Your first {$s['free_days']} days are free, and you pay nothing until you accept your first lead in your city. After that the Platform Usage Fee is \${$s['fee']} a month per city.";
+        $ext = $s['extension_days'] > 0 ? " No lead in that time? You get {$s['extension_days']} more free days." : '';
+
+        return "Free to join, no card needed. Your first {$s['free_days']} days are free, and you pay nothing until you accept your first lead in your city.{$ext} After that the Platform Usage Fee is \${$s['fee']} a month per city.";
     }
 
     /** Teams holding a seat in the group. */
@@ -162,12 +166,39 @@ final class UsageFee
         return (int) DB::table('seats')->where('group_id', $group->id)->whereNotNull('primary_team_id')->distinct()->count('primary_team_id');
     }
 
-    /** While a group is still small, nobody in it pays. */
-    public static function smallGroup(Group $group): bool
+    /** Daily: tell teams whose free days just ended with no accepted lead that they have the extension. */
+    public function extensionCheck(): void
     {
-        $min = self::settings($group)['small_group_teams'];
+        foreach (Seat::query()->with(['group.industry', 'primary.leader'])->whereNotNull('primary_team_id')->whereNull('fee_lead_at')->whereNotNull('trial_ends_at')
+            ->where('trial_ends_at', '<=', now())->where('trial_ends_at', '>', now()->subDays(3))->whereHas('group', fn ($q) => $q->where('is_sandbox', false))->get() as $seat) {
+            $s = self::settings($seat->group);
+            $until = self::freeUntil($seat);
+            if (! $s['on'] || $s['extension_days'] === 0 || $until === null || ! $until->isFuture()
+                || DB::table('billing_notices')->insertOrIgnore(['seat_id' => $seat->id, 'kind' => 'extension_'.$until->format('Ymd'), 'sent_at' => now()]) !== 1) {
+                continue;
+            }
+            $this->tell($seat, "{$s['extension_days']} more free days in {$seat->territory_name}", "Your free days in {$seat->territory_name} are over and you haven’t accepted a lead there yet, so you have {$s['extension_days']} more free days, until ".$until->subDay()->toFormattedDateString().'. You still pay nothing until you accept your first lead.');
+        }
+    }
 
-        return $min > 0 && self::teamsIn($group) < $min;
+    /**
+     * The first day the fee could start for a seat with no accepted lead yet: the end of its free days or, once those
+     * have passed with no lead, the end of its extension (a lead accepted after that starts the fee that day).
+     */
+    public static function freeUntil(Seat $seat): ?CarbonImmutable
+    {
+        if ($seat->trial_ends_at === null) {
+            return null;
+        }
+        $trial = CarbonImmutable::parse($seat->trial_ends_at)->startOfDay();
+
+        return $trial->isFuture() ? $trial : $trial->addDays(self::settings($seat->group)['extension_days']);
+    }
+
+    /** Whether the seat is in its extension: free days over, no accepted lead yet, extension still running. */
+    public static function extended(Seat $seat): bool
+    {
+        return $seat->fee_lead_at === null && $seat->trial_ends_at !== null && ! $seat->trial_ends_at->isFuture() && (self::freeUntil($seat)?->isFuture() ?? false);
     }
 
     /** The seat's monthly fee in dollars (the founding price for founding seats). */
@@ -188,11 +219,11 @@ final class UsageFee
         if ($seat === null || $seat->primary_team_id === null || (int) $seat->primary_team_id !== (int) $ref->receiver_team_id || $seat->fee_lead_at !== null || $seat->group->is_sandbox) {
             return;
         }
-        $freeUntil = $seat->trial_ends_at !== null ? CarbonImmutable::parse($seat->trial_ends_at)->startOfDay() : null;
+        $freeUntil = self::freeUntil($seat);
         $starts = $freeUntil !== null && $freeUntil->isFuture() ? $freeUntil : CarbonImmutable::today();
         $won = Seat::query()->whereKey($seat->id)->whereNull('fee_lead_at')->update(['fee_lead_at' => now(), 'fee_starts_on' => $starts->toDateString()]);
         $s = self::settings($seat->group);
-        if ($won !== 1 || ! $s['on'] || self::smallGroup($seat->group)) {
+        if ($won !== 1 || ! $s['on']) {
             return;
         }
         $team = $seat->primary;
@@ -216,23 +247,23 @@ final class UsageFee
     /**
      * Where one seat stands today.
      *
-     * reason: off (no fee in this network), small_group, no_lead (free until the first lead), starts (lead in, fee
+     * reason: off (no fee in this network), no_lead (free until the first lead), starts (lead in, fee
      * starts on startsOn), annual, paying.
      *
      * cardMissing: the fee has started or is about to and there's no card yet (payments on); cardNeeded: it has
      * started with no card; cardPaused: new leads have stopped for that reason.
      *
-     * @return array{group: string, fee: int, reason: string, freeUntil: ?string, startsOn: ?string, leadOn: ?string, smallGroupTeams: int, annual: bool, cardNeeded: bool, cardPaused: bool, cardBy: ?string, cardMissing: bool}
+     * @return array{group: string, fee: int, reason: string, freeUntil: ?string, startsOn: ?string, leadOn: ?string, extended: bool, annual: bool, cardNeeded: bool, cardPaused: bool, cardBy: ?string, cardMissing: bool}
      */
     public static function seatStatus(Seat $seat): array
     {
         $s = self::settings($seat->group);
-        $free = $seat->trial_ends_at !== null && $seat->trial_ends_at->isFuture() ? CarbonImmutable::parse($seat->trial_ends_at)->startOfDay()->subDay() : null;
+        $until = $seat->fee_lead_at === null ? self::freeUntil($seat) : ($seat->trial_ends_at !== null ? CarbonImmutable::parse($seat->trial_ends_at)->startOfDay() : null);
+        $free = $until !== null && $until->isFuture() ? $until->subDay() : null;
         $starts = $seat->fee_starts_on !== null ? CarbonImmutable::parse($seat->fee_starts_on) : null;
         $annual = $seat->billing_cycle === 'annual';
         $reason = match (true) {
             ! $s['on'] => 'off',
-            self::smallGroup($seat->group) => 'small_group',
             $starts === null => 'no_lead',
             $starts->isFuture() => 'starts',
             $annual => 'annual',
@@ -240,7 +271,7 @@ final class UsageFee
         };
 
         return ['group' => $seat->group->name, 'fee' => self::monthly($seat), 'reason' => $reason, 'freeUntil' => $free?->toFormattedDateString(),
-            'startsOn' => $starts?->toFormattedDateString(), 'leadOn' => $seat->fee_lead_at?->toFormattedDateString(), 'smallGroupTeams' => $s['small_group_teams'], 'annual' => $annual,
+            'startsOn' => $starts?->toFormattedDateString(), 'leadOn' => $seat->fee_lead_at?->toFormattedDateString(), 'extended' => self::extended($seat), 'annual' => $annual,
             'cardNeeded' => $needs = in_array($reason, ['paying', 'annual'], true) && self::needsCard($seat), 'cardPaused' => $needs && $seat->card_paused_at !== null,
             'cardBy' => $needs && $starts !== null && $seat->card_paused_at === null ? $starts->addDays((int) $seat->group->rule('card_grace_days'))->toFormattedDateString() : null,
             'cardMissing' => $needs || ($reason === 'starts' && app(\App\Domains\Platform\Payments\Stripe::class)->connected() && ! self::hasCard($seat))];
