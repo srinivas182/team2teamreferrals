@@ -28,7 +28,7 @@ final class LaunchResetCommand extends Command
     public const KEEP = [
         'migrations', 'settings', 'roles', 'permissions', 'role_has_permissions', 'menus', 'redirects', 'gone_urls',
         'states', 'counties', 'cities', 'city_aliases', 'metros', 'county_metro',
-        'industries', 'industry_content', 'industry_licensing', 'industry_pairings', 'industry_templates', 'agreement_state_addenda', 'referral_forms',
+        'industries', 'industry_content', 'industry_licensing', 'industry_pairings', 'industry_templates', 'agreement_state_addenda',
         'groups', 'group_cities', 'group_message_wording', 'group_scheduled_changes', 'coupons', 'training_modules',
         'cms_pages', 'cms_page_versions', 'posts', 'blog_categories', 'help_articles', 'help_categories', 'support_macros',
         'notification_templates', 'campaigns', 'campaign_steps', 'ai_prompts', 'ally_evals', 'aeo_questions', 'partner_categories',
@@ -52,7 +52,7 @@ final class LaunchResetCommand extends Command
         'companies', 'company_invites', 'consumer_requests', 'contact_messages', 'coupon_redemptions', 'credit_ledger', 'dashboard_views',
         'demo_records', 'event_rsvps', 'events', 'failed_jobs', 'feed_comments', 'feed_posts', 'feed_reactions', 'feed_reports',
         'group_insights', 'help_feedback', 'help_searches', 'inbound_emails', 'intake_messages', 'integration_mappings', 'integrations',
-        'invite_signups', 'invoices', 'job_batches', 'missed_referrals', 'quality_reviews', 'team_report_sends', 'team_brokerages', 'jobs', 'leaderboard_snapshots', 'media', 'member_badges', 'message_deliveries',
+        'invite_signups', 'invoices', 'job_batches', 'missed_referrals', 'quality_reviews', 'team_report_sends', 'team_brokerages', 'brokerages', 'brokerage_forms', 'form_requests', 'jobs', 'leaderboard_snapshots', 'media', 'member_badges', 'message_deliveries',
         'notification_outbox', 'notifications', 'nurture_touchpoints', 'onboarding_nudges', 'owner_checkins', 'owner_reward_seats',
         'partner_endorsements', 'partner_enquiries', 'partner_listings', 'partner_shares', 'partner_stats', 'partners',
         'password_reset_tokens', 'profile_leads', 'profile_stats', 'prospect_activities', 'prospect_tasks', 'prospect_views', 'prospects',

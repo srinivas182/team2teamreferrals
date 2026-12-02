@@ -97,7 +97,7 @@ final class Brokers
     /** The team has had a broker approve it before (so a brokerage change doesn't release its cities). */
     public static function everApproved(Team $team): bool
     {
-        return DB::table('team_brokerages')->where('team_id', $team->id)->whereIn('status', ['approved', 'replaced'])->whereNotNull('signed_name')->exists();
+        return DB::table('team_brokerages')->where('team_id', $team->id)->whereIn('status', ['approved', 'replaced', 'withdrawn'])->whereNotNull('signed_name')->exists();
     }
 
     /**
@@ -121,6 +121,12 @@ final class Brokers
             return (int) DB::table('team_brokerages')->insertGetId([...$data, 'license_state' => strtoupper($data['license_state']), 'team_id' => $team->id, 'status' => 'draft',
                 'entered_by' => $actor?->id, 'created_at' => now(), 'updated_at' => now()]);
         });
+        // The broker's account (one per broker email), welcomed now with a link to set a password and give their form.
+        [$brokerage, $newAccount] = Brokerages::ensure($data);
+        DB::table('team_brokerages')->where('id', $id)->update(['brokerage_id' => $brokerage->id]);
+        if (! $same) {
+            Brokerages::welcome($brokerage, $team, $newAccount);
+        }
         // A brokerage change: tell the broker the team had before that it has moved.
         if ($old !== null && $old->status === 'approved' && ! $same) {
             Mail::to((string) $old->broker_email)->queue(new BrokerMovedMail($team->name, (string) $old->broker_name, (string) $old->brokerage_name, $data['brokerage_name']));
@@ -176,6 +182,46 @@ final class Brokers
     {
         $row = self::byToken($token);
         abort_if($row === null || $row->status !== 'pending' || now()->gte((string) $row->expires_at), 410, 'This link has expired or was already used.');
+
+        return $this->approveRow($row, $typedName, $ip, $device);
+    }
+
+    /**
+     * From the broker office: approve one of the brokerage's teams (waiting for approval, or given but not yet sent),
+     * decline it, or withdraw an approval (the team's referrals then pause, as for a team waiting for its broker).
+     */
+    public function office(User $broker, int $rowId, string $action, string $text, string $ip, string $device): Team
+    {
+        $b = Brokerages::forUser($broker);
+        $row = DB::table('team_brokerages')->where('id', $rowId)->first();
+        abort_if($b === null || $row === null || (int) $row->brokerage_id !== (int) $b->id, 404);
+        abort_unless(DB::table('team_brokerages')->where('team_id', $row->team_id)->max('id') == $row->id, 410, 'This team has given a different brokerage since.');
+        $open = in_array($row->status, ['draft', 'pending', 'expired'], true);
+        $team = match (true) {
+            $action === 'approve' && $open => $this->approveRow($row, $text, $ip, $device),
+            $action === 'decline' && $open => $this->declineRow($row, $text),
+            $action === 'withdraw' && $row->status === 'approved' => $this->withdrawRow($row, $text),
+            default => abort(422, 'That isn’t possible for this team now.'),
+        };
+
+        return $team;
+    }
+
+    private function withdrawRow(stdClass $row, string $reason): Team
+    {
+        DB::table('team_brokerages')->where('id', $row->id)->update(['status' => 'withdrawn', 'token_hash' => null, 'decided_at' => now(), 'decline_reason' => $reason, 'updated_at' => now()]);
+        $team = Team::query()->findOrFail((int) $row->team_id);
+        $this->tellTeam($team, 'Your broker withdrew their approval', "{$row->broker_name} ({$row->brokerage_name}) withdrew their approval of your team: “{$reason}”. New referrals pause until a broker approves your team again. Referrals you already accepted carry on.");
+        foreach ($this->groupsOf($team) as $group) {
+            $this->tellOwners($group, 'A broker withdrew a team’s approval', "{$row->broker_name} ({$row->brokerage_name}) withdrew their approval of {$team->name}: “{$reason}”.");
+        }
+        activity('team')->performedOn($team)->event('broker-withdrew')->withProperties(['brokerage' => $row->brokerage_name, 'reason' => $reason])->log("Broker {$row->broker_name} withdrew approval of {$team->name}");
+
+        return $team;
+    }
+
+    private function approveRow(stdClass $row, string $typedName, string $ip, string $device): Team
+    {
         DB::table('team_brokerages')->where('id', $row->id)->update(['status' => 'approved', 'token_hash' => null, 'decided_at' => now(), 'signed_name' => $typedName,
             'agreement_version' => PlatformTerms::VERSION, 'agreement_hash' => PlatformTerms::hash((string) $row->brokerage_name),
             'signed_ip' => $ip, 'signed_device' => mb_substr($device, 0, 255), 'updated_at' => now()]);
@@ -193,6 +239,12 @@ final class Brokers
     {
         $row = self::byToken($token);
         abort_if($row === null || $row->status !== 'pending' || now()->gte((string) $row->expires_at), 410, 'This link has expired or was already used.');
+
+        return $this->declineRow($row, $reason);
+    }
+
+    private function declineRow(stdClass $row, string $reason): Team
+    {
         DB::table('team_brokerages')->where('id', $row->id)->update(['status' => 'declined', 'token_hash' => null, 'decided_at' => now(), 'decline_reason' => $reason, 'updated_at' => now()]);
         $team = Team::query()->findOrFail((int) $row->team_id);
         $this->tellTeam($team, 'Your broker didn’t approve your team', "{$row->broker_name} ({$row->brokerage_name}) declined: “{$reason}”. Check the details on your Brokerage page, or give a different brokerage.");

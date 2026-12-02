@@ -4,6 +4,16 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 
 ## [Unreleased]
 
+### Brokerage accounts, each brokerage's own referral form, and the broker office
+1. **One referral form per brokerage.** Real estate agreements are signed on the receiving team's brokerage's own form (versioned). State and city forms are gone, and admin no longer uploads forms: Admin → Referral forms is now a read-only list of brokerages, their broker, teams, form and how many teams are waiting, filtered to those with no form. Brokers' existing forms move to their brokerage.
+2. **Broker accounts on apply.** When a team gives its brokerage, the broker gets an account (one per broker email; later teams naming the same broker join the same brokerage) and a welcome email at once, with a link to set a password. Brokers who aren't on a team sign in to their broker office.
+3. **Broker office** (/broker/office): their teams (approve, decline, or withdraw an approval with a reason; new referrals to a withdrawn team pause), referrals their teams sent and received, agreements waiting for their countersignature (countersign, reject, or give a revised form, as from the email link, which still works), every signed agreement with its PDF and form, referral fees between their teams and others, and their referral form (upload, replace, history). The first visit opens on the form while there isn't one.
+4. **Teams can always claim cities.** A team whose brokerage has no form yet can't be sent referrals: the send page says "Referral form isn't in place yet" and offers **Notify and save**, which saves the referral as a draft and tells the receiving team's owner (in the app) and its broker (email). When the form is uploaded, everyone waiting is told and can send from their saved draft. The team's Brokerage page shows how many teams are waiting.
+5. **Who uploads:** the broker (office, approval page, or a revised form on one referral) or the team owner (Brokerage page). When a team owner uploads it, the broker is told and can replace it; the broker still countersigns every agreement. Uploading the form at approval is recommended, not required.
+6. **Reminders:** brokerages with teams but no form are reminded weekly (broker by email, team owners in the app), with the number of teams waiting.
+7. If a referral passes to a backup whose brokerage has no form, its agreement waits ("no form"), the backup is asked for the form, and the agreement is redone once it's uploaded.
+8. Demo real estate teams get a demo brokerage with a sample form.
+
 ### Real estate referral agreements on the local broker's form, countersigned by both brokers
 1. **Referral forms** (Admin → Referral forms): the form a local broker uses, for a state or one city (a city's own form wins), per real estate network, versioned. One list of every state, with which are open and which have teams waiting for a form; upload or replace in one step (PDF), retire, download.
    - Brokers give their form when they approve a team, if that state has none (required then).

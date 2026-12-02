@@ -146,15 +146,16 @@ final class DemoWorkspace
                 // created it, so a reset deletes only demo-created seats and releases any that existed before.
                 $before = DB::table('seats')->where('group_id', $g->id)->pluck('id')->all();
                 if ($g->industry->needs_broker) {
-                    // Demo teams come with their broker's approval already on file (no email is sent).
-                    DB::table('team_brokerages')->insert(['team_id' => $team->id, 'brokerage_name' => $brand.' Realty', 'broker_name' => 'Demo Broker', 'broker_email' => 'broker'.$team->id.'@example.invalid',
-                        'broker_license' => 'DEMO-B'.$team->id, 'license_state' => (string) DB::table('states')->where('id', $city->state_id)->value('code'), 'status' => 'approved',
-                        'decided_at' => now(), 'signed_name' => 'Demo Broker', 'agreement_version' => \App\Domains\Network\Brokers\PlatformTerms::VERSION, 'created_at' => now(), 'updated_at' => now()]);
-                    // And a sample referral form for their state, so its cities are open for referrals in the demo.
+                    // Demo teams come with their broker's approval already on file (no account, no email: .invalid address),
+                    // and a sample referral form for the brokerage, so they can receive referrals in the demo.
                     $code = (string) DB::table('states')->where('id', $city->state_id)->value('code');
-                    if (! DB::table('referral_forms')->where(['industry_id' => $g->industry_id, 'state_code' => $code, 'status' => 'active'])->whereNull('city_id')->exists()) {
-                        $reg('referral_form', self::sampleForm($g->industry_id, $code, $brand.' Realty'));
-                    }
+                    $brokerageId = (int) DB::table('brokerages')->insertGetId(['name' => $brand.' Realty', 'broker_name' => 'Demo Broker', 'broker_email' => 'broker'.$team->id.'@example.invalid',
+                        'broker_license' => 'DEMO-B'.$team->id, 'license_state' => $code, 'created_at' => now(), 'updated_at' => now()]);
+                    $reg('brokerage', $brokerageId);
+                    DB::table('team_brokerages')->insert(['team_id' => $team->id, 'brokerage_id' => $brokerageId, 'brokerage_name' => $brand.' Realty', 'broker_name' => 'Demo Broker', 'broker_email' => 'broker'.$team->id.'@example.invalid',
+                        'broker_license' => 'DEMO-B'.$team->id, 'license_state' => $code, 'status' => 'approved',
+                        'decided_at' => now(), 'signed_name' => 'Demo Broker', 'agreement_version' => \App\Domains\Network\Brokers\PlatformTerms::VERSION, 'created_at' => now(), 'updated_at' => now()]);
+                    self::sampleForm($brokerageId, $brand.' Realty');
                 }
                 $seats->approve($seats->apply($g, $team, $city, 'DEMO-'.$team->id, null), null);
                 $seatId = (int) DB::table('seats')->where(['group_id' => $g->id, 'primary_team_id' => $team->id])->value('id');
@@ -271,16 +272,11 @@ final class DemoWorkspace
     }
 
     /** Remove exactly the demo records (and anything that hangs off them). Returns how many demo records were removed. */
-    /** A sample referral form for a demo state (a one-page PDF, clearly marked as a demo). */
-    private static function sampleForm(int $industryId, string $state, string $brokerage): int
+    /** A sample referral form for a demo brokerage (a one-page PDF, clearly marked as a demo). */
+    private static function sampleForm(int $brokerageId, string $brokerage): void
     {
-        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadHTML('<h1>Sample referral form</h1><p>'.e($brokerage).' · '.e($state).'</p><p>This is a demo form. Real cities use the form a local broker gives.</p>')->output();
-        $hash = hash('sha256', $pdf);
-        $path = 'referral-forms/demo/'.strtolower($state).'-'.$industryId.'.pdf';
-        \Illuminate\Support\Facades\Storage::disk('private')->put($path, $pdf);
-
-        return (int) DB::table('referral_forms')->insertGetId(['industry_id' => $industryId, 'state_code' => $state, 'city_id' => null, 'version' => 1, 'brokerage_name' => $brokerage,
-            'provided_by' => 'Demo Broker', 'file_path' => $path, 'file_name' => 'sample-referral-form.pdf', 'file_hash' => $hash, 'status' => 'active', 'source' => 'admin', 'created_at' => now(), 'updated_at' => now()]);
+        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadHTML('<h1>Sample referral form</h1><p>'.e($brokerage).'</p><p>This is a demo form. Real brokerages upload their own.</p>')->output();
+        app(\App\Domains\Network\Brokers\BrokerageForms::class)->storeBytes($brokerageId, $pdf, 'sample-referral-form.pdf', 'demo', null);
     }
 
     /** Real estate demo referrals are signed like real ones (brokers at .invalid addresses get no email). */
@@ -304,12 +300,12 @@ final class DemoWorkspace
             return 0;
         }
         $ids = fn (string $type) => DB::table('demo_records')->where('type', $type)->pluck('ref_id')->all();
-        [$users, $teams, $refs, $posts, $events, $forms] = [$ids('user'), $ids('team'), $ids('referral'), $ids('post'), $ids('event'), $ids('referral_form')];
+        [$users, $teams, $refs, $posts, $events, $brokerages] = [$ids('user'), $ids('team'), $ids('referral'), $ids('post'), $ids('event'), $ids('brokerage')];
         // Only seats the demo created are deleted; seats that existed before are released, never deleted.
         $seats = DB::table('demo_records')->where(['type' => 'seat', 'extra_id' => 1])->pluck('ref_id')->all();
         $existing = DB::table('demo_records')->where(['type' => 'seat', 'extra_id' => 0])->pluck('ref_id')->all();
         $n = DB::table('demo_records')->count();
-        DB::transaction(function () use ($users, $teams, $refs, $seats, $existing, $posts, $events, $forms) {
+        DB::transaction(function () use ($users, $teams, $refs, $seats, $existing, $posts, $events, $brokerages) {
             $tables = array_map(fn ($t) => (string) $t['name'], Schema::getTables());
             $delete = function (array $columns, array $values, array $skip = []) use ($tables) {
                 if ($values === []) {
@@ -341,7 +337,8 @@ final class DemoWorkspace
             DB::table('teams')->whereIn('id', $teams)->delete();
             $delete(['user_id', 'owner_id', 'leader_id', 'created_by', 'actor_id', 'causer_id'], $users, ['users']);
             DB::table('users')->whereIn('id', $users)->delete();
-            DB::table('referral_forms')->whereIn('id', $forms)->delete();
+            DB::table('brokerage_forms')->whereIn('brokerage_id', $brokerages)->delete();
+            DB::table('brokerages')->whereIn('id', $brokerages)->delete();
             DB::table('demo_records')->delete();
         });
 

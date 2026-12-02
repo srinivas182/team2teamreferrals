@@ -74,7 +74,7 @@ final class BrokerAgreementController
 
     public function revise(Request $request, string $token): RedirectResponse
     {
-        $v = $request->validate(['signed_name' => ['required', 'string', 'max:160'], 'consent' => ['accepted'], 'form' => ['required', ...ReferralForms::fileRules()]], [
+        $v = $request->validate(['signed_name' => ['required', 'string', 'max:160'], 'consent' => ['accepted'], 'form' => ['required', ...BrokerageForms::fileRules()]], [
             'signed_name.required' => 'Type your full name to sign.', 'consent.accepted' => 'Tick the box to agree to sign electronically.', 'form.required' => 'Choose your referral form (PDF).',
         ]);
         $file = $request->file('form');

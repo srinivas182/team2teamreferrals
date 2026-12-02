@@ -23,12 +23,12 @@ type Props = {
     terms: { company: string; approved: boolean };
     agreement: { title: string; text: string }[];
     version: string;
-    formsNeeded?: string[];
+    needsForm?: boolean;
     seo: Seo;
 };
 
 /** The broker's page from the email: the team, the Platform Terms, then approve (typed signature) or decline. */
-export default function BrokerApproval({ token, request: r, terms, agreement, version, formsNeeded = [], seo }: Props) {
+export default function BrokerApproval({ token, request: r, terms, agreement, version, needsForm = false, seo }: Props) {
     const { flash } = usePage<{ flash?: { status?: string } }>().props;
     const [declining, setDeclining] = useState(false);
     const sign = useForm<{ signed_name: string; consent: boolean; form: File | null }>({ signed_name: '', consent: false, form: null });
@@ -134,10 +134,10 @@ export default function BrokerApproval({ token, request: r, terms, agreement, ve
                                         sign.post(`/broker/${token}/approve`, { preserveScroll: true, forceFormData: true });
                                     }}
                                 >
-                                    {formsNeeded.length > 0 && (
+                                    {needsForm && (
                                         <Field
-                                            label={`Your brokerage’s referral form for ${formsNeeded.join(', ')} (PDF)`}
-                                            hint="Referrals into your agents’ city are signed on your own local form. You can update it any time by emailing us."
+                                            label="Your brokerage’s referral form (PDF, recommended)"
+                                            hint="Referrals to your teams are signed on your own referral form, and they can’t receive referrals until it’s in place. You can also upload or replace it later in your broker office."
                                             error={sign.errors.form}
                                         >
                                             <Input

@@ -112,8 +112,8 @@ final class Referrals
         if ($route['team']->id === $team->id) {
             throw ValidationException::withMessages(['city_id' => 'That’s your own territory.']);
         }
-        // Real estate: referrals are signed on the receiving city's own form, so a city without one isn't open yet.
-        BrokerAgreements::mustBeOpen($group, $route['seat']);
+        // Real estate: referrals are signed on the receiving team's brokerage form; without one the sender saves and asks for it.
+        BrokerAgreements::requireForm($group, $route['team']);
         if (! $confirmDuplicate && ($phone || $email) && Referral::query()->where('group_id', $group->id)->where('created_at', '>', now()->subDays(self::DUPLICATE_DAYS))
             ->where(fn ($q) => $q->when($phone, fn ($q) => $q->orWhere('client_phone', $phone))->when($email, fn ($q) => $q->orWhere('client_email', $email)))->exists()) {
             return ['referral' => null, 'duplicate' => true];

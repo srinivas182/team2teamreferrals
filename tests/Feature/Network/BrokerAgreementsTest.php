@@ -4,8 +4,9 @@ use App\Domains\Identity\Authorization\Permissions;
 use App\Domains\Identity\Models\User;
 use App\Domains\Messaging\InAppNotification;
 use App\Domains\Messaging\Push\PushSender;
+use App\Domains\Network\Brokers\BrokerageForms;
 use App\Domains\Network\Brokers\BrokerApprovalMail;
-use App\Domains\Network\Brokers\ReferralForms;
+use App\Domains\Network\Brokers\BrokerNoticeMail;
 use App\Domains\Network\Groups\Models\Group;
 use App\Domains\Network\Industries\Templates\IndustryTemplates;
 use App\Domains\Network\Locations\Models\City;
@@ -73,45 +74,128 @@ beforeEach(function () {
     $this->brokerLink = fn (string $email) => (string) str(Mail::queued(BrokerAgreementMail::class, fn ($m) => $m->hasTo($email))->last()->link)->after('/broker/agreement/');
 });
 
-it('takes each broker’s local form when they approve a team, and keeps a city closed until its state has one', function () {
-    // Both brokers gave their form: Utah and Texas are open, in every real estate network.
-    expect(DB::table('referral_forms')->where(['state_code' => 'TX', 'status' => 'active', 'source' => 'broker'])->count())->toBe(count(ReferralForms::industries()))
-        ->and(DB::table('referral_forms')->where(['state_code' => 'UT', 'brokerage_name' => 'Red Rock Realty'])->exists())->toBeTrue();
-    // A broker in a state with no form must give one to approve.
-    DB::table('referral_forms')->where('state_code', 'TX')->update(['status' => 'retired']);
+it('makes a broker account when a team applies, welcomes the broker at once, and keeps one brokerage per broker email', function () {
+    $b = DB::table('brokerages')->where('broker_email', 'ana@bayou.example')->first();
+    expect($b->name)->toBe('Bayou Realty')->and($b->user_id)->not->toBeNull()
+        ->and(DB::table('team_brokerages')->where('team_id', $this->receiver->id)->value('brokerage_id'))->toBe($b->id);
+    Mail::assertQueued(BrokerNoticeMail::class, fn ($m) => $m->hasTo('ana@bayou.example') && $m->button === 'Set your password' && str_contains($m->link, '/reset-password/'));
+    // A second team naming the same broker (any case) joins the same brokerage; the broker is told, with no new account.
     $team = tap(Team::forLeader(User::factory()->create()))->update(['name' => 'Austin Homes']);
-    $this->actingAs($team->leader)->post("/app/groups/{$this->g->slug}/apply", ['city_id' => $this->cities[2]->id, 'brokerage_name' => 'Hill Country Realty', 'broker_name' => 'Sam Lee',
-        'broker_email' => 'sam@hill.example', 'broker_license' => 'TX-3', 'license_state' => 'TX'])->assertSessionHasNoErrors();
-    app(Seats::class)->approve((int) DB::table('seat_applications')->where('team_id', $team->id)->latest('id')->value('id'), $this->admin);
-    $token = (string) str(Mail::queued(BrokerApprovalMail::class)->last()->link)->after('/broker/');
+    $this->actingAs($team->leader)->post("/app/groups/{$this->g->slug}/apply", ['city_id' => $this->cities[2]->id, 'brokerage_name' => 'Bayou Realty', 'broker_name' => 'Ana Ruiz',
+        'broker_email' => 'ANA@bayou.example', 'broker_license' => 'TX-2', 'license_state' => 'TX'])->assertSessionHasNoErrors();
+    expect(DB::table('brokerages')->where('broker_email', 'ana@bayou.example')->count())->toBe(1)
+        ->and(DB::table('team_brokerages')->where('team_id', $team->id)->value('brokerage_id'))->toBe($b->id)
+        ->and(User::query()->where('email', 'ana@bayou.example')->count())->toBe(1);
+    Mail::assertQueued(BrokerNoticeMail::class, fn ($m) => $m->hasTo('ana@bayou.example') && $m->button === 'Open your broker office' && str_contains($m->lines[0], 'Austin Homes'));
+    // The broker signs in to their office (not the member portal).
+    $broker = User::query()->findOrFail($b->user_id);
     $this->post('/logout');
-    $this->get("/broker/{$token}")->assertInertia(fn ($p) => $p->where('formsNeeded', ['Texas']));
-    $this->post("/broker/{$token}/approve", ['signed_name' => 'Sam Lee', 'consent' => true])->assertSessionHasErrors('form');
-    // Meanwhile Houston (Texas) is closed for referrals.
-    $this->actingAs($this->sender->leader)->post('/app/send', ($this->payload)($this->cities[3], ['agreement_name' => 'J', 'agreement_consent' => true, 'agreement_hash' => str_repeat('a', 64)]))
-        ->assertSessionHasErrors('city_id');
-    expect(session('errors')->first('city_id'))->toContain('isn’t open for referrals yet');
+    $this->post('/login', ['email' => 'ana@bayou.example', 'password' => 'wrong'])->assertSessionHasErrors();
+    $broker->forceFill(['password' => 'Broker-pass-123!'])->save();
+    $this->post('/login', ['email' => 'ana@bayou.example', 'password' => 'Broker-pass-123!'])->assertRedirect('/broker/office');
+    $this->get('/broker/office')->assertOk()->assertInertia(fn ($p) => $p->component('broker/Office')->where('brokerage.name', 'Bayou Realty')
+        ->where('teams', fn ($t) => collect($t)->pluck('team')->sort()->values()->all() === ['Austin Homes', 'Bayou City Homes']));
+    // Someone who isn't a broker can't open it.
+    $this->post('/logout');
+    $this->actingAs($this->sender->leader)->get('/broker/office')->assertForbidden();
 });
 
-it('lets an admin upload a state or city form in one step, see which states are waiting, and retire one', function () {
-    DB::table('referral_forms')->where('state_code', 'TX')->update(['status' => 'retired']);
+it('asks for the form when the receiving brokerage has none, saves the referral, and tells the sender once it’s uploaded', function () {
+    DB::table('brokerage_forms')->delete();
+    // The send page says so; the agreement can't be read or sent.
+    $this->actingAs($this->sender->leader)->getJson("/app/send/preview?group={$this->g->slug}&city_id={$this->cities[3]->id}")->assertJsonPath('needsForm', true)->assertJsonPath('team', 'Bayou City Homes');
+    $this->getJson("/app/send/agreement?group={$this->g->slug}&city_id={$this->cities[3]->id}")->assertStatus(422)->assertJsonValidationErrors('no_form');
+    $this->post('/app/send', ($this->payload)($this->cities[3], ['agreement_name' => 'J', 'agreement_consent' => true, 'agreement_hash' => str_repeat('a', 64)]))->assertSessionHasErrors('no_form');
+    expect(Referral::query()->count())->toBe(0);
+    // Notify and save.
+    $this->post('/app/send/form-request', ['group' => $this->g->slug, 'city_id' => $this->cities[3]->id, 'answers' => ($this->payload)($this->cities[3])['answers'], 'notes' => 'Moving in June'])
+        ->assertRedirect('/app/drafts');
+    $draft = DB::table('referral_drafts')->where('user_id', $this->sender->leader->id)->latest('id')->first();
+    expect($draft->client_name)->toBe('Tom Brennan')->and($draft->status)->toBe('pending')
+        ->and(DB::table('form_requests')->where(['receiver_team_id' => $this->receiver->id, 'draft_id' => $draft->id])->whereNull('fulfilled_at')->exists())->toBeTrue();
+    Notification::assertSentTo($this->receiver->leader, InAppNotification::class, fn ($n) => str_contains($n->title, 'Red Rock Realty Team wants to send you a referral'));
+    Mail::assertQueued(BrokerNoticeMail::class, fn ($m) => $m->hasTo('ana@bayou.example') && $m->button === 'Upload your referral form' && str_contains(implode(' ', $m->lines), '1 team is waiting'));
+    // The receiving team sees who's waiting; the team owner uploads the form; the broker is told.
+    $this->actingAs($this->receiver->leader)->get('/app/brokerage')->assertInertia(fn ($p) => $p->where('waiting', 1)->where('form.name', null));
+    $this->post('/app/brokerage/form', ['form' => UploadedFile::fake()->create('x.docx', 10)])->assertSessionHasErrors('form');
+    $this->post('/app/brokerage/form', ['form' => pdfFile('bayou.pdf')])->assertSessionHas('status', 'form-uploaded');
+    Mail::assertQueued(BrokerNoticeMail::class, fn ($m) => $m->hasTo('ana@bayou.example') && str_contains($m->heading, 'A referral form was uploaded'));
+    expect(BrokerageForms::forTeam($this->receiver)->file_name)->toBe('bayou.pdf')->and(BrokerageForms::forTeam($this->receiver)->source)->toBe('team');
+    $this->get('/app/brokerage/form.pdf')->assertOk();
+    // The sender is told they can send now, from the saved draft.
+    Notification::assertSentTo($this->sender->leader, InAppNotification::class, fn ($n) => str_contains($n->title, 'referral form is in: send your referral') && str_contains((string) $n->url, '/app/send?draft='.$draft->ulid));
+    expect(DB::table('form_requests')->whereNull('fulfilled_at')->count())->toBe(0);
+    $this->actingAs($this->sender->leader)->get('/app/send?draft='.$draft->ulid)->assertInertia(fn ($p) => $p->where('prefill.answers.client_name', 'Tom Brennan'));
+    $r = ($this->send)($this->cities[3]);
+    expect(($this->ag)($r)->brokerage_form_id)->toBe(BrokerageForms::forTeam($this->receiver)->id);
+});
+
+it('reminds brokerages without a form every week, and shows admin which have none (read only)', function () {
+    DB::table('brokerage_forms')->delete();
+    Mail::fake();
+    Artisan::call('t2t:brokers:tick');
+    Mail::assertQueued(BrokerNoticeMail::class, fn ($m) => $m->hasTo('ana@bayou.example') && $m->button === 'Upload your referral form');
+    Notification::assertSentTo($this->receiver->leader, InAppNotification::class, fn ($n) => str_contains($n->title, 'Upload your brokerage’s referral form'));
+    $count = fn () => Mail::queued(BrokerNoticeMail::class, fn ($m) => $m->hasTo('ana@bayou.example'))->count();
+    $this->travel(3)->days();
+    Artisan::call('t2t:brokers:tick');
+    expect($count())->toBe(1);
+    $this->travel(5)->days();
+    Artisan::call('t2t:brokers:tick');
+    expect($count())->toBe(2);
+    // Admin sees the list; there's no upload.
     $this->actingAs($this->admin)->get('/admin/referral-forms')->assertOk()->assertInertia(fn ($p) => $p->component('admin/ReferralForms')
-        ->where('states', fn ($s) => collect($s)->firstWhere('code', 'TX')['teams'] === 1 && collect($s)->firstWhere('code', 'TX')['forms'] === [])
-        ->where('cities', fn ($c) => collect($c)->contains('state', 'TX')));
-    $this->post('/admin/referral-forms', ['state' => 'TX', 'brokerage' => 'Texas REALTORS form', 'industries' => ReferralForms::industries(), 'file' => UploadedFile::fake()->create('x.docx', 10)])
-        ->assertSessionHasErrors('file');
-    $this->post('/admin/referral-forms', ['state' => 'TX', 'brokerage' => 'Texas REALTORS form', 'industries' => ReferralForms::industries(), 'file' => pdfFile('tx.pdf')])
-        ->assertSessionHas('status', 'referral-form-uploaded');
-    $this->post('/admin/referral-forms', ['state' => 'TX', 'city_id' => $this->cities[3]->id, 'brokerage' => 'Houston Board form', 'industries' => ReferralForms::industries(), 'file' => pdfFile('hou.pdf')])
-        ->assertSessionHas('status', 'referral-form-uploaded');
-    $this->post('/admin/referral-forms', ['state' => 'UT', 'city_id' => $this->cities[3]->id, 'brokerage' => 'x', 'industries' => ReferralForms::industries(), 'file' => pdfFile()])->assertSessionHasErrors('city_id');
-    $seat = Referral::query()->getModel()->newQuery()->getConnection()->table('seats')->where(['group_id' => $this->g->id, 'primary_team_id' => $this->receiver->id])->first();
-    $form = ReferralForms::for($this->g->industry, App\Domains\Network\Seats\Models\Seat::query()->findOrFail($seat->id));
-    expect($form->brokerage_name)->toBe('Houston Board form'); // the city's own form wins
-    $this->post("/admin/referral-forms/{$form->id}/retire")->assertSessionHas('status', 'referral-form-retired');
-    expect(ReferralForms::for($this->g->industry, App\Domains\Network\Seats\Models\Seat::query()->findOrFail($seat->id))->brokerage_name)->toBe('Texas REALTORS form');
+        ->where('brokerages', fn ($b) => collect($b)->firstWhere('name', 'Bayou Realty')['form'] === null && collect($b)->firstWhere('name', 'Bayou Realty')['teams'] === ['Bayou City Homes']));
+    $this->post('/admin/referral-forms', ['file' => pdfFile()])->assertStatus(405);
     $staff = User::factory()->create(['two_factor_secret' => encrypt('S'), 'two_factor_confirmed_at' => now()]);
     $this->actingAs($staff)->get('/admin/referral-forms')->assertForbidden();
+});
+
+it('lets a broker run everything from the broker office: teams, countersigning, signed copies and the form', function () {
+    $ana = User::query()->where('email', 'ana@bayou.example')->firstOrFail();
+    $r = ($this->send)($this->cities[3]);
+    $this->actingAs($this->receiver->leader)->post("/app/referrals/{$r->ulid}/accept", ['agreement_name' => 'Chris Delgado', 'agreement_consent' => true])->assertSessionHasNoErrors();
+    $a = ($this->ag)($r);
+    // Another broker can't sign it.
+    $chris = User::query()->where('email', 'chris@redrock.example')->firstOrFail();
+    $this->post('/logout');
+    $this->actingAs($chris)->post("/broker/office/agreements/{$a->id}", ['action' => 'approve', 'text' => 'Chris Dunn', 'consent' => true])->assertForbidden();
+    // Ana sees it waiting and countersigns in the office.
+    $this->post('/logout');
+    $this->actingAs($ana)->get('/broker/office')->assertInertia(fn ($p) => $p->where('toSign.0.id', $a->id)->where('toSign.0.side', 'receiving_broker')
+        ->where('referrals.0.direction', 'in')->where('form.name', 'Bayou Realty.pdf'));
+    $this->get("/broker/office/agreements/{$a->id}/form.pdf")->assertOk();
+    $this->post("/broker/office/agreements/{$a->id}", ['action' => 'approve', 'text' => 'Ana Ruiz'])->assertSessionHasErrors('consent');
+    $this->post("/broker/office/agreements/{$a->id}", ['action' => 'approve', 'text' => 'Ana Ruiz', 'consent' => true])->assertSessionHas('status', 'agreement-countersigned');
+    $this->post('/logout');
+    $this->actingAs($chris)->post("/broker/office/agreements/{$a->id}", ['action' => 'approve', 'text' => 'Chris Dunn', 'consent' => true])->assertSessionHas('status', 'agreement-countersigned');
+    expect(($this->ag)($r)->status)->toBe('signed');
+    $this->post('/logout');
+    $this->actingAs($ana)->get('/broker/office')->assertInertia(fn ($p) => $p->where('toSign', [])->where('signed.0.id', $a->id));
+    $this->get("/broker/office/agreements/{$a->id}/signed.pdf")->assertOk();
+    // Replace the form: history keeps both; new agreements use the newest.
+    $this->post('/broker/office/form', ['form' => pdfFile('bayou-2027.pdf')])->assertRedirect('/broker/office?tab=form');
+    $this->get('/broker/office')->assertInertia(fn ($p) => $p->where('form.version', 2)->where('formHistory', fn ($h) => count($h) === 2));
+    $first = DB::table('brokerage_forms')->where(['version' => 1])->whereIn('brokerage_id', DB::table('brokerages')->where('user_id', $ana->id)->pluck('id'))->value('id');
+    $this->get("/broker/office/forms/{$first}.pdf")->assertOk();
+    $this->post('/logout');
+    $this->actingAs($chris)->get("/broker/office/forms/{$first}.pdf")->assertNotFound();
+    // Teams: withdraw an approval (referrals to the team pause), and approve a new team directly.
+    $row = (int) DB::table('team_brokerages')->where('team_id', $this->receiver->id)->latest('id')->value('id');
+    $this->post('/logout');
+    $this->actingAs($ana)->post("/broker/office/teams/{$row}", ['action' => 'withdraw', 'text' => 'Left our brokerage'])->assertSessionHas('status', 'broker-team-withdraw');
+    expect(App\Domains\Network\Brokers\Brokers::approved($this->receiver))->toBeFalse();
+    Notification::assertSentTo($this->receiver->leader, InAppNotification::class, fn ($n) => str_contains($n->title, 'withdrew their approval'));
+    $team = tap(Team::forLeader(User::factory()->create()))->update(['name' => 'Austin Homes']);
+    $this->post('/logout');
+    $this->actingAs($team->leader)->post("/app/groups/{$this->g->slug}/apply", ['city_id' => $this->cities[2]->id, 'brokerage_name' => 'Bayou Realty', 'broker_name' => 'Ana Ruiz',
+        'broker_email' => 'ana@bayou.example', 'broker_license' => 'TX-2', 'license_state' => 'TX'])->assertSessionHasNoErrors();
+    $row2 = (int) DB::table('team_brokerages')->where('team_id', $team->id)->latest('id')->value('id');
+    $this->post('/logout');
+    $this->actingAs($chris)->post("/broker/office/teams/{$row2}", ['action' => 'approve', 'text' => 'Chris', 'consent' => true])->assertNotFound();
+    $this->post('/logout');
+    $this->actingAs($ana)->post("/broker/office/teams/{$row2}", ['action' => 'approve', 'text' => 'Ana Ruiz', 'consent' => true])->assertSessionHas('status', 'broker-team-approve');
+    expect(App\Domains\Network\Brokers\Brokers::approved($team))->toBeTrue();
 });
 
 it('runs the whole signing: sender signs to send, receiver signs to accept, both brokers countersign, and everyone gets the PDF and the form', function () {
@@ -123,7 +207,7 @@ it('runs the whole signing: sender signs to send, receiver signs to accept, both
     expect(Referral::query()->count())->toBe(0);
     $p = $this->getJson("/app/send/agreement?group={$this->g->slug}&city_id={$this->cities[3]->id}&client_name=Tom%20Brennan")->assertOk()->json();
     expect($p['sections'][0]['text'])->toContain('Red Rock Realty (broker Chris Dunn')->toContain('Bayou Realty (broker Ana Ruiz')
-        ->and($p['sections'][2]['text'])->toContain('the Texas referral form provided by Bayou Realty')->and($p['form']['brokerage'])->toBe('Bayou Realty');
+        ->and($p['sections'][2]['text'])->toContain('the referral form of Bayou Realty (version 1)')->and($p['form']['brokerage'])->toBe('Bayou Realty');
     $this->get($p['form']['url'])->assertOk();
 
     $r = ($this->send)($this->cities[3]);
@@ -191,7 +275,13 @@ it('redoes the agreement when the referral passes to the backup, and the backup 
     $r = ($this->send)($this->cities[3]);
     $this->actingAs($this->receiver->leader)->post("/app/referrals/{$r->ulid}/decline", ['reason' => 'Fully booked'])->assertSessionHasNoErrors();
     expect($r->fresh()->receiver_team_id)->toBe($backup->id);
+    // Gulf Realty has no form yet: the agreement waits for it, and the backup can't accept until it's uploaded.
+    expect(($this->ag)($r)->status)->toBe('no_form');
+    $this->actingAs($backup->leader)->post("/app/referrals/{$r->ulid}/accept", ['agreement_name' => 'Lee', 'agreement_consent' => true])->assertSessionHasErrors('agreement');
+    expect(session('errors')->first('agreement'))->toContain('isn’t in place yet');
+    $this->post('/app/brokerage/form', ['form' => pdfFile('gulf.pdf')])->assertSessionHas('status', 'form-uploaded');
     $a = ($this->ag)($r);
+    expect($a->status)->toBe('agents');
     expect($a->sender_signed_at)->toBeNull()->and($a->receiving_broker_brokerage)->toBe('Gulf Realty')->and(json_decode((string) $a->sections, true)[0]['text'])->toContain('Gulf Realty');
     $this->actingAs($backup->leader)->post("/app/referrals/{$r->ulid}/accept", ['agreement_name' => 'Lee', 'agreement_consent' => true])->assertSessionHasErrors('agreement');
     $this->actingAs($this->sender->leader)->post("/app/referrals/{$r->ulid}/sign", ['name' => 'Jordan Hale', 'consent' => true])->assertSessionHas('status', 'agreement-signed');
