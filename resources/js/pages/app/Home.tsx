@@ -1,6 +1,7 @@
 import { Link, usePage } from '@inertiajs/react';
 import { CreditCard, Send, ShieldCheck } from 'lucide-react';
 import { FeeStatus, type FeeSeat } from '@/components/billing/FeeStatus';
+import { EarningsCalculator, ReferralHabitsCard, type Habits } from '@/components/referrals/ReferralHabits';
 import { SeoHead } from '@/components/seo/SeoHead';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -12,7 +13,19 @@ import type { Seo } from '@/types/seo';
 type Item = { label: string; done: boolean; href: string | null };
 type Strength = { score: number; items: { label: string; points: number; done: boolean }[] };
 
-export default function Home({ checklist, strength, sharing = [], seo }: { checklist: Item[]; strength: Strength; sharing?: FeeSeat[]; seo: Seo }) {
+export default function Home({
+    checklist,
+    strength,
+    sharing = [],
+    habits = null,
+    seo,
+}: {
+    checklist: Item[];
+    strength: Strength;
+    sharing?: FeeSeat[];
+    habits?: Habits | null;
+    seo: Seo;
+}) {
     const next = checklist.find((i) => !i.done);
     const { auth } = usePage<SharedProps>().props;
     const done = checklist.filter((i) => i.done).length;
@@ -54,6 +67,7 @@ export default function Home({ checklist, strength, sharing = [], seo }: { check
                             </p>
                         </div>
                     </Card>
+                    {habits && <ReferralHabitsCard h={habits} />}
                     <FeeStatus seats={sharing} />
                     <Card>
                         <ul className="divide-y divide-line">
@@ -117,11 +131,14 @@ export default function Home({ checklist, strength, sharing = [], seo }: { check
                     <Button asChild size="sm" className="mt-4">
                         <Link href="/app/settings/security">Security settings</Link>
                     </Button>
-                    <div className="mt-6 border-t border-line pt-5">
-                        <Send className="text-muted" aria-hidden />
-                        <p className="mt-2 text-sm text-muted">Sending referrals unlocks once your license is verified and you join a group.</p>
-                    </div>
+                    {!habits && (
+                        <div className="mt-6 border-t border-line pt-5">
+                            <Send className="text-muted" aria-hidden />
+                            <p className="mt-2 text-sm text-muted">Sending referrals unlocks once your license is verified and you join a group.</p>
+                        </div>
+                    )}
                 </Card>
+                {habits?.showFees && <EarningsCalculator defaultFee={habits.defaultFee} />}
             </div>
         </PortalLayout>
     );

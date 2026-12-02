@@ -77,6 +77,8 @@ final class NotificationCatalogue
             'title' => '{headline}', 'body' => '{body}', 'sms' => ''],
         'feed.moderation' => ['group' => 'Community', 'label' => 'Moderation', 'description' => 'For network owners: items hidden after reports.', 'channels' => ['mail', 'database'], 'urgent' => false, 'locked' => false,
             'title' => '{headline}', 'body' => '{body}', 'sms' => ''],
+        'referral.ask' => ['group' => 'Referrals', 'label' => 'Monthly “who do you know?”', 'description' => 'Once a month: a reminder to send referrals for people you know, with what your team sent last month.', 'channels' => ['mail', 'database'], 'urgent' => false, 'locked' => false,
+            'title' => '{headline}', 'body' => '{body}', 'sms' => ''],
         'network.recap' => ['group' => 'Network', 'label' => 'Monthly recap', 'description' => 'Your network’s month on the 1st: activity, the leaderboard and your badges.', 'channels' => ['mail', 'database'], 'urgent' => false, 'locked' => false,
             'title' => '{headline}', 'body' => '{body}', 'sms' => ''],
         'event.reminder' => ['group' => 'Community', 'label' => 'Event reminders', 'description' => 'A day and an hour before events you’re going to, in your time zone.', 'channels' => ['mail', 'database', 'push'], 'urgent' => false, 'locked' => false,

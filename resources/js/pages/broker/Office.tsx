@@ -55,6 +55,13 @@ type Props = {
     toSign: AgreementRow[];
     signed: AgreementRow[];
     fees: Fee[];
+    earnings: {
+        receivedYear: number;
+        receivedAll: number;
+        expected: number;
+        toPay: number;
+        byTeam: { team: string; sent: number; received: number; expected: number }[];
+    };
     seo: Seo;
 };
 
@@ -212,17 +219,36 @@ export default function Office(p: Props) {
                         </Card>
                     )}
                     {tab === 'fees' && (
-                        <>
-                            <p className="mb-3 text-sm text-muted">
+                        <div className="space-y-4">
+                            <p className="text-sm text-muted">
                                 Referral fees between your teams and other brokerages. They’re paid brokerage to brokerage; Team to Team takes no
                                 part.
                             </p>
+                            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" data-testid="office-earnings">
+                                <Stat
+                                    label="Received this year"
+                                    value={money(p.earnings.receivedYear)}
+                                    hint={`${money(p.earnings.receivedAll)} all time`}
+                                />
+                                <Stat label="Expected" value={money(p.earnings.expected)} hint="Due or marked paid, not yet received" />
+                                <Stat label="Owed to others" value={money(p.earnings.toPay)} hint="Fees your teams owe" />
+                                <Stat
+                                    label="Referrals sent"
+                                    value={p.earnings.byTeam.reduce((s, t) => s + t.sent, 0)}
+                                    hint="By your teams, all time"
+                                />
+                            </div>
+                            <Table
+                                empty="No teams yet."
+                                head={['Team', 'Referrals sent', 'Fees received', 'Expected']}
+                                rows={p.earnings.byTeam.map((t) => [t.team, String(t.sent), money(t.received), money(t.expected)])}
+                            />
                             <Table
                                 empty="No referral fees yet."
                                 head={['Client', 'Pays', 'Receives', 'Amount', 'Status', 'Due']}
                                 rows={p.fees.map((f) => [f.client, f.payer, f.payee, money(f.amount), f.status, f.due ?? ''])}
                             />
-                        </>
+                        </div>
                     )}
                     {tab === 'form' && <FormTab form={p.form} history={p.formHistory} waiting={p.waiting} />}
                 </div>

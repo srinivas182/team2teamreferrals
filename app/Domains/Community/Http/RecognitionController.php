@@ -67,6 +67,8 @@ final class RecognitionController
             'group' => $group ? ['slug' => $group->slug, 'name' => $group->name, 'serviceOnly' => Leaderboards::serviceOnly($group)] : null,
             'monthly' => $snap ? ['period' => (string) $snap->period, 'rows' => json_decode((string) $snap->rows, true)] : null,
             'allTime' => $group ? Leaderboards::rows($group, null, CarbonImmutable::now()) : [],
+            // Live: this month so far, so a team can see itself move up as it sends.
+            'thisMonth' => $group ? Leaderboards::rows($group, CarbonImmutable::now()->startOfMonth(), CarbonImmutable::now()) : [],
             'seo' => SeoData::private('Leaderboards')->toArray(),
         ]);
     }

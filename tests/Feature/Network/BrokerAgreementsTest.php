@@ -163,7 +163,8 @@ it('lets a broker run everything from the broker office: teams, countersigning, 
     // Ana sees it waiting and countersigns in the office.
     $this->post('/logout');
     $this->actingAs($ana)->get('/broker/office')->assertInertia(fn ($p) => $p->where('toSign.0.id', $a->id)->where('toSign.0.side', 'receiving_broker')
-        ->where('referrals.0.direction', 'in')->where('form.name', 'Bayou Realty.pdf'));
+        ->where('referrals.0.direction', 'in')->where('form.name', 'Bayou Realty.pdf')
+        ->where('earnings.byTeam.0.team', 'Bayou City Homes')->where('earnings.expected', 0));
     $this->get("/broker/office/agreements/{$a->id}/form.pdf")->assertOk();
     $this->post("/broker/office/agreements/{$a->id}", ['action' => 'approve', 'text' => 'Ana Ruiz'])->assertSessionHasErrors('consent');
     $this->post("/broker/office/agreements/{$a->id}", ['action' => 'approve', 'text' => 'Ana Ruiz', 'consent' => true])->assertSessionHas('status', 'agreement-countersigned');

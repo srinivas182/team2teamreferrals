@@ -4,6 +4,13 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 
 ## [Unreleased]
 
+### Encouraging referrals
+1. **Your referrals** on the dashboard (once the team holds a seat): sent this month and all time, accepted, referral fees received and on the way, the Top Referrer badge when held, and the team's place on this month's board. Plus the member's **refer-by-email** address with a Copy button: forward any email about a client and a draft referral is made to check and send.
+2. **Earnings calculator** (dashboard and Earnings): referrals a month × how many close × the other side's average earnings × the fee, starting from the network's default fee. An estimate; fees are agreed between the two sides.
+3. **Leaderboards: "This month so far"**, live, next to last month's frozen board and all time.
+4. **Monthly "Who do you know?"** (the 3rd, 15:10): every member of a team holding a seat is asked who they know who needs a pro elsewhere, with a link to send, what their team sent last month, the network's referral fee where it has one, and their refer-by-email address. Members can turn it off (Settings → Notifications). Restricted (Tier B) networks never mention counts or fees.
+5. **Broker earnings** in the broker office: fees received this year and all time, expected, owed to others, referrals sent, and the same per team.
+
 ### Brokerage accounts, each brokerage's own referral form, and the broker office
 1. **One referral form per brokerage.** Real estate agreements are signed on the receiving team's brokerage's own form (versioned). State and city forms are gone, and admin no longer uploads forms: Admin → Referral forms is now a read-only list of brokerages, their broker, teams, form and how many teams are waiting, filtered to those with no form. Brokers' existing forms move to their brokerage.
 2. **Broker accounts on apply.** When a team gives its brokerage, the broker gets an account (one per broker email; later teams naming the same broker join the same brokerage) and a welcome email at once, with a link to set a password. Brokers who aren't on a team sign in to their broker office.

@@ -20,14 +20,15 @@ type Props = {
     group: { slug: string; name: string; serviceOnly: boolean } | null;
     monthly: { period: string; rows: Row[] } | null;
     allTime: Row[];
+    thisMonth?: Row[];
     seo: Seo;
 };
 
 /** Portal → Leaderboards: last month (frozen on the 1st) and all-time. Restricted industries rank service only. */
-export default function Leaderboards({ groups, group, monthly, allTime, seo }: Props) {
+export default function Leaderboards({ groups, group, monthly, allTime, thisMonth = [], seo }: Props) {
     const { auth } = usePage<SharedProps>().props;
-    const [view, setView] = useState<'month' | 'all'>(monthly ? 'month' : 'all');
-    const rows = view === 'month' ? (monthly?.rows ?? []) : allTime;
+    const [view, setView] = useState<'now' | 'month' | 'all'>('now');
+    const rows = view === 'now' ? thisMonth : view === 'month' ? (monthly?.rows ?? []) : allTime;
     const cols: [string, (r: Row) => string][] = group?.serviceOnly
         ? [
               ['Service score', (r) => (r.score === null ? '—' : String(r.score))],
@@ -72,6 +73,7 @@ export default function Leaderboards({ groups, group, monthly, allTime, seo }: P
                         <div className="ml-auto flex gap-1" role="tablist">
                             {(
                                 [
+                                    ['now', 'This month so far'],
                                     [
                                         'month',
                                         monthly
@@ -79,7 +81,7 @@ export default function Leaderboards({ groups, group, monthly, allTime, seo }: P
                                             : 'Last month',
                                     ],
                                     ['all', 'All time'],
-                                ] as ['month' | 'all', string][]
+                                ] as ['now' | 'month' | 'all', string][]
                             ).map(([k, l]) => (
                                 <button
                                     key={k}

@@ -64,6 +64,7 @@ final class BrokerOfficeController
                 ->get(['f.amount_cents', 'f.status', 'f.due_on', 'f.payer_team_id', 'r.ulid', 'r.client_name', 'p.name as payer', 'e.name as payee'])
                 ->map(fn ($f) => ['ref' => (string) $f->ulid, 'client' => Referral::shorten((string) $f->client_name), 'payer' => (string) $f->payer, 'payee' => (string) $f->payee,
                     'direction' => in_array((int) $f->payer_team_id, $teamIds, true) ? 'pay' : 'receive', 'amount' => (int) $f->amount_cents, 'status' => (string) $f->status, 'due' => $date($f->due_on)])->values(),
+            'earnings' => self::earnings(array_values($teamIds), $rows),
             'seo' => SeoData::private('Broker office')->toArray(),
         ]);
     }
@@ -132,6 +133,32 @@ final class BrokerOfficeController
         abort_if($f === null, 404);
 
         return Storage::disk('private')->download($f['path'], $f['name']);
+    }
+
+    /**
+     * The brokerage's referral fee earnings: received this year and all time, expected, owed to others, and per team
+     * (with the referrals each sent). Fees are between brokerages; Team to Team takes no part.
+     *
+     * @param  list<int>  $teamIds
+     * @param  \Illuminate\Support\Collection<int, stdClass>  $rows
+     * @return array{receivedYear: int, receivedAll: int, expected: int, toPay: int, byTeam: list<array{team: string, sent: int, received: int, expected: int}>}
+     */
+    private static function earnings(array $teamIds, \Illuminate\Support\Collection $rows): array
+    {
+        $in = DB::table('referral_fees')->whereIn('payee_team_id', $teamIds)->get(['payee_team_id', 'amount_cents', 'status', 'received_at']);
+        $year = (string) now()->year;
+        $sent = DB::table('referrals')->whereIn('sender_team_id', $teamIds)->where('source', '!=', 'consumer')->groupBy('sender_team_id')->selectRaw('sender_team_id, count(*) as n')->pluck('n', 'sender_team_id');
+
+        return [
+            'receivedYear' => (int) $in->where('status', 'received')->filter(fn ($f) => str_starts_with((string) $f->received_at, $year))->sum('amount_cents'),
+            'receivedAll' => (int) $in->where('status', 'received')->sum('amount_cents'),
+            'expected' => (int) $in->whereIn('status', ['due', 'paid'])->sum('amount_cents'),
+            'toPay' => (int) DB::table('referral_fees')->whereIn('payer_team_id', $teamIds)->where('status', 'due')->sum('amount_cents'),
+            'byTeam' => array_values($rows->map(fn ($r) => ['team' => (string) $r->team_name, 'sent' => (int) ($sent[$r->team_id] ?? 0),
+                'received' => (int) $in->where('payee_team_id', $r->team_id)->where('status', 'received')->sum('amount_cents'),
+                'expected' => (int) $in->where('payee_team_id', $r->team_id)->whereIn('status', ['due', 'paid'])->sum('amount_cents')])
+                ->sortByDesc(fn ($x) => [$x['received'], $x['sent']])->values()->all()),
+        ];
     }
 
     /**
