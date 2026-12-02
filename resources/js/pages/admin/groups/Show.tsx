@@ -31,6 +31,7 @@ type Rules = {
     company_cap_pct: number;
     waitlist: string;
     grace_days: number;
+    card_grace_days: number;
     release_days: number;
     offer_hours: number;
     auto_approve: boolean;
@@ -380,6 +381,7 @@ export default function GroupShow({
                                 ['challenge_threshold', 'Challenge threshold (service score)'],
                                 ['company_cap_pct', 'Company cap (% of a state’s seats)'],
                                 ['grace_days', 'Grace after a failed payment (days)'],
+                                ['card_grace_days', 'Days to add a card once the fee starts'],
                                 ['release_days', 'Release an unpaid seat after (days)'],
                                 ['offer_hours', 'Time to claim an offered seat (hours)'],
                                 ['credit_sent', 'Credits for a referral sent and accepted'],

@@ -1,5 +1,5 @@
 import { Link, usePage } from '@inertiajs/react';
-import { Send, ShieldCheck } from 'lucide-react';
+import { CreditCard, Send, ShieldCheck } from 'lucide-react';
 import { FeeStatus, type FeeSeat } from '@/components/billing/FeeStatus';
 import { SeoHead } from '@/components/seo/SeoHead';
 import { Button } from '@/components/ui/button';
@@ -23,6 +23,7 @@ export default function Home({ checklist, strength, sharing = [], seo }: { check
             <SeoHead seo={seo} />
             <div className="grid gap-6 xl:grid-cols-[1fr_360px]">
                 <div className="space-y-6">
+                    {sharing.some((s) => s.cardMissing) && <CardBanner seats={sharing.filter((s) => s.cardMissing)} />}
                     <Card className="flex flex-col gap-5 p-6 sm:flex-row sm:items-center" data-tour="checklist">
                         <svg width="76" height="76" className="shrink-0 -rotate-90" aria-hidden>
                             <circle cx="38" cy="38" r={r} fill="none" stroke="var(--t-border)" strokeWidth="7" />
@@ -123,5 +124,37 @@ export default function Home({ checklist, strength, sharing = [], seo }: { check
                 </Card>
             </div>
         </PortalLayout>
+    );
+}
+
+/** Your first lead is in (or the fee has started) and there's no card yet: add one so leads keep coming. */
+function CardBanner({ seats }: { seats: FeeSeat[] }) {
+    const paused = seats.filter((s) => s.cardPaused);
+    const cities = seats.map((s) => s.seat).join(', ');
+    return (
+        <div
+            className={cn(
+                'flex flex-col gap-4 rounded-xl border p-5 sm:flex-row sm:items-center',
+                paused.length
+                    ? 'border-red-200 bg-red-50 dark:border-red-500/30 dark:bg-red-500/10'
+                    : 'border-amber-300 bg-amber-50 dark:border-amber-500/40 dark:bg-amber-500/10',
+            )}
+            data-testid="card-banner"
+        >
+            <CreditCard className="size-6 shrink-0" aria-hidden />
+            <div className="flex-1">
+                <h2 className="font-semibold">
+                    {paused.length ? 'New leads are paused: add a card' : 'You’ve got leads: add a card to keep them coming'}
+                </h2>
+                <p className="mt-1 text-sm">
+                    {paused.length
+                        ? `New leads for ${paused.map((s) => s.seat).join(', ')} go to another team until you add a card. Your clients stay yours.`
+                        : `Your Platform Usage Fee for ${cities} starts soon or has started. Add a card so new leads keep coming to you.`}
+                </p>
+            </div>
+            <Button asChild>
+                <Link href="/app/billing">Add a card</Link>
+            </Button>
+        </div>
     );
 }

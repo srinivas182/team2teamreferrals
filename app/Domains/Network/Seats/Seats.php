@@ -149,7 +149,7 @@ final class Seats
     public function release(Seat $seat, string $reason, ?User $actor = null): void
     {
         $former = $seat->primary;
-        $seat->forceFill(['status' => 'open', 'primary_team_id' => null, 'founding' => false, 'trial_ends_at' => null, 'fee_lead_at' => null, 'fee_starts_on' => null, 'grace_started_at' => null, 'inactive_at' => null])->save();
+        $seat->forceFill(['status' => 'open', 'primary_team_id' => null, 'founding' => false, 'trial_ends_at' => null, 'fee_lead_at' => null, 'fee_starts_on' => null, 'card_paused_at' => null, 'grace_started_at' => null, 'inactive_at' => null])->save();
         $this->event($seat, $former, 'released', ['reason' => $reason], $actor);
         if ($former) {
             $this->tellTeam($former, $seat, 'seat.payment', "Your {$seat->territory_name} seat was released", 'The seat has been offered to the next team. Your account and history are kept, and you can rejoin the waitlist at any time.', url('/app'));
@@ -227,7 +227,7 @@ final class Seats
         // The team's time zone defaults to this city (members who chose their own keep it).
         \App\Support\TimeZones::applyCityDefault(DB::table('team_members')->where('team_id', $team->id)->pluck('user_id')->all() ?: [$team->leader_id], (int) $seat->territory_id);
         $days = \App\Domains\Billing\UsageFee::settings($seat->group)['free_days'];
-        $seat->forceFill(['primary_team_id' => $team->id, 'status' => $days > 0 ? 'trial' : 'active', 'trial_ends_at' => now()->addDays($days), 'fee_lead_at' => null, 'fee_starts_on' => null,
+        $seat->forceFill(['primary_team_id' => $team->id, 'status' => $days > 0 ? 'trial' : 'active', 'trial_ends_at' => now()->addDays($days), 'fee_lead_at' => null, 'fee_starts_on' => null, 'card_paused_at' => null,
             'founding' => $seat->group->status !== 'live', 'grace_started_at' => null, 'inactive_at' => null])->save();
         $this->event($seat, $team, 'claimed', ['founding' => $seat->founding, 'trial_ends_at' => $seat->trial_ends_at?->toDateString()], $actor);
         app(\App\Domains\Network\Brokers\Brokers::class)->seatGiven($team, $seat->group);

@@ -91,9 +91,9 @@ final class Training
     {
         $team = $seat->receiver();
         $broker = fn (Team $t) => \App\Domains\Network\Brokers\Brokers::blocks($t, $seat->group);
-        // The holder is away (approved time off), hasn't finished required training, or its broker hasn't approved it
-        // yet: the backup receives instead.
-        if ($team !== null && $team->id === $seat->primary_team_id && ($this->blocks($team->leader, $seat->group) || \App\Domains\Referrals\Performance\ServiceScore::onTimeOff($team) || $broker($team))) {
+        // The holder is away (approved time off), hasn't finished required training, its broker hasn't approved it yet,
+        // or its new leads are paused until it adds a card: the backup receives instead.
+        if ($team !== null && $team->id === $seat->primary_team_id && ($seat->card_paused_at !== null || $this->blocks($team->leader, $seat->group) || \App\Domains\Referrals\Performance\ServiceScore::onTimeOff($team) || $broker($team))) {
             $backup = $seat->backup;
 
             return $backup !== null && ! $this->blocks($backup->leader, $seat->group) && ! \App\Domains\Referrals\Performance\ServiceScore::onTimeOff($backup) && ! $broker($backup) ? $backup : null;

@@ -4,6 +4,14 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 
 ## [Unreleased]
 
+### Card before more leads
+Once a city's Platform Usage Fee has started and there's no card on file (with payments switched on):
+1. The team gets 7 days to add one (a group setting), with a reminder every 2 days and a banner on its dashboard. Leads keep coming meanwhile; the first lead is always theirs.
+2. After that, new leads for that city go to its backup team (and are listed as missed) until a card is added; adding one restarts them at once. The team isn't locked: it can still log in, send referrals and work its clients.
+3. With no card for the group's release days (30) after the pause, the city is released to the backup or the waitlist.
+4. Days without a card aren't billed: the fee is billed from the day the card is added. A card that's on file but fails still follows the payment grace and lock rules.
+5. A daily job (`t2t:billing:card-check`, 09:20) does the reminders, pauses, resumes and releases.
+
 ### Platform Usage Fee: free to join, pay only once a lead comes in
 1. **One simple fee.** The platform fee is now the **Platform Usage Fee**: $149 a month per city by default in every industry (founding price the same by default; a group can set a lower one, locked while the team holds the seat), set per group. Yearly (2 months free) and multi-city discounts stay.
    - Joining is free and needs **no card**, in every group.

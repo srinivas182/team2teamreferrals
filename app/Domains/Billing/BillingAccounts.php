@@ -102,6 +102,9 @@ final class BillingAccounts
             'payment_method_id' => $paymentMethodId, 'card_brand' => data_get($pm, 'card.brand'), 'card_last4' => data_get($pm, 'card.last4'),
             'card_exp_month' => data_get($pm, 'card.exp_month'), 'card_exp_year' => data_get($pm, 'card.exp_year'), 'needs_new_card' => false, 'updated_at' => now(),
         ]);
+        if ($account->payment_method_id === null) {
+            app(UsageFee::class)->cardAdded($type, $id); // the first card: paused cities get leads again
+        }
     }
 
     /**

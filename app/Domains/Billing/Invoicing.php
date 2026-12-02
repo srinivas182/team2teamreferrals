@@ -251,8 +251,8 @@ final class Invoicing
             return null; // covered by an annual plan
         }
         $group = $seat->group;
-        if ($seat->fee_starts_on === null || ! UsageFee::settings($group)['on'] || UsageFee::smallGroup($group)) {
-            return null; // no lead yet, no fee in this network, or the group is still small
+        if ($seat->fee_starts_on === null || ! UsageFee::settings($group)['on'] || UsageFee::smallGroup($group) || ! UsageFee::hasCard($seat)) {
+            return null; // no lead yet, no fee in this network, the group is still small, or no card yet (the card step handles that)
         }
         $starts = CarbonImmutable::parse($seat->fee_starts_on)->startOfDay();
         $from = $starts->gt($start) ? $starts : $start;
