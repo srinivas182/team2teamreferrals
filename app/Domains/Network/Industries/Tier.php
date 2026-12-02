@@ -41,21 +41,6 @@ enum Tier: string
         return $this !== self::Directory;
     }
 
-    /**
-     * The fee waiver (no platform fee while sending good referrals) is something of value given for a referral, so
-     * only Tier A allows it: Tier B forbids anything of value for referrals, Tier C needs fees that don't depend on them.
-     */
-    public function allowsSharingReward(): bool
-    {
-        return $this === self::Open;
-    }
-
-    /** A per-referral platform fee can only ever exist for Tier A. */
-    public function allowsPlatformFee(): bool
-    {
-        return $this === self::Open;
-    }
-
     public function requiresDisclosure(): bool
     {
         return $this !== self::Open;
@@ -68,8 +53,6 @@ enum Tier: string
             'memberReferralFees' => $this->allowsMemberReferralFees(),
             'referralRouting' => $this->allowsReferralRouting(),
             'consumerRequests' => $this->allowsConsumerRequests(),
-            'sharingReward' => $this->allowsSharingReward(),
-            'platformFee' => $this->allowsPlatformFee(),
             'disclosure' => $this->requiresDisclosure(),
         ];
     }

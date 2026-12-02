@@ -55,6 +55,6 @@ return [
     ],
 
     'llms' => [
-        'summary' => 'Team to Team Referrals is a US referral network for licensed professionals in 46 industries. Each industry network has one verified pro per territory; pros send out-of-area clients to the verified pro there, with the client’s consent, and track every step to closing. Seats cost $10 per city per network per month after a free trial, and months with no referral offered are free. Where an industry allows referral fees, they are paid business to business; Team to Team never holds them.',
+        'summary' => 'Team to Team Referrals is a US referral network for licensed professionals in 46 industries. Each industry network has one verified pro per territory; pros send out-of-area clients to the verified pro there, with the client’s consent, and track every step to closing. Joining is free with no card; a team pays nothing for its first 60 days in a city and nothing until it accepts its first lead there, then a flat Platform Usage Fee of $149 per city per month. Where an industry allows referral fees, they are paid business to business; Team to Team never holds them or takes a share.',
     ],
 ];

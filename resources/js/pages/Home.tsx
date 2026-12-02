@@ -1,5 +1,18 @@
 import { Link, router } from '@inertiajs/react';
-import { ArrowRight, Check, MapPin, PlayCircle, Search, Send, ShieldCheck, Sparkles, Timer } from 'lucide-react';
+import {
+    ArrowRight,
+    BadgeDollarSign,
+    CalendarCheck,
+    Check,
+    CreditCard,
+    MapPin,
+    PlayCircle,
+    Search,
+    Send,
+    ShieldCheck,
+    Sparkles,
+    Timer,
+} from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { NetworkMap } from '@/components/map/NetworkMap';
 import type { MapData } from '@/components/map/types';
@@ -20,6 +33,7 @@ type Props = {
     map: { groups: { slug: string; name: string }[]; slug: string; initial: MapData } | null;
     joinHref: string;
     demoUrl: string | null;
+    offer: { price: string; freeDays: string };
     faq?: { q: string; a: string }[];
     seo: Seo;
 };
@@ -278,7 +292,7 @@ function SendDemo({ industries, joinHref, demoUrl }: { industries: Industry[]; j
 }
 
 /** The home page (Sprint 52a): the approved design, with real figures. */
-export default function Home({ industries, stats, map, joinHref, demoUrl, faq = [], seo }: Props) {
+export default function Home({ industries, stats, map, joinHref, demoUrl, offer, faq = [], seo }: Props) {
     const families = useMemo(() => [...new Set(industries.map((i) => i.family))], [industries]);
     const [mapSlug, setMapSlug] = useState(map?.slug ?? '');
     const figures = [
@@ -301,7 +315,7 @@ export default function Home({ industries, stats, map, joinHref, demoUrl, faq = 
                 <div className="mx-auto grid max-w-content gap-12 px-5 py-14 sm:px-8 sm:py-20 lg:grid-cols-[1.15fr_1fr] lg:items-center">
                     <div className="min-w-0">
                         <span className="inline-flex flex-wrap items-center gap-2 rounded-2xl bg-cobalt-50 px-3 py-1 text-sm font-semibold text-cobalt-700 dark:bg-cobalt-500/15 dark:text-cobalt-200">
-                            {stats.industries} industries · every US city · one verified pro per city
+                            Free to join · No card · $0 until your first lead
                         </span>
                         <h1 className="mt-5 font-display text-[38px] leading-[1.05] font-extrabold display break-words sm:text-[56px] lg:text-[64px]">
                             Every out-of-area client, handed to a pro you trust.
@@ -314,7 +328,7 @@ export default function Home({ industries, stats, map, joinHref, demoUrl, faq = 
                         <div className="mt-6 flex flex-wrap gap-3">
                             <Button size="lg" asChild>
                                 <Link href={joinHref}>
-                                    Claim your city <ArrowRight />
+                                    Claim your city free <ArrowRight />
                                 </Link>
                             </Button>
                             {demoUrl ? (
@@ -331,6 +345,32 @@ export default function Home({ industries, stats, map, joinHref, demoUrl, faq = 
                         </div>
                     </div>
                     <RelayCard />
+                </div>
+            </section>
+
+            <section aria-labelledby="offer" className="border-b border-line bg-cobalt-50/60 dark:bg-cobalt-500/10" data-testid="home-offer">
+                <div className="mx-auto max-w-content px-5 py-12 sm:px-8">
+                    <h2 id="offer" className="max-w-3xl font-display text-2xl font-extrabold display sm:text-3xl">
+                        Pay nothing to join. Pay nothing until a lead comes in.
+                    </h2>
+                    <div className="mt-6 grid gap-4 sm:grid-cols-3">
+                        {(
+                            [
+                                [CreditCard, '$0 to join', 'No card needed. Claim your city in minutes.'],
+                                [CalendarCheck, `${offer.freeDays} days free`, 'Every new city starts free, whatever happens.'],
+                                [BadgeDollarSign, '$0 until your first lead', 'You only pay once you get a lead you can close.'],
+                            ] as const
+                        ).map(([Icon, title, text]) => (
+                            <div key={title} className="rounded-xl border border-line bg-surface p-5 shadow-sm">
+                                <Icon className="size-6 text-primary" aria-hidden />
+                                <div className="mt-3 font-display text-xl font-bold">{title}</div>
+                                <p className="mt-1 text-sm text-muted">{text}</p>
+                            </div>
+                        ))}
+                    </div>
+                    <p className="mt-5 text-sm text-muted">
+                        Then one flat Platform Usage Fee from {offer.price} a month per city. Never a cut of your commission or your referral fees.
+                    </p>
                 </div>
             </section>
 
@@ -428,10 +468,10 @@ export default function Home({ industries, stats, map, joinHref, demoUrl, faq = 
                 <div className="mx-auto grid max-w-content gap-6 px-5 sm:px-8 lg:grid-cols-2">
                     <Card className="min-w-0 p-6 sm:p-8">
                         <ShieldCheck className="size-7 text-success" aria-hidden />
-                        <h2 className="mt-4 font-display text-2xl font-bold display">Pay for a network that works for you</h2>
+                        <h2 className="mt-4 font-display text-2xl font-bold display">You only pay once it’s working for you</h2>
                         <p className="mt-3 text-muted">
-                            Every seat starts with a 1-month free trial. In open industries, send at least one referral a month that the other team
-                            accepts and contacts, and your next month is free.
+                            Joining is free and needs no card. Your first {offer.freeDays} days cost nothing, and after that you still pay nothing
+                            until you accept your first lead. Then it’s a flat {offer.price} a month per city. You keep every referral fee you earn.
                         </p>
                         <Button className="mt-6 h-auto min-h-11 py-2 text-center whitespace-normal" variant="secondary" asChild>
                             <Link href="/groups">See the networks and their prices</Link>
@@ -463,11 +503,13 @@ export default function Home({ industries, stats, map, joinHref, demoUrl, faq = 
                         <h2 className="max-w-2xl font-display text-3xl font-extrabold display sm:text-5xl">
                             Your city is open today. It may not be tomorrow.
                         </h2>
-                        <p className="mt-4 max-w-xl text-[#C9D2EA]">Claim your seat now: one verified pro per city, in every industry.</p>
+                        <p className="mt-4 max-w-xl text-[#C9D2EA]">
+                            Claim it free: no card, and nothing to pay until your first lead. One verified pro per city, in every industry.
+                        </p>
                         <div className="mt-8 flex flex-wrap gap-3">
                             <Button size="lg" variant="accent" asChild>
                                 <Link href={joinHref}>
-                                    Claim my city <ArrowRight />
+                                    Claim my city free <ArrowRight />
                                 </Link>
                             </Button>
                             <Button size="lg" variant="secondary" asChild>

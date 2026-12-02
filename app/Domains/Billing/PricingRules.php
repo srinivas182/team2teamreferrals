@@ -10,16 +10,10 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * The adjustments on a payer's invoice, in a fixed order so totals are predictable: multi-city discounts per network,
- * then a coupon, then account credits (never below zero). Plus annual prepay lines and platform fees owed.
+ * then a coupon, then account credits (never below zero). Plus annual prepay lines.
  */
 final class PricingRules
 {
-    public static function platformFeeCollectionOn(): bool
-    {
-        // Settings are stored as text: only an explicit '1' switches collection on.
-        return app(Settings::class)->get('billing.platform_fee_collection', '0') === '1';
-    }
-
     /** Plan prices from Admin → Billing (defaults until changed). */
     public static function price(string $plan): float
     {
@@ -36,9 +30,7 @@ final class PricingRules
     /** Annual price for a seat: 12 months less the group's free months (default 2). */
     public static function annualCents(Seat $seat): int
     {
-        $monthly = (float) data_get($seat->group->pricing, $seat->founding ? 'founding_price' : 'seat_price', 25);
-
-        return (int) round($monthly * 100 * (12 - (int) data_get($seat->group->pricing, 'annual_months_free', 2)));
+        return (int) round(UsageFee::monthly($seat) * 100 * (12 - (int) data_get($seat->group->pricing, 'annual_months_free', 2)));
     }
 
     /**

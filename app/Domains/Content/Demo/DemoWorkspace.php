@@ -149,7 +149,7 @@ final class DemoWorkspace
                     // Demo teams come with their broker's approval already on file (no email is sent).
                     DB::table('team_brokerages')->insert(['team_id' => $team->id, 'brokerage_name' => $brand.' Realty', 'broker_name' => 'Demo Broker', 'broker_email' => 'broker'.$team->id.'@example.invalid',
                         'broker_license' => 'DEMO-B'.$team->id, 'license_state' => (string) DB::table('states')->where('id', $city->state_id)->value('code'), 'status' => 'approved',
-                        'decided_at' => now(), 'signed_name' => 'Demo Broker', 'agreement_version' => \App\Domains\Network\Brokers\NetworkBrokerage::AGREEMENT_VERSION, 'created_at' => now(), 'updated_at' => now()]);
+                        'decided_at' => now(), 'signed_name' => 'Demo Broker', 'agreement_version' => \App\Domains\Network\Brokers\PlatformTerms::VERSION, 'created_at' => now(), 'updated_at' => now()]);
                 }
                 $seats->approve($seats->apply($g, $team, $city, 'DEMO-'.$team->id, null), null);
                 $seatId = (int) DB::table('seats')->where(['group_id' => $g->id, 'primary_team_id' => $team->id])->value('id');

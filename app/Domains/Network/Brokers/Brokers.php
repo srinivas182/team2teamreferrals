@@ -19,7 +19,7 @@ use stdClass;
 /**
  * Broker approval for networks whose industry needs it (real estate). A team gives its brokerage and broker; once a
  * super admin or the group owner approves its seat, the broker gets an email link (valid 7 days, reminders on days 3
- * and 6, the team owner can resend) to approve the team, signing the master Network Broker Agreement, or decline it.
+ * and 6, the team owner can resend) to approve the team, accepting the Platform Terms, or decline it.
  *
  * Until its broker approves, the team only sees its Brokerage page and its city's referrals go to the backup team; a
  * team that has never been approved has its city held 14 days, then released. A team that changes brokerage gives the
@@ -177,14 +177,14 @@ final class Brokers
         $row = self::byToken($token);
         abort_if($row === null || $row->status !== 'pending' || now()->gte((string) $row->expires_at), 410, 'This link has expired or was already used.');
         DB::table('team_brokerages')->where('id', $row->id)->update(['status' => 'approved', 'token_hash' => null, 'decided_at' => now(), 'signed_name' => $typedName,
-            'agreement_version' => NetworkBrokerage::AGREEMENT_VERSION, 'agreement_hash' => NetworkBrokerage::agreementHash((string) $row->brokerage_name),
+            'agreement_version' => PlatformTerms::VERSION, 'agreement_hash' => PlatformTerms::hash((string) $row->brokerage_name),
             'signed_ip' => $ip, 'signed_device' => mb_substr($device, 0, 255), 'updated_at' => now()]);
         $team = Team::query()->findOrFail((int) $row->team_id);
         $this->tellTeam($team, 'Your broker approved your team', "{$row->broker_name} ({$row->brokerage_name}) approved your team. You can now use everything: add your assistants and members, and send and receive referrals.");
         foreach ($this->groupsOf($team) as $group) {
             $this->tellOwners($group, 'Broker approved a team', "{$row->broker_name} ({$row->brokerage_name}) approved {$team->name}.");
         }
-        activity('team')->performedOn($team)->event('broker-approved')->withProperties(['brokerage' => $row->brokerage_name, 'broker' => $row->broker_name, 'version' => NetworkBrokerage::AGREEMENT_VERSION, 'ip' => $ip])->log("Broker {$row->broker_name} ({$row->brokerage_name}) approved {$team->name}");
+        activity('team')->performedOn($team)->event('broker-approved')->withProperties(['brokerage' => $row->brokerage_name, 'broker' => $row->broker_name, 'version' => PlatformTerms::VERSION, 'ip' => $ip])->log("Broker {$row->broker_name} ({$row->brokerage_name}) approved {$team->name}");
 
         return $team;
     }

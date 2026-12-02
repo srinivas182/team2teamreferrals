@@ -9,7 +9,6 @@ use App\Domains\Network\Industries\Compliance;
 use App\Domains\Network\Industries\LicensingCsv;
 use App\Domains\Network\Industries\Models\Industry;
 use App\Domains\Network\Industries\Models\IndustryLicensing;
-use App\Domains\Network\Industries\Models\PlatformFeeRule;
 use App\Domains\Network\Industries\Territory;
 use App\Domains\Network\Industries\Tier;
 use App\Domains\Network\Locations\Models\State;
@@ -25,7 +24,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
-/** Admin → Industries: the industry builder, licensing coverage, compliance gate and platform-fee lock. */
+/** Admin → Industries: the industry builder, licensing coverage and compliance gate. */
 final class AdminIndustriesController
 {
     public function __construct(private readonly Compliance $compliance) {}
@@ -59,7 +58,6 @@ final class AdminIndustriesController
     public function show(Industry $industry): Response
     {
         $rules = $industry->licensing()->get()->keyBy('state_id');
-        $fee = PlatformFeeRule::query()->where(['industry_id' => $industry->id, 'group_id' => null])->first();
 
         return Inertia::render('admin/industries/Show', [
             'industry' => [
@@ -74,8 +72,6 @@ final class AdminIndustriesController
                 'id' => $s->id, 'code' => $s->code, 'name' => $s->name,
                 'rule' => ($r = $rules->get($s->id)) instanceof IndustryLicensing ? ['required' => $r->required, 'issuingBody' => $r->issuing_body, 'pattern' => $r->number_pattern, 'lookupUrl' => $r->lookup_url, 'notes' => $r->notes] : null,
             ]),
-            'fee' => ['mode' => $fee->mode ?? 'none', 'percent' => $fee?->percent, 'flatCents' => $fee?->flat_cents, 'chargeAt' => $fee->charge_at ?? 'closing', 'enabled' => (bool) $fee?->enabled],
-            'feesUnlocked' => $this->compliance->feesUnlocked(),
             'families' => Industry::FAMILIES,
             'territories' => Industry::TERRITORIES,
             'isSuperAdmin' => request()->user()?->hasRole('super_admin') ?? false,
@@ -161,41 +157,6 @@ final class AdminIndustriesController
         }
 
         return back()->with('status', $request->boolean('live') ? 'industry-live' : 'industry-offline');
-    }
-
-    public function saveFee(Request $request, Industry $industry): RedirectResponse
-    {
-        $data = $request->validate([
-            'mode' => ['required', Rule::in(['none', 'percent', 'flat'])],
-            'percent' => ['nullable', 'required_if:mode,percent', 'numeric', 'min:0.1', 'max:50'],
-            'flat_cents' => ['nullable', 'required_if:mode,flat', 'integer', 'min:100', 'max:1000000'],
-            'charge_at' => ['required', Rule::in(['acceptance', 'closing'])],
-            'enabled' => ['required', 'boolean'],
-        ]);
-        try {
-            $this->compliance->saveFeeRule($industry, null, ['mode' => $data['mode'], 'percent' => $data['percent'] ?? null, 'flat_cents' => $data['flat_cents'] ?? null, 'charge_at' => $data['charge_at']], (bool) $data['enabled'], $this->user($request));
-        } catch (DomainException $e) {
-            throw ValidationException::withMessages(['enabled' => $e->getMessage()]);
-        }
-
-        return back()->with('status', 'fee-saved');
-    }
-
-    public function unlockFees(Request $request): RedirectResponse
-    {
-        $this->superAdminOnly($request);
-        $confirmation = (string) $request->validate(['confirmation' => ['required', 'string', 'min:20', 'max:2000']], ['confirmation.min' => 'Describe the licenses and fund routing that are in place.'])['confirmation'];
-        $this->compliance->unlockFees($this->user($request), $confirmation);
-
-        return back()->with('status', 'fees-unlocked');
-    }
-
-    public function lockFees(Request $request): RedirectResponse
-    {
-        $this->superAdminOnly($request);
-        $this->compliance->lockFees($this->user($request));
-
-        return back()->with('status', 'fees-locked');
     }
 
     /** @return array{name: string, family: string, tier: string, territory_unit: string, terminology: array{pro: string, pros: string, client: string, clients: string, referral?: ?string, fee?: ?string}, icon: string, description: ?string, license_required: bool, needs_broker?: bool} */

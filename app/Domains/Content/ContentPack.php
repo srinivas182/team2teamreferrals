@@ -21,7 +21,7 @@ final class ContentPack
             'how-it-works' => ['title' => 'How it works', 'template' => 'page', 'sections' => ['steps_how', 'steps_client', 'features_trust', 'faq_privacy', 'cta_reserve'],
                 'summary' => '{site_name} works in three steps: claim the seat for your city, send and receive referrals with each client’s consent, and track every referral from acceptance to close.'],
             'pricing' => ['title' => 'Pricing', 'template' => 'landing', 'sections' => ['pricing_seat', 'pricing_addons', 'value_guarantee', 'faq_pricing', 'cta_reserve'],
-                'summary' => 'Each city seat has a {seat_price} a month platform fee after {free_days} free days, $0 while you send referrals in open industries, and {annual_months_free} months free when paid yearly.'],
+                'summary' => 'Joining {site_name} is free with no card. You pay nothing for {free_days} days and nothing until you accept your first lead in your city; then a flat Platform Usage Fee of {seat_price} a month per city, with {annual_months_free} months free when paid yearly. We never take a share of referral fees.'],
             'about' => ['title' => 'About {site_name}', 'template' => 'page', 'sections' => ['stats_network', 'features_why', 'cta_contact'],
                 'summary' => '{site_name} is a US referral network for {industries} industries that gives one verified pro per city a seat, so trusted teams can pass clients to each other and track every referral.',
                 'blocks' => [['type' => 'rich_text', 'html' => '<p>Good referrals depend on trust. We built {site_name} so that when a client moves or needs help in another city, the pro they already trust can hand them to someone just as reliable, and both can see the referral through.</p><p>Every member is verified, scored on how they serve referrals, and held to clear rules on consent, deadlines and fees.</p>']]],
@@ -37,6 +37,73 @@ final class ContentPack
                 'summary' => 'Contact {site_name} using the form on this page about joining a network, billing, partnerships or press; a real person answers every message within one business day.',
                 'blocks' => [['type' => 'contact_form', 'heading' => 'Send us a message', 'intro' => 'Questions about joining, billing or partnerships: we answer within one business day.']]],
         ];
+    }
+
+    /** Wording from the retired fee waiver and per-referral platform fee that pages may still carry. */
+    public const RETIRED_FEE_WORDING = ['while you send', 'while you share', 'fee waiver', '{min_referrals}', '{window_days}', 'platform fee', 'free trial'];
+
+    /**
+     * Pages and help articles still showing retired fee wording go back to the current default copy (each page change
+     * is a new version, so it can be rolled back; the page's own SEO settings are kept). Core pages and industry
+     * template pages only: a page someone wrote from scratch is left alone. Returns what was refreshed.
+     *
+     * @return list<string>
+     */
+    public static function refreshFeeCopy(?User $by = null): array
+    {
+        $done = [];
+        foreach (self::corePages() as $slug => $def) {
+            if (self::refreshPage($slug, $def['title'], $def['template'], $def['summary'], [...($def['blocks'] ?? []), ...Sections::blocks($def['sections'])], $by)) {
+                $done[] = $slug;
+            }
+        }
+        foreach (\App\Domains\Network\Industries\Models\Industry::query()->get() as $industry) {
+            $vars = Tokens::industry($industry);
+            foreach (Sections::industryTemplates($industry) as $t) {
+                /** @var list<array<string, mixed>> $blocks */
+                $blocks = array_values(Tokens::fillOnly(Sections::blocks($t['sections']), $vars));
+                if (self::refreshPage($t['slug'], (string) Tokens::fillOnly([$t['title']], $vars)[0], 'landing', (string) Tokens::fillOnly([$t['summary']], $vars)[0], $blocks, $by)) {
+                    $done[] = $t['slug'];
+                }
+            }
+        }
+        foreach (Pack\HelpArticles::all() as $a) {
+            $post = DB::table('posts')->where('slug', $a['slug'])->first();
+            if ($post !== null && self::stale($post->answer_summary.' '.$post->body)) {
+                DB::table('posts')->where('id', $post->id)->update(['answer_summary' => $a['summary'], 'body' => Blocks::purify($a['body']), 'updated_at' => now()]);
+                $done[] = 'blog/'.$a['slug'];
+            }
+        }
+        Tokens::forget();
+
+        return $done;
+    }
+
+    private static function stale(string $text): bool
+    {
+        return collect(self::RETIRED_FEE_WORDING)->contains(fn ($w) => str_contains(mb_strtolower($text), mb_strtolower($w)));
+    }
+
+    /**
+     * Put one page back to the default copy if it still shows retired fee wording, keeping its SEO settings.
+     *
+     * @param  list<array<string, mixed>>  $blocks
+     */
+    private static function refreshPage(string $slug, string $title, string $template, string $summary, array $blocks, ?User $by): bool
+    {
+        $page = DB::table('cms_pages')->where('slug', $slug)->first();
+        $version = $page !== null ? DB::table('cms_page_versions')->where('id', $page->published_version_id ?? $page->draft_version_id)->first() : null;
+        if ($page === null || $version === null || ! self::stale($version->answer_summary.' '.$version->blocks)) {
+            return false;
+        }
+        $old = (array) json_decode((string) $version->seo, true);
+        $seo = ['title' => (string) ($old['title'] ?? ''), 'description' => (string) ($old['description'] ?? ''), 'image' => (string) ($old['image'] ?? ''), 'noindex' => (bool) ($old['noindex'] ?? false)];
+        Pages::save($page, ['title' => $title, 'slug' => $slug, 'template' => $template, 'answer_summary' => $summary, 'seo' => $seo, 'blocks' => $blocks], $by);
+        if ($page->status === 'published') {
+            Pages::publish(DB::table('cms_pages')->where('id', $page->id)->firstOrFail(), null, $by);
+        }
+
+        return true;
     }
 
     /** Create an industry's six template pages as drafts (in its own words); returns how many were added. */

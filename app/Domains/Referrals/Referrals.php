@@ -193,6 +193,7 @@ final class Referrals
         }
         app(Nurture::class)->onAccepted($ref);
         Credits::onAccepted($ref);
+        app(\App\Domains\Billing\UsageFee::class)->leadAccepted($ref); // a city's first lead starts its Platform Usage Fee
         if ($ref->receiver !== null) {
             app(\App\Domains\Network\Invites\InviteRewards::class)->check($ref->receiver);
         }

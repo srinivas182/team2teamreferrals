@@ -18,5 +18,5 @@
   @endforeach
   <tr class="total"><td>Total</td><td class="amt">${{ number_format($inv->total_cents / 100, 2) }}</td></tr>
 </table>
-<p class="muted" style="margin-top:22px">Seats are billed for the days after their free trial while active. Any month in which no referral is offered to a seat is free.</p>
+<p class="muted" style="margin-top:22px">The Platform Usage Fee for a city is billed from the day it started (its first lead, after its free days) while active. It is a flat fee for using the platform, never a share of any commission or referral fee.</p>
 </body></html>

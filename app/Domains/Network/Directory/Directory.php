@@ -62,7 +62,7 @@ final class Directory
                 // For the directory card: the network's photo (or a cover drawn from its industry), who can join, and the price.
                 'photo' => $g->photo_path ? Storage::disk('public')->url($g->photo_path) : null, 'icon' => $g->industry->icon, 'family' => $g->industry->family,
                 'inviteOnly' => $g->visibility === 'invite_only',
-                'price' => ['seat' => \App\Domains\Referrals\SharingReward::settings($g)['fee'], 'freeDays' => \App\Domains\Referrals\SharingReward::settings($g)['free_days'], 'waived' => \App\Domains\Referrals\SharingReward::on($g)]];
+                'price' => ['seat' => \App\Domains\Billing\UsageFee::settings($g)['fee'], 'freeDays' => \App\Domains\Billing\UsageFee::settings($g)['free_days'], 'feeOn' => \App\Domains\Billing\UsageFee::settings($g)['on']]];
             if ($city !== null) {
                 $row['citySeat'] = self::seatAt($g, $city);
             }

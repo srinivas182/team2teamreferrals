@@ -27,7 +27,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property ?string $region
  * @property ?int $parent_group_id
  * @property array{accept_hours: int, first_contact_hours: int, update_days: int, challenge_days: int, challenge_threshold: int, company_cap_pct: int, waitlist: string} $rules
- * @property array{free_join?: bool, seat_price?: int, founding_price?: int, free_days?: int, trial_months?: int, window_days?: int, min_referrals?: int, reminder_days?: int, small_group_teams?: int, sharing_reward?: bool, annual_months_free?: int, discounts?: array<int|string, int>} $pricing (older groups may lack the newer keys)
+ * @property array{usage_fee?: bool, seat_price?: int, founding_price?: int, free_days?: int, trial_months?: int, small_group_teams?: int, annual_months_free?: int, discounts?: array<int|string, int>} $pricing (older groups may lack the newer keys)
  */
 final class Group extends Model
 {
@@ -96,12 +96,12 @@ final class Group extends Model
         });
     }
 
-    /** @return array{free_join: bool, seat_price: int, founding_price: int, free_days: int, window_days: int, min_referrals: int, reminder_days: int, small_group_teams: int, sharing_reward: bool, annual_months_free: int, discounts: array<int|string, int>} */
+    /** @return array{usage_fee: bool, seat_price: int, founding_price: int, free_days: int, small_group_teams: int, annual_months_free: int, discounts: array<int|string, int>} */
     public static function defaultPricing(Industry $industry): array
     {
-        // Founders pay the same, locked while they hold the seat. Multi-city discounts off by default.
-        // A $49 monthly platform fee per city per group after 60 free days, waived while the team sends at least one
-        // qualified referral in any 60 days (Tier A only, where it's allowed), and for everyone while the group has under 5 teams.
-        return ['free_join' => true, 'seat_price' => 49, 'founding_price' => 49, 'free_days' => 60, 'window_days' => 60, 'min_referrals' => 1, 'reminder_days' => 20, 'small_group_teams' => 5, 'sharing_reward' => $industry->tier->allowsSharingReward(), 'annual_months_free' => 2, 'discounts' => ['2' => 0, '5' => 0, '20' => 0]];
+        // The Platform Usage Fee (UsageFee): $149 a month per city, nothing until the team's first lead in that city
+        // and never in its first 60 days; founding teams keep their price while they hold the seat (the same $149 unless a group sets a lower one); nobody pays while the
+        // group has under 5 teams. Multi-city discounts off by default.
+        return ['usage_fee' => true, 'seat_price' => \App\Domains\Billing\UsageFee::DEFAULTS['fee'], 'founding_price' => \App\Domains\Billing\UsageFee::DEFAULTS['founding'], 'free_days' => 60, 'small_group_teams' => 5, 'annual_months_free' => 2, 'discounts' => ['2' => 0, '5' => 0, '20' => 0]];
     }
 }

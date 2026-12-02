@@ -4,6 +4,16 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 
 ## [Unreleased]
 
+### Platform Usage Fee: free to join, pay only once a lead comes in
+1. **One simple fee.** The platform fee is now the **Platform Usage Fee**: $149 a month per city by default in every industry (founding price the same by default; a group can set a lower one, locked while the team holds the seat), set per group. Yearly (2 months free) and multi-city discounts stay.
+   - Joining is free and needs **no card**, in every group.
+   - Nothing is charged for a city's first 60 days, and nothing after that until the team **accepts its first lead** there. From then on it is a flat fee every month (by the day for a part month).
+   - The team is told when its first lead arrives (when the fee will start, and to add a card), and 14, 7 and 1 days before the free days end where the fee then starts. Nobody pays while a group has fewer than its small-group number of teams. A group can switch the fee off.
+2. **Removed:** the "no fee while you send referrals" waiver (look-back, minimum, reminders), the per-referral platform fee ($250, its admin switches and rules), and the network brokerage with its 5% network fee. The platform now never takes any share of a referral fee: earnings, statements, the referral ledger and CSVs show the full referral fee.
+3. **Platform Terms** replace the Network Broker Agreement: brokers accept short terms with no fees (Team to Team is a software provider only; referral fees go brokerage to brokerage). Admin → Platform terms records the attorney's approval (draft until then).
+4. **Referral quality:** warnings at 2 not-real clients and the quality score stay. At 3 in 90 days the group owners are asked to **review** the team (dismiss, or remove it from the group); there is no more fee "pause".
+5. **Website copy:** home page (new "Pay nothing to join. Pay nothing until a lead comes in." band, "Claim your city free"), pricing, FAQ and answer-engine facts, help articles, the Terms draft, claim pages (a "You pay nothing today" panel instead of a card form), the directory, network pages, footer, sign-up and pre-launch pages. Published pages still showing the old fee wording are refreshed once (as new versions you can roll back).
+
 ### Platform fee card: nothing about qualifying referrals in free networks
 In a free network the dashboard's Platform fee card now just says "No platform fee · This network is free to join", without the lines about referrals waiting and days covered, which only apply where there is a fee.
 

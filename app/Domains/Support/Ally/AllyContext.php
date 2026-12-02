@@ -50,8 +50,8 @@ final class AllyContext
             return new self($audience, $user, null, implode("\n", $f), [['label' => 'Find a network', 'href' => '/groups']]);
         }
         $f[] = "Team: {$team->name} (their role: ".($team->roleOf($user) ?? 'member').').';
-        $seats = DB::table('seats as s')->join('groups as g', 'g.id', '=', 's.group_id')->where('s.primary_team_id', $team->id)->get(['s.territory_name', 's.status', 's.trial_ends_at', 'g.name']);
-        $f[] = $seats->isEmpty() ? 'Seats: none yet.' : 'Seats: '.$seats->map(fn ($s) => "{$s->territory_name} in {$s->name} ({$s->status}".($s->status === 'trial' && $s->trial_ends_at ? ', free trial ends '.substr((string) $s->trial_ends_at, 0, 10) : '').')')->implode('; ').'.';
+        $seats = DB::table('seats as s')->join('groups as g', 'g.id', '=', 's.group_id')->where('s.primary_team_id', $team->id)->get(['s.territory_name', 's.status', 's.trial_ends_at', 's.fee_starts_on', 'g.name']);
+        $f[] = $seats->isEmpty() ? 'Seats: none yet.' : 'Seats: '.$seats->map(fn ($s) => "{$s->territory_name} in {$s->name} ({$s->status}".($s->status === 'trial' && $s->trial_ends_at ? ', free days end '.substr((string) $s->trial_ends_at, 0, 10) : '').($s->fee_starts_on ? ', Platform Usage Fee from '.$s->fee_starts_on : ', no fee until its first lead').')')->implode('; ').'.';
         $waiting = DB::table('referrals as r')->join('groups as g', 'g.id', '=', 'r.group_id')->join('teams as t', 't.id', '=', 'r.sender_team_id')
             ->where('r.receiver_team_id', $team->id)->where('r.status', 'sent')->orderBy('r.respond_by')->limit(5)->get(['r.ulid', 'r.respond_by', 'g.name', 't.name as sender']);
         $f[] = 'Referrals waiting for their answer: '.($waiting->isEmpty() ? 'none' : $waiting->count().' ('.$waiting->map(fn ($r) => "from {$r->sender} in {$r->name}, answer by ".substr((string) $r->respond_by, 0, 16))->implode('; ').')').'.';

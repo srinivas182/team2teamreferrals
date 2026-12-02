@@ -1,7 +1,7 @@
 import { useForm, usePage } from '@inertiajs/react';
 import { Check, MapPin } from 'lucide-react';
 import { useState } from 'react';
-import { ClaimCard, needsCard, type ClaimBilling } from '@/components/billing/ClaimCard';
+import { ClaimCard, type ClaimBilling } from '@/components/billing/ClaimCard';
 import { BrokerFields } from '@/components/brokers/BrokerFields';
 import { CityPicker, type CityOption } from '@/components/CityPicker';
 import { SeoHead } from '@/components/seo/SeoHead';
@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Field, Input } from '@/components/ui/field';
 import { PortalLayout } from '@/layouts/PortalLayout';
-import { money, firstFree, freeDays } from '@/lib/utils';
+import { money, firstFree } from '@/lib/utils';
 import type { SharedProps } from '@/types/auth';
 import type { Seo } from '@/types/seo';
 
@@ -23,7 +23,7 @@ type Props = {
         territory: string;
         licenseRequired: boolean;
         terms: Record<string, string>;
-        pricing: { seat_price: number; free_days?: number; trial_months?: number; sharing_reward: boolean };
+        pricing: { seat_price: number; free_days?: number; trial_months?: number };
     };
     city?: { id: number; name: string } | null;
     openCities?: string | null;
@@ -116,10 +116,10 @@ export default function Apply({ group, city: claimed, openCities, billing, broke
                             )}
                         </section>
                     )}
-                    <ClaimCard billing={billing} error={errors.card} />
+                    <ClaimCard billing={billing} />
                     {errors.group && <Alert tone="danger">{errors.group}</Alert>}
                     <Button
-                        disabled={!city || group.visibility === 'invite_only' || needsCard(billing)}
+                        disabled={!city || group.visibility === 'invite_only'}
                         loading={form.processing}
                         onClick={() => form.post(`/app/groups/${group.slug}/apply`)}
                     >
@@ -131,17 +131,13 @@ export default function Apply({ group, city: claimed, openCities, billing, broke
                     <p className="text-sm text-muted">{group.industry}</p>
                     <ul className="mt-4 space-y-2 text-sm">
                         {[
-                            ...(billing.free
-                                ? ['Free to join: no card and no monthly platform fee']
-                                : [
-                                      `Platform fee ${money(group.pricing.seat_price)} per ${unitWord[group.territory]} per month`,
-                                      firstFree(freeDays(group.pricing)),
-                                      billing.stripeKey ? 'Card saved now, charged only after the free days' : 'No card needed during the free days',
-                                      ...(billing.rule ? [billing.rule] : []),
-                                      ...(billing.smallGroup
-                                          ? [`No platform fee for anyone while the group has fewer than ${billing.smallGroupTeams} teams`]
-                                          : []),
-                                  ]),
+                            'Free to join, no card needed',
+                            ...(billing.feeOn
+                                ? [
+                                      `${firstFree(billing.freeDays)}, and $0 until your first lead`,
+                                      `Then ${money(billing.price)} per ${unitWord[group.territory]} per month, flat`,
+                                  ]
+                                : ['No Platform Usage Fee in this network']),
                             ...(billing.needsBroker ? ['Your broker approves your team by email before you start'] : []),
                             'If the seat is taken, you can back it up or join the waitlist',
                         ].map((t) => (

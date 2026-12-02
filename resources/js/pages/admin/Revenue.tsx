@@ -83,8 +83,8 @@ export default function Revenue({ period, presets, revenue, invoices, seo }: Pro
                         </tbody>
                     </table>
                     <p className="mt-2 text-xs text-muted">
-                        Sales tax collected ({show(revenue.tax, 'money')}) isn’t revenue. Referral fees between teams aren’t platform revenue;
-                        platform fees on them are.
+                        Sales tax collected ({show(revenue.tax, 'money')}) isn’t revenue. Referral fees between teams are never platform revenue: the
+                        platform doesn’t hold them or take a share.
                     </p>
                 </Card>
                 <Card className="overflow-x-auto p-4">

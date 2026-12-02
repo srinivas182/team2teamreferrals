@@ -40,7 +40,6 @@ beforeEach(function () {
     $this->owner = User::factory()->create();
     $this->g->owners()->attach($this->owner->id);
     $this->actingAs($this->owner)->post('/app/group/solar-installers-network/fee', ['type' => 'percent', 'value' => 30, 'due_days' => 10]);
-    (new App\Domains\Network\Industries\Models\PlatformFeeRule)->forceFill(['industry_id' => $this->g->industry_id, 'group_id' => null, 'mode' => 'percent', 'percent' => 10, 'charge_at' => 'closing', 'enabled' => true, 'enabled_at' => now()])->save();
     $ans = [];
     foreach (app(IndustryTemplates::class)->resolve('form', $this->g->industry, $this->g->id)['body'] as $f) {
         $ans[$f['key']] = match ($f['type']) {
@@ -72,7 +71,7 @@ it('lets the paying team dispute a fee, and the owner confirm, adjust or waive i
     $this->actingAs($this->owner)->post("/app/disputes/fee/{$fee->id}", ['decision' => 'adjusted', 'note' => 'Half the commission went to the co-agent', 'amount' => 2000])->assertSessionHasErrors('amount');
     $this->post("/app/disputes/fee/{$fee->id}", ['decision' => 'adjusted', 'note' => 'Half the commission went to the co-agent', 'amount' => 750])->assertSessionHas('status', 'dispute-decided');
     $row = DB::table('referral_fees')->first();
-    expect((int) $row->amount_cents)->toBe(75000)->and((int) $row->platform_fee_cents)->toBe(7500)->and($row->status)->toBe('due')->and($row->resolution)->toBe('adjusted');
+    expect((int) $row->amount_cents)->toBe(75000)->and((int) $row->platform_fee_cents)->toBe(0)->and($row->status)->toBe('due')->and($row->resolution)->toBe('adjusted');
     Notification::assertSentTo($this->a->leader, InAppNotification::class, fn ($n) => str_contains($n->title, 'adjusted to $750.00'));
 
     $r2 = ($this->newDeal)();

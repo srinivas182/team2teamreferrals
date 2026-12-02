@@ -71,14 +71,15 @@ function tableNames(): array
 }
 
 /**
- * Bill a group the simple way for tests about invoicing mechanics: a flat $25 fee and no small-group waiver
- * (test groups have only a team or two, which would otherwise pay nothing).
+ * Bill a group the simple way for tests about invoicing mechanics: a flat $25 Platform Usage Fee and no small-group
+ * rule (test groups have only a team or two, which would otherwise pay nothing). Seats still need their fee to have
+ * started (fee_starts_on) to be billed.
  *
  * @param  array<string, mixed>  $over
  */
 function plainFee(App\Domains\Network\Groups\Models\Group $group, array $over = []): void
 {
-    $group->forceFill(['pricing' => [...$group->pricing, 'free_join' => false, 'seat_price' => 25, 'founding_price' => 25, 'small_group_teams' => 0, ...$over]])->save();
+    $group->forceFill(['pricing' => [...$group->pricing, 'usage_fee' => true, 'seat_price' => 25, 'founding_price' => 25, 'small_group_teams' => 0, ...$over]])->save();
 }
 
 /** plainFee for every group. */

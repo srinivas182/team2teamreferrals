@@ -32,7 +32,7 @@ final class SeatController
                 'licenseRequired' => $group->industry->license_required, 'terms' => $group->industry->terms(), 'pricing' => $group->pricing],
             // When the group is open only to some cities, say which.
             'openCities' => \App\Domains\Network\Groups\GroupCities::summary($group),
-            // The card is saved when claiming (charged only after the free trial); a card already on file is reused.
+            // No card is needed to claim: one is asked for when a city's Platform Usage Fee is about to start.
             'billing' => self::billing(Team::of($this->user($request)), $group),
             'city' => $city !== null ? ['id' => $city->id, 'name' => $city->name.', '.DB::table('states')->where('id', $city->state_id)->value('code')] : null,
             // Real estate: the team gives its brokerage and broker (once); the broker approves the team after the seat is approved.
@@ -47,7 +47,6 @@ final class SeatController
         abort_if($group->is_private, 404);
         $data = $request->validate(['city_id' => ['required', 'integer', 'exists:cities,id'], 'license_number' => ['nullable', 'string', 'max:60']]);
         $team = Team::forLeader($this->user($request));
-        self::requireCard($team, $group);
         if ($group->industry->needs_broker && self::brokerOnFile($team)['onFile'] === false) {
             app(\App\Domains\Network\Brokers\Brokers::class)->enter($team, \App\Domains\Network\Brokers\BrokerageController::validated($request), $this->user($request));
         }
@@ -74,8 +73,6 @@ final class SeatController
     public function accept(Request $request, int $offer): RedirectResponse
     {
         $team = Team::forLeader($this->user($request));
-        $seatId = DB::table('seat_offers')->where('id', $offer)->value('seat_id');
-        self::requireCard($team, $seatId !== null ? \App\Domains\Network\Seats\Models\Seat::query()->with('group')->find((int) $seatId)?->group : null);
         $this->seats->acceptOffer($offer, $team);
 
         return redirect()->to('/app')->with('status', 'seat-claimed');
@@ -177,7 +174,7 @@ final class SeatController
 
         return Inertia::render('Invitation', [
             'invite' => $invite && $seat ? ['token' => $token, 'email' => (string) $invite->email, 'territory' => $seat->territory_name, 'group' => $seat->group->name, 'industry' => $seat->group->industry->name,
-                'price' => \App\Domains\Referrals\SharingReward::settings($seat->group)['fee'], 'freeDays' => \App\Domains\Referrals\SharingReward::settings($seat->group)['free_days'], 'expires' => (string) $invite->expires_at] : null,
+                'price' => \App\Domains\Billing\UsageFee::settings($seat->group)['fee'], 'freeDays' => \App\Domains\Billing\UsageFee::settings($seat->group)['free_days'], 'expires' => (string) $invite->expires_at] : null,
             'billing' => $seat !== null && $request->user() instanceof User ? self::billing(Team::of($request->user()), $seat->group) : null,
             'seo' => (new SeoData(title: 'Your invitation', description: 'Team to Team Referrals', index: false))->toArray(),
         ]);
@@ -185,36 +182,30 @@ final class SeatController
 
     public function acceptInvitation(Request $request, string $token): RedirectResponse
     {
-        $invite = app(\App\Domains\Network\Seats\SeatInvites::class)->find($token);
-        $seat = $invite ? \App\Domains\Network\Seats\Models\Seat::query()->with('group')->find((int) $invite->seat_id) : null;
-        self::requireCard(Team::of($this->user($request)) ?? Team::forLeader($this->user($request)), $seat?->group);
         $outcome = app(\App\Domains\Network\Seats\SeatInvites::class)->accept($token, $this->user($request));
 
         return redirect()->to('/app')->with('status', $outcome === 'primary' ? 'seat-claimed' : 'application-approved-'.$outcome);
     }
 
     /**
-     * What a claim screen (apply, invitation, waitlist offer) says about paying: the card on file (or none yet), and
-     * when the first charge would be if the seat started today. Billing is monthly in arrears, so it's the 1st of the
-     * month after the trial ends.
+     * What a claim screen (apply, invitation, waitlist offer) says about paying: the Platform Usage Fee rule (free to
+     * join, nothing until the first lead and never in the free days) and the card on file, if any. No card is needed
+     * to claim: we ask for one when the fee is about to start.
      *
-     * @return array{stripeKey: ?string, card: array{brand: string, last4: string, payer: string}|null, freeDays: int, price: int, unit: string, firstCharge: string, free: bool, needsBroker: bool, reward: bool, rule: ?string, smallGroup: bool, smallGroupTeams: int}
+     * @return array{stripeKey: ?string, card: array{brand: string, last4: string, payer: string}|null, freeDays: int, price: int, founding: int, unit: string, feeOn: bool, needsBroker: bool, rule: string, smallGroup: bool, smallGroupTeams: int}
      */
     public static function billing(?Team $team, Group $group): array
     {
         $stripe = app(\App\Domains\Platform\Payments\Stripe::class);
-        $s = \App\Domains\Referrals\SharingReward::settings($group);
-        $reward = \App\Domains\Referrals\SharingReward::on($group);
+        $s = \App\Domains\Billing\UsageFee::settings($group);
 
         return [
             'stripeKey' => $stripe->connected() ? $stripe->publishableKey() : null,
             'card' => $team !== null ? \App\Domains\Billing\BillingAccounts::cardFor($team) : null,
-            'freeDays' => $s['free_days'], 'price' => $s['fee'],
+            'freeDays' => $s['free_days'], 'price' => $s['fee'], 'founding' => min($s['fee'], $s['founding']),
             'unit' => ['city' => 'city', 'county' => 'county', 'metro' => 'metro area', 'state' => 'state'][$group->industry->territory_unit] ?? 'city',
-            'firstCharge' => now()->addDays($s['free_days'])->addMonthNoOverflow()->startOfMonth()->toFormattedDateString(),
-            'free' => $s['free_join'], 'needsBroker' => $group->industry->needs_broker,
-            'reward' => $reward, 'rule' => $reward ? \App\Domains\Referrals\SharingReward::text($group) : null,
-            'smallGroup' => \App\Domains\Referrals\SharingReward::smallGroup($group), 'smallGroupTeams' => $s['small_group_teams'],
+            'feeOn' => $s['on'], 'needsBroker' => $group->industry->needs_broker, 'rule' => \App\Domains\Billing\UsageFee::text($group),
+            'smallGroup' => \App\Domains\Billing\UsageFee::smallGroup($group), 'smallGroupTeams' => $s['small_group_teams'],
         ];
     }
 
@@ -229,17 +220,6 @@ final class SeatController
         $on = $row !== null && in_array($row->status, ['draft', 'pending', 'approved'], true);
 
         return ['onFile' => $on, 'brokerageName' => $on ? (string) $row->brokerage_name : null, 'brokerName' => $on ? (string) $row->broker_name : null, 'status' => $on ? (string) $row->status : null];
-    }
-
-    /** With payments on, a seat can't be claimed (applied for, or accepted from an invitation or offer) without a card, unless the group is free to join. */
-    public static function requireCard(Team $team, ?Group $group = null): void
-    {
-        if ($group !== null && \App\Domains\Referrals\SharingReward::settings($group)['free_join']) {
-            return;
-        }
-        if (app(\App\Domains\Platform\Payments\Stripe::class)->connected() && \App\Domains\Billing\BillingAccounts::cardFor($team) === null) {
-            throw \Illuminate\Validation\ValidationException::withMessages(['card' => 'Add a card to claim this seat. It isn’t charged during your free days.']);
-        }
     }
 
     private function authorizeDecider(Request $request, Group $group): void

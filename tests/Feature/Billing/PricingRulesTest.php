@@ -46,7 +46,7 @@ beforeEach(function () {
     $this->team = tap(Team::forLeader(User::factory()->create()))->update(['name' => 'Hurricane Sun']);
     app(Seats::class)->approve(app(Seats::class)->apply($this->g, $this->team, $this->cities[1], 'L', null), null);
     $this->seat = Seat::firstOrFail();
-    $this->seat->update(['trial_ends_at' => '2027-01-01 00:00:00']);
+    $this->seat->forceFill(['trial_ends_at' => '2027-01-01 00:00:00', 'fee_starts_on' => '2027-01-01'])->save();
     DB::table('billing_customers')->insert(['owner_type' => 'team', 'owner_id' => $this->team->id, 'stripe_customer_id' => 'cus_1', 'payment_method_id' => 'pm_1', 'created_at' => now(), 'updated_at' => now()]);
     $this->offer = fn (Seat $seat, string $when) => DB::table('referrals')->insert(['ulid' => strtolower((string) Str::ulid()), 'group_id' => $seat->group_id, 'seat_id' => $seat->id,
         'sender_team_id' => $seat->primary_team_id, 'sender_user_id' => $this->team->leader_id, 'receiver_team_id' => $seat->primary_team_id, 'routed_to' => 'holder', 'status' => 'declined',
@@ -74,7 +74,7 @@ it('bills an annual plan at 10 months, starts it once paid, and keeps it flat wh
 it('applies multi-city discounts per network', function () {
     $this->g->update(['pricing' => [...$this->g->pricing, 'discounts' => ['2' => 10, '5' => 20]]]);
     app(Seats::class)->approve(app(Seats::class)->apply($this->g->fresh(), $this->team, $this->cities[2], 'L', null), null);
-    Seat::query()->update(['trial_ends_at' => '2027-01-01 00:00:00']);
+    Seat::query()->update(['trial_ends_at' => '2027-01-01 00:00:00', 'fee_starts_on' => '2027-01-01']);
     foreach (Seat::all() as $seat) {
         ($this->offer)($seat, '2027-01-10 12:00:00');
     }
@@ -107,20 +107,12 @@ it('uses account credits, never below zero', function () {
     expect((int) ($this->last)()->total_cents)->toBe(1250)->and($this->amounts)->toBe([1250]);
 });
 
-it('collects platform fees on the next invoice only while switched on', function () {
+it('never bills anything on a referral fee: the platform takes no share of it', function () {
     $ref = DB::table('referrals')->insertGetId(['ulid' => strtolower((string) Str::ulid()), 'group_id' => $this->g->id, 'seat_id' => $this->seat->id, 'sender_team_id' => $this->team->id, 'sender_user_id' => $this->team->leader_id,
         'routed_to' => 'holder', 'status' => 'accepted', 'client_name' => 'Tom Brennan', 'answers' => '{}', 'consent_at' => '2026-12-01', 'consent_method' => 'sender_attested', 'consent_text' => 'x', 'respond_by' => '2026-12-02', 'created_at' => '2026-12-01', 'updated_at' => '2026-12-01']);
     $payer = Team::forLeader(User::factory()->create());
-    $fee = DB::table('referral_fees')->insertGetId(['referral_id' => $ref, 'payer_team_id' => $payer->id, 'payee_team_id' => $this->team->id, 'type' => 'percent', 'rate' => 3000, 'basis_cents' => 500000,
-        'amount_cents' => 150000, 'platform_fee_cents' => 15000, 'platform_fee_status' => 'owed', 'due_on' => '2027-01-10', 'status' => 'received', 'created_at' => now(), 'updated_at' => now()]);
-    ($this->offer)($this->seat, '2027-01-10 12:00:00');
+    DB::table('referral_fees')->insert(['referral_id' => $ref, 'payer_team_id' => $payer->id, 'payee_team_id' => $this->team->id, 'type' => 'percent', 'rate' => 3000, 'basis_cents' => 500000,
+        'amount_cents' => 150000, 'platform_fee_cents' => 0, 'platform_fee_status' => 'none', 'due_on' => '2027-01-10', 'status' => 'received', 'created_at' => now(), 'updated_at' => now()]);
     app(Invoicing::class)->run('2027-01');
-    expect((int) ($this->last)()->total_cents)->toBe(2500)->and(DB::table('referral_fees')->value('platform_fee_status'))->toBe('owed');
-
-    app(Settings::class)->set('billing.platform_fee_collection', '1');
-    ($this->offer)($this->seat, '2027-02-10 12:00:00');
-    app(Invoicing::class)->run('2027-02');
-    $inv = ($this->last)();
-    expect((int) $inv->total_cents)->toBe(17500)->and($inv->lines)->toContain('Platform fee on the $1,500.00 referral fee for Tom Brennan')
-        ->and(DB::table('referral_fees')->where('id', $fee)->value('platform_fee_status'))->toBe('paid');
+    expect((int) ($this->last)()->total_cents)->toBe(2500)->and(count(json_decode((string) ($this->last)()->lines, true)))->toBe(1);
 });

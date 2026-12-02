@@ -99,12 +99,6 @@ final class Industry extends Model
         return $this->hasMany(IndustryLicensing::class);
     }
 
-    /** @return HasMany<PlatformFeeRule, $this> */
-    public function feeRules(): HasMany
-    {
-        return $this->hasMany(PlatformFeeRule::class);
-    }
-
     /** @return BelongsTo<User, $this> */
     public function approver(): BelongsTo
     {

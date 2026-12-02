@@ -53,7 +53,8 @@ beforeEach(function () {
     $this->teamA = tap(Team::forLeader(User::factory()->create()))->update(['name' => 'Hurricane Sun']);
     app(Seats::class)->approve(app(Seats::class)->apply($this->g, $this->teamA, $this->cities[1], 'L', null), null);
     $this->seat = Seat::firstOrFail();
-    $this->seat->update(['trial_ends_at' => '2027-01-01 00:00:00']);
+    // Free days to Dec 31 and its first lead already in: the Platform Usage Fee starts on Jan 1.
+    $this->seat->forceFill(['trial_ends_at' => '2027-01-01 00:00:00', 'fee_lead_at' => '2026-12-10 10:00:00', 'fee_starts_on' => '2027-01-01'])->save();
     $this->card = fn (string $type, int $id) => DB::table('billing_customers')->updateOrInsert(['owner_type' => $type, 'owner_id' => $id],
         ['stripe_customer_id' => "cus_{$type}{$id}", 'payment_method_id' => 'pm_1', 'card_brand' => 'visa', 'card_last4' => '4242', 'card_exp_month' => 12, 'card_exp_year' => 2030, 'created_at' => now(), 'updated_at' => now()]);
     ($this->card)('team', $this->teamA->id);
@@ -64,7 +65,7 @@ beforeEach(function () {
     $this->inv = fn () => DB::table('invoices')->latest('id')->first();
 });
 
-it('charges nothing during the free trial, then a full month after it', function () {
+it('charges nothing during the free days, then a full month once the fee has started', function () {
     expect(app(Invoicing::class)->run('2026-12'))->toBe(0);
     ($this->offer)($this->seat, '2027-01-10 12:00:00');
     $this->travelTo('2027-02-01 06:00:00');
@@ -77,8 +78,8 @@ it('charges nothing during the free trial, then a full month after it', function
     expect(app(Invoicing::class)->run('2027-01'))->toBe(0); // never twice
 });
 
-it('prorates by day from the end of the seat’s own trial', function () {
-    $this->seat->update(['trial_ends_at' => '2027-01-17 00:00:00']);
+it('prorates by day from the day the seat’s fee started', function () {
+    $this->seat->forceFill(['fee_starts_on' => '2027-01-17'])->save();
     ($this->offer)($this->seat, '2027-01-20 12:00:00');
     app(Invoicing::class)->run('2027-01');
     $inv = ($this->inv)();
@@ -86,82 +87,42 @@ it('prorates by day from the end of the seat’s own trial', function () {
     expect($line['days'])->toBe(15)->and((int) $inv->total_cents)->toBe((int) round(2500 * 15 / 31))->and($line['description'])->toContain('(15 days)');
 });
 
-it('bills a quiet month in full: there is no free month for receiving nothing any more', function () {
-    app(Invoicing::class)->run('2027-01');
-    expect((int) ($this->inv)()->total_cents)->toBe(2500);
-});
-
-it('waives the platform fee day by day while the team’s qualified referrals cover it', function () {
+it('bills a quiet month in full once the fee has started: no waiver for sending or for receiving nothing', function () {
     $other = Team::forLeader(User::factory()->create());
-    $send = fn (string $when, array $extra = []) => DB::table('referrals')->insertGetId([
-        'ulid' => strtolower((string) Str::ulid()), 'group_id' => $this->g->id, 'seat_id' => $this->seat->id, 'sender_team_id' => $this->teamA->id, 'sender_user_id' => $this->teamA->leader_id,
-        'receiver_team_id' => $other->id, 'routed_to' => 'holder', 'status' => 'accepted', 'client_name' => 'C', 'answers' => '{}', 'consent_at' => $when,
-        'consent_method' => 'sender_attested', 'consent_text' => 'x', 'respond_by' => $when, 'accepted_at' => $when, 'first_contact_at' => $when, 'created_at' => $when, 'updated_at' => $when, ...$extra]);
-    // Sent during the free days, on Dec 5: covers 60 days, to Feb 2.
-    $send('2026-12-05 10:00:00');
-    $this->travelTo('2027-02-01 06:00:00');
+    DB::table('referrals')->insert(['ulid' => strtolower((string) Str::ulid()), 'group_id' => $this->g->id, 'seat_id' => $this->seat->id, 'sender_team_id' => $this->teamA->id, 'sender_user_id' => $this->teamA->leader_id,
+        'receiver_team_id' => $other->id, 'routed_to' => 'holder', 'status' => 'accepted', 'client_name' => 'C', 'answers' => '{}', 'consent_at' => '2027-01-05 10:00:00',
+        'consent_method' => 'sender_attested', 'consent_text' => 'x', 'respond_by' => '2027-01-05 10:00:00', 'accepted_at' => '2027-01-05 10:00:00', 'first_contact_at' => '2027-01-05 11:00:00', 'created_at' => '2027-01-05 10:00:00', 'updated_at' => '2027-01-05 10:00:00']);
     app(Invoicing::class)->run('2027-01');
-    $inv = ($this->inv)();
-    expect($inv->status)->toBe('zero')->and((int) $inv->total_cents)->toBe(0)->and($this->charges)->toBe([])
-        ->and(json_decode((string) $inv->lines, true)[0]['free_reason'])->toBe('No fee: your team sent a qualified referral in the last 60 days.');
-    // Accepted but never contacted, or marked not real: they don't count. February is charged for the 26 days after Feb 2.
-    $send('2027-01-10 10:00:00', ['first_contact_at' => null]);
-    $send('2027-01-11 10:00:00', ['invalid_at' => '2027-01-12 10:00:00', 'invalid_reason' => 'spam']);
-    $this->travelTo('2027-03-01 06:00:00');
-    app(Invoicing::class)->run('2027-02');
     $line = json_decode((string) ($this->inv)()->lines, true)[0];
-    expect((int) ($this->inv)()->total_cents)->toBe((int) round(2500 * 26 / 28))->and($line['days'])->toBe(26)->and($line['covered_days'])->toBe(2)
-        ->and($line['description'])->toContain('platform fee · Feb 2027 (26 days)')->and($line['free_reason'])->toBe('No fee for 2 days: your team sent a qualified referral in the last 60 days.');
+    expect((int) ($this->inv)()->total_cents)->toBe(2500)->and($line['description'])->toContain('Platform Usage Fee · Jan 2027')->and($line['free_reason'])->toBeNull();
 });
 
-it('uses the group’s own minimum and look-back days, and counts a referral still waiting on the other team', function () {
-    plainFee($this->g, ['min_referrals' => 2, 'window_days' => 30]);
-    $other = Team::forLeader(User::factory()->create());
-    $send = fn (string $when, string $status = 'accepted') => DB::table('referrals')->insert([
-        'ulid' => strtolower((string) Str::ulid()), 'group_id' => $this->g->id, 'seat_id' => $this->seat->id, 'sender_team_id' => $this->teamA->id, 'sender_user_id' => $this->teamA->leader_id,
-        'receiver_team_id' => $other->id, 'routed_to' => 'holder', 'status' => $status, 'client_name' => 'C', 'answers' => '{}', 'consent_at' => $when,
-        'consent_method' => 'sender_attested', 'consent_text' => 'x', 'respond_by' => $when, 'accepted_at' => $status === 'accepted' ? $when : null, 'first_contact_at' => $status === 'accepted' ? $when : null, 'created_at' => $when, 'updated_at' => $when]);
-    $send('2027-01-01 10:00:00');
+it('charges nothing until the city’s first lead, then from that day (or the end of the free days)', function () {
+    $this->seat->forceFill(['fee_lead_at' => null, 'fee_starts_on' => null])->save();
     $this->travelTo('2027-02-01 06:00:00');
-    app(Invoicing::class)->run('2027-01');
-    expect((int) ($this->inv)()->total_cents)->toBe(2500); // one isn't enough when the group asks for two
-    $send('2027-02-10 10:00:00');
-    $send('2027-02-27 10:00:00', 'sent'); // the other team hasn't decided yet: it counts while it waits
+    expect(app(Invoicing::class)->run('2027-01'))->toBe(0)->and(DB::table('invoices')->count())->toBe(0);
+    // A lead sent to the city's holder and accepted on Feb 10: the fee runs from Feb 10.
+    $other = Team::forLeader(User::factory()->create());
+    $this->travelTo('2027-02-10 09:00:00');
+    $ref = App\Domains\Referrals\Referral::query()->findOrFail(DB::table('referrals')->insertGetId(['ulid' => strtolower((string) Str::ulid()), 'group_id' => $this->g->id, 'seat_id' => $this->seat->id,
+        'sender_team_id' => $other->id, 'sender_user_id' => $other->leader_id, 'receiver_team_id' => $this->teamA->id, 'routed_to' => 'holder', 'status' => 'accepted', 'client_name' => 'C', 'answers' => '{}',
+        'consent_at' => now(), 'consent_method' => 'sender_attested', 'consent_text' => 'x', 'respond_by' => now(), 'accepted_at' => now(), 'created_at' => now(), 'updated_at' => now()]));
+    app(App\Domains\Billing\UsageFee::class)->leadAccepted($ref);
+    expect($this->seat->fresh()->fee_starts_on->toDateString())->toBe('2027-02-10');
     $this->travelTo('2027-03-01 06:00:00');
     app(Invoicing::class)->run('2027-02');
-    // Covered from Feb 27 (two in the last 30 days); charged Feb 1–26.
-    expect((int) ($this->inv)()->total_cents)->toBe((int) round(2500 * 26 / 28));
+    expect((int) ($this->inv)()->total_cents)->toBe((int) round(2500 * 19 / 28))->and(json_decode((string) ($this->inv)()->lines, true)[0]['days'])->toBe(19);
 });
 
 it('charges nobody while the group is small, in any tier', function () {
-    plainFee($this->g, ['small_group_teams' => 5, 'sharing_reward' => false]);
+    plainFee($this->g, ['small_group_teams' => 5]);
     $this->travelTo('2027-02-01 06:00:00');
-    app(Invoicing::class)->run('2027-01');
-    expect((int) ($this->inv)()->total_cents)->toBe(0)->and(json_decode((string) ($this->inv)()->lines, true)[0]['free_reason'])->toBe('No fee: the group has fewer than 5 teams.');
+    expect(app(Invoicing::class)->run('2027-01'))->toBe(0)->and(DB::table('invoices')->count())->toBe(0);
 });
 
-it('pauses the sharing reward after 3 not-real clients in 90 days', function () {
-    $other = Team::forLeader(User::factory()->create());
-    $this->travelTo('2027-02-01 06:00:00');
-    foreach (['2027-01-05', '2027-01-06', '2027-01-07', '2027-01-08'] as $i => $day) {
-        DB::table('referrals')->insert(['ulid' => strtolower((string) Str::ulid()), 'group_id' => $this->g->id, 'seat_id' => $this->seat->id, 'sender_team_id' => $this->teamA->id, 'sender_user_id' => $this->teamA->leader_id,
-            'receiver_team_id' => $other->id, 'routed_to' => 'holder', 'status' => 'accepted', 'client_name' => 'C', 'answers' => '{}', 'consent_at' => "{$day} 10:00:00",
-            'consent_method' => 'sender_attested', 'consent_text' => 'x', 'respond_by' => "{$day} 10:00:00", 'accepted_at' => "{$day} 10:00:00", 'first_contact_at' => "{$day} 11:00:00",
-            'invalid_at' => $i < 3 ? "{$day} 12:00:00" : null, 'invalid_reason' => $i < 3 ? 'wrong_contact' : null, 'created_at' => "{$day} 10:00:00", 'updated_at' => "{$day} 10:00:00"]);
-    }
-    expect(App\Domains\Referrals\SharingReward::paused($this->teamA->id, $this->g->id))->toBeTrue();
-    app(Invoicing::class)->run('2027-02');
-    expect((int) ($this->inv)()->total_cents)->toBe(2500);
-});
-
-it('gives no sharing reward when the group has it switched off', function () {
-    $this->g->update(['pricing' => [...$this->g->pricing, 'sharing_reward' => false]]);
-    $other = Team::forLeader(User::factory()->create());
-    DB::table('referrals')->insert(['ulid' => strtolower((string) Str::ulid()), 'group_id' => $this->g->id, 'seat_id' => $this->seat->id, 'sender_team_id' => $this->teamA->id, 'sender_user_id' => $this->teamA->leader_id,
-        'receiver_team_id' => $other->id, 'routed_to' => 'holder', 'status' => 'accepted', 'client_name' => 'C', 'answers' => '{}', 'consent_at' => '2026-12-05 10:00:00',
-        'consent_method' => 'sender_attested', 'consent_text' => 'x', 'respond_by' => '2026-12-05 10:00:00', 'accepted_at' => '2026-12-05 10:00:00', 'first_contact_at' => '2026-12-05 11:00:00', 'created_at' => '2026-12-05 10:00:00', 'updated_at' => '2026-12-05 10:00:00']);
-    app(Invoicing::class)->run('2027-01');
-    expect((int) ($this->inv)()->total_cents)->toBe(2500);
+it('charges nothing in a network with the fee switched off', function () {
+    plainFee($this->g, ['usage_fee' => false]);
+    expect(app(Invoicing::class)->run('2027-01'))->toBe(0);
 });
 
 it('bills a company once for all its branches', function () {
@@ -172,7 +133,7 @@ it('bills a company once for all its branches', function () {
     foreach ([$this->teamA, $teamB] as $t) {
         $t->forceFill(['company_id' => $co->id])->save();
     }
-    Seat::query()->update(['payer' => 'company', 'trial_ends_at' => '2027-01-01 00:00:00']);
+    Seat::query()->update(['payer' => 'company', 'trial_ends_at' => '2027-01-01 00:00:00', 'fee_starts_on' => '2027-01-01']);
     ($this->card)('company', $co->id);
     foreach (Seat::all() as $seat) {
         ($this->offer)($seat, '2027-01-15 12:00:00');
@@ -197,7 +158,7 @@ it('retries a declined card on days 3 and 5, and reactivates when it goes throug
     expect(($this->inv)()->status)->toBe('paid')->and($this->seat->fresh()->status)->toBe('active');
 });
 
-it('treats no card at the end of the trial like a failed payment', function () {
+it('treats no card once the fee has started like a failed payment', function () {
     DB::table('billing_customers')->update(['payment_method_id' => null]);
     ($this->offer)($this->seat, '2027-01-10 12:00:00');
     app(Invoicing::class)->run('2027-01');

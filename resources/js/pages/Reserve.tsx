@@ -82,8 +82,8 @@ export default function Reserve({ launchAt, counters, wall, points, race, indust
                             Reserve your city before launch day.
                         </h1>
                         <p className="mt-5 max-w-xl text-lg text-[#C9D2EA]">
-                            One verified pro per city, per industry. Founding members keep their price for as long as they hold the seat, and get a
-                            badge no one can earn after launch.
+                            One verified pro per city, per industry. Free to join with no card, and nothing to pay until your first lead. Founding
+                            members lock in a lower price for as long as they hold the seat, and get a badge no one can earn after launch.
                         </p>
                         <div className="mt-8">
                             <p className="mb-2 text-sm text-[#C9D2EA]">National launch in</p>
@@ -200,7 +200,11 @@ export default function Reserve({ launchAt, counters, wall, points, race, indust
             </section>
             <section className="mx-auto grid max-w-6xl gap-4 px-5 py-10 sm:grid-cols-3">
                 {[
-                    [Gift, 'Founding price, locked', 'Keep your price for as long as you hold your city.'],
+                    [
+                        Gift,
+                        'Founding price, locked',
+                        'Pay nothing until your first lead, then a lower founding price for as long as you hold your city.',
+                    ],
                     [Trophy, 'Founding member badge', 'Shown on your profile. It can’t be earned after launch day.'],
                     [Users, 'Taken? Still worth it', 'Reserve anyway to back the seat up or join the waitlist; founders are first in line.'],
                 ].map(([I, t, d]) => {

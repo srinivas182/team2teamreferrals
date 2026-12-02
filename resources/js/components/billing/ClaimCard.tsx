@@ -1,5 +1,4 @@
-import { useState } from 'react';
-import { CardForm } from '@/components/billing/CardForm';
+import { Check } from 'lucide-react';
 import { days, money } from '@/lib/utils';
 
 export type ClaimBilling = {
@@ -7,69 +6,48 @@ export type ClaimBilling = {
     card: { brand: string; last4: string; payer: string } | null;
     freeDays: number;
     price: number;
+    founding: number;
     unit: string;
-    firstCharge: string;
-    free: boolean;
+    feeOn: boolean;
     needsBroker: boolean;
-    reward: boolean;
-    rule: string | null;
+    rule: string;
     smallGroup: boolean;
     smallGroupTeams: number;
 };
 
-/** True when payments are on and there's no card yet: the claim button waits for one. */
-export const needsCard = (b: ClaimBilling) => !b.free && b.stripeKey !== null && b.card === null;
-
 /**
- * The card step when claiming a seat (applying, accepting an invitation or a waitlist offer): what it costs and when
- * the first charge is, the card on file (reused) or Stripe's card form. Nothing is charged today.
+ * What claiming a seat costs (applying, accepting an invitation or a waitlist offer): free to join with no card, $0
+ * during the free days and until the team's first lead in that city, then the flat Platform Usage Fee. A card is only
+ * asked for when the fee is about to start.
  */
-export function ClaimCard({ billing, error }: { billing: ClaimBilling; error?: string }) {
-    const [changing, setChanging] = useState(false);
-    if (!billing.stripeKey || billing.free) return null;
+export function ClaimCard({ billing }: { billing: ClaimBilling }) {
+    const points = billing.feeOn
+        ? [
+              'Free to join. No card needed.',
+              `Your first ${days(billing.freeDays)} are free.`,
+              `$0 until you accept your first lead in this ${billing.unit}.`,
+              `Then ${money(billing.price)} a month per ${billing.unit}${billing.founding < billing.price ? ` (founding members ${money(billing.founding)}, locked)` : ''}. A flat fee, never a share of your commission.`,
+              ...(billing.smallGroup ? [`Nobody pays while this network has fewer than ${billing.smallGroupTeams} teams.`] : []),
+          ]
+        : ['Free to join. No card needed.', 'This network has no Platform Usage Fee.'];
     return (
-        <section aria-labelledby="pay" className="space-y-2 rounded-lg border border-line p-4 text-left">
+        <section
+            aria-labelledby="pay"
+            className="space-y-2 rounded-lg border border-green-200 bg-green-50 p-4 text-left dark:border-green-500/30 dark:bg-green-500/10"
+            data-testid="claim-offer"
+        >
             <h2 id="pay" className="font-semibold">
-                Payment card
+                You pay nothing today
             </h2>
-            <p className="text-sm text-muted">
-                Nothing is charged today. Your first {days(billing.freeDays)} are free. After that the platform fee is {money(billing.price)} per{' '}
-                {billing.unit} per month, billed to this card{billing.reward ? ' only for the days you aren’t sending referrals' : ''}. The earliest
-                charge would be on {billing.firstCharge}. Cancel any time before then and you pay nothing.
-            </p>
-            {billing.reward && (
-                <p className="text-sm" data-testid="sharing-reward-text">
-                    {billing.rule}
-                </p>
-            )}
-            {billing.smallGroup && (
-                <p className="text-sm" data-testid="small-group-text">
-                    While this group has fewer than {billing.smallGroupTeams} teams, nobody pays the platform fee.
-                </p>
-            )}
-            {billing.card && !changing ? (
-                <p className="flex flex-wrap items-center gap-3 text-sm">
-                    <span>
-                        {billing.card.payer === 'company' ? 'Your company’s card' : 'Your card'}: {billing.card.brand.toUpperCase()} ending{' '}
-                        {billing.card.last4}
-                    </span>
-                    {billing.card.payer === 'team' && (
-                        <button type="button" className="font-medium text-primary" onClick={() => setChanging(true)}>
-                            Use a different card
-                        </button>
-                    )}
-                </p>
-            ) : (
-                <CardForm
-                    setupUrl="/app/billing/team/setup-intent"
-                    saveUrl="/app/billing/team/card"
-                    stripeKey={billing.stripeKey}
-                    keepPage
-                    label="Add a card"
-                    onDone={() => setChanging(false)}
-                />
-            )}
-            {error && <p className="text-sm text-danger">{error}</p>}
+            <ul className="space-y-1.5 text-sm">
+                {points.map((t) => (
+                    <li key={t} className="flex gap-2">
+                        <Check className="mt-0.5 size-4 shrink-0 text-success" aria-hidden />
+                        {t}
+                    </li>
+                ))}
+            </ul>
+            {billing.feeOn && <p className="text-xs text-muted">We’ll ask for a card when your first lead arrives.</p>}
         </section>
     );
 }

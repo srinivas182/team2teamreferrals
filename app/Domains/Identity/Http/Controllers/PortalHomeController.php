@@ -37,8 +37,8 @@ final class PortalHomeController
                 ['label' => 'Hold your first seat', 'done' => $holds, 'href' => '/app/groups/mine'],
             ],
             'strength' => $strength,
-            // Fee waiver progress for each group the team holds a seat in.
-            'sharing' => \App\Domains\Referrals\SharingReward::progress($team),
+            // Where each city's Platform Usage Fee stands (free days, first lead, paying).
+            'sharing' => \App\Domains\Billing\UsageFee::progress($team),
             'seo' => SeoData::private('Home')->toArray(),
         ]);
     }

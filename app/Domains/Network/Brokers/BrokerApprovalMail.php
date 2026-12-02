@@ -29,6 +29,6 @@ final class BrokerApprovalMail extends Mailable implements ShouldQueue
     public function content(): Content
     {
         return new Content(view: 'mail.broker-approval', with: ['team' => $this->team, 'row' => $this->row, 'link' => $this->link, 'reminder' => $this->reminder,
-            'network' => NetworkBrokerage::get(), 'days' => Brokers::LINK_DAYS]);
+            'terms' => PlatformTerms::get(), 'days' => Brokers::LINK_DAYS]);
     }
 }

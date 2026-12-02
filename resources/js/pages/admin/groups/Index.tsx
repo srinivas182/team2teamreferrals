@@ -32,9 +32,7 @@ type Group = {
         founding_price: number;
         free_days?: number;
         trial_months?: number;
-        window_days?: number;
-        min_referrals?: number;
-        sharing_reward: boolean;
+        usage_fee?: boolean;
         annual_months_free: number;
     };
     rules: { accept_hours: number; company_cap_pct: number; challenge_days: number };
@@ -65,15 +63,11 @@ export default function GroupsIndex({
         when: 'now',
         effective_on: '',
         values: {
-            free_join: true,
-            seat_price: 49,
-            founding_price: 49,
+            usage_fee: true,
+            seat_price: 149,
+            founding_price: 149,
             free_days: 60,
-            window_days: 60,
-            min_referrals: 1,
-            reminder_days: 20,
             small_group_teams: 5,
-            sharing_reward: true,
             annual_months_free: 2,
             discounts: { '2': 0, '5': 0, '20': 0 },
         },
@@ -118,13 +112,10 @@ export default function GroupsIndex({
                 </Alert>
             )}
             <Dialog open={pricing} onOpenChange={setPricing}>
-                <DialogContent
-                    title={`Set pricing for ${selected.length} groups`}
-                    description="Each group gets this pricing. Only Tier A groups can waive the fee for sending referrals."
-                >
+                <DialogContent title={`Set pricing for ${selected.length} groups`} description="Each group gets this Platform Usage Fee pricing.">
                     <div className="space-y-4">
                         <div className="grid grid-cols-2 gap-3">
-                            <Field label="Platform fee / month">
+                            <Field label="Platform Usage Fee / city / month">
                                 <TextInput
                                     type="number"
                                     value={bulk.data.values.seat_price}
@@ -145,27 +136,6 @@ export default function GroupsIndex({
                                     onChange={(e) => bulk.setData('values', { ...bulk.data.values, free_days: +e.target.value })}
                                 />
                             </Field>
-                            <Field label="Min. qualified referrals">
-                                <TextInput
-                                    type="number"
-                                    value={bulk.data.values.min_referrals}
-                                    onChange={(e) => bulk.setData('values', { ...bulk.data.values, min_referrals: +e.target.value })}
-                                />
-                            </Field>
-                            <Field label="In the last (days)">
-                                <TextInput
-                                    type="number"
-                                    value={bulk.data.values.window_days}
-                                    onChange={(e) => bulk.setData('values', { ...bulk.data.values, window_days: +e.target.value })}
-                                />
-                            </Field>
-                            <Field label="Remind every (days)">
-                                <TextInput
-                                    type="number"
-                                    value={bulk.data.values.reminder_days}
-                                    onChange={(e) => bulk.setData('values', { ...bulk.data.values, reminder_days: +e.target.value })}
-                                />
-                            </Field>
                             <Field label="No fee below (teams)">
                                 <TextInput
                                     type="number"
@@ -184,18 +154,10 @@ export default function GroupsIndex({
                         <label className="flex items-center gap-2 text-sm">
                             <input
                                 type="checkbox"
-                                checked={bulk.data.values.free_join}
-                                onChange={(e) => bulk.setData('values', { ...bulk.data.values, free_join: e.target.checked })}
+                                checked={bulk.data.values.usage_fee}
+                                onChange={(e) => bulk.setData('values', { ...bulk.data.values, usage_fee: e.target.checked })}
                             />{' '}
-                            Free to join (no card, no monthly platform fee)
-                        </label>
-                        <label className="flex items-center gap-2 text-sm">
-                            <input
-                                type="checkbox"
-                                checked={bulk.data.values.sharing_reward}
-                                onChange={(e) => bulk.setData('values', { ...bulk.data.values, sharing_reward: e.target.checked })}
-                            />{' '}
-                            No fee while sending (Tier A only)
+                            Charge the Platform Usage Fee (from the first lead, after the free days)
                         </label>
                         <div className="grid grid-cols-2 gap-3">
                             <Field label="When">
@@ -364,13 +326,11 @@ export default function GroupsIndex({
                                     onChange={(e) => setSelected(e.target.checked ? shown.map((g) => g.slug) : [])}
                                 />
                             </th>
-                            {['Group', 'Industry', 'Tier', 'Referrals', 'Platform fee', 'Free days', 'No fee while sending', 'Rules', 'Status'].map(
-                                (h) => (
-                                    <th key={h} scope="col" className="px-4 py-3 font-medium">
-                                        {h}
-                                    </th>
-                                ),
-                            )}
+                            {['Group', 'Industry', 'Tier', 'Referrals', 'Platform Usage Fee', 'Free days', 'Rules', 'Status'].map((h) => (
+                                <th key={h} scope="col" className="px-4 py-3 font-medium">
+                                    {h}
+                                </th>
+                            ))}
                         </tr>
                     </thead>
                     <tbody>
@@ -412,18 +372,16 @@ export default function GroupsIndex({
                                     </Link>
                                 </td>
                                 <td className="px-4 py-3 tabular">
-                                    {money(g.pricing.seat_price)} <span className="text-muted">· founding {money(g.pricing.founding_price)}</span>
-                                </td>
-                                <td className="px-4 py-3">{days(freeDays(g.pricing))}</td>
-                                <td className="px-4 py-3">
-                                    {g.pricing.sharing_reward ? (
-                                        <Badge tone="success">
-                                            {g.pricing.min_referrals ?? 1} in {g.pricing.window_days ?? 60} days
-                                        </Badge>
+                                    {g.pricing.usage_fee === false ? (
+                                        'Off'
                                     ) : (
-                                        <Badge>Off</Badge>
+                                        <>
+                                            {money(g.pricing.seat_price)}{' '}
+                                            <span className="text-muted">· founding {money(g.pricing.founding_price)}</span>
+                                        </>
                                     )}
                                 </td>
+                                <td className="px-4 py-3">{days(freeDays(g.pricing))}</td>
                                 <td className="px-4 py-3 text-muted">
                                     Accept in {g.rules.accept_hours} h · cap {g.rules.company_cap_pct}% · challenge after {g.rules.challenge_days}{' '}
                                     days
@@ -441,7 +399,7 @@ export default function GroupsIndex({
                         ))}
                         {shown.length === 0 && (
                             <tr>
-                                <td colSpan={10} className="px-4 py-10 text-center text-muted">
+                                <td colSpan={9} className="px-4 py-10 text-center text-muted">
                                     {groups.length === 0 ? 'No groups yet.' : 'No group matches these filters.'}
                                 </td>
                             </tr>

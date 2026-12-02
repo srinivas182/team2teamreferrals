@@ -1,72 +1,53 @@
 import { Card } from '@/components/ui/card';
 import { money } from '@/lib/utils';
 
-/** One seat's platform fee status (SharingReward::seatStatus). */
+/** One city's Platform Usage Fee status (UsageFee::seatStatus). */
 export type FeeSeat = {
     seat: string;
     group: string;
-    on: boolean;
     fee: number;
-    feeFree: boolean;
-    reason: 'free' | 'small_group' | 'annual' | 'referrals' | 'free_days' | 'paused' | 'off' | 'paying';
-    until: string | null;
-    sent: number;
-    waiting: number;
-    needed: number;
-    windowDays: number;
-    minReferrals: number;
+    reason: 'off' | 'small_group' | 'no_lead' | 'starts' | 'annual' | 'paying';
+    freeUntil: string | null;
+    startsOn: string | null;
+    leadOn: string | null;
     smallGroupTeams: number;
-    paused: boolean;
-    pausedUntil: string | null;
+    annual: boolean;
 };
 
-const referrals = (n: number) => (n === 1 ? '1 qualified referral' : `${n} qualified referrals`);
-
-/** What to tell the team about one seat: the headline and what to do next. */
-export function feeMessage(s: FeeSeat): { title: string; detail: string } {
-    const need = referrals(s.minReferrals);
+/** What to tell the team about one city: the headline and a line of detail. */
+export function feeMessage(s: FeeSeat): { title: string; detail: string; free: boolean } {
     switch (s.reason) {
-        case 'free':
-            return { title: 'No platform fee', detail: 'This network is free to join.' };
-        case 'small_group':
-            return { title: 'No platform fee', detail: `Nobody pays while the group has fewer than ${s.smallGroupTeams} teams.` };
-        case 'annual':
-            return { title: 'Yearly plan', detail: 'Your platform fee is paid for the year.' };
-        case 'free_days':
-            return {
-                title: `No platform fee until ${s.until}`,
-                detail: s.on
-                    ? `Your free days. Send ${need} before then and you stay at $0.`
-                    : `Your free days. After that the fee is ${money(s.fee)} a month.`,
-            };
-        case 'referrals':
-            return {
-                title: `No platform fee until ${s.until} ✓`,
-                detail: `${referrals(s.sent)} in the last ${s.windowDays} days. Send ${s.minReferrals === 1 ? 'another' : need} by ${s.until} to keep it at $0.`,
-            };
-        case 'paused':
-            return {
-                title: `${money(s.fee)} a month: waiver paused until ${s.pausedUntil ?? 'later'}`,
-                detail: '3 referrals you sent in the last 90 days were marked not a real client. Your seat and the referrals you receive are not affected.',
-            };
         case 'off':
-            return { title: `${money(s.fee)} a month platform fee`, detail: 'Billed monthly.' };
-        default:
+            return { title: '$0: free to use', detail: 'This network has no Platform Usage Fee.', free: true };
+        case 'small_group':
+            return { title: '$0 for now', detail: `Nobody pays while the network has fewer than ${s.smallGroupTeams} teams.`, free: true };
+        case 'no_lead':
             return {
-                title: `${money(s.fee)} a month platform fee applies`,
-                detail: `No qualified referral in the last ${s.windowDays} days. Send ${need} and the fee stops from that day.`,
+                title: '$0 until your first lead',
+                detail: s.freeUntil
+                    ? `Free until at least ${s.freeUntil}, and after that until you accept your first lead here. Then ${money(s.fee)} a month.`
+                    : `You pay nothing until you accept your first lead here. Then ${money(s.fee)} a month.`,
+                free: true,
             };
+        case 'starts':
+            return {
+                title: `${money(s.fee)} a month from ${s.startsOn}`,
+                detail: `You got your first lead here on ${s.leadOn}. Your free days run until then.`,
+                free: true,
+            };
+        case 'annual':
+            return { title: 'Yearly plan', detail: 'Your Platform Usage Fee is paid for the year.', free: false };
+        default:
+            return { title: `${money(s.fee)} a month`, detail: `Since ${s.startsOn}, billed monthly.`, free: false };
     }
 }
 
-/** The team's platform fee, seat by seat, with what keeps it at $0. */
+/** The team's Platform Usage Fee, city by city. */
 export function FeeStatus({ seats }: { seats: FeeSeat[] }) {
     if (seats.length === 0) return null;
-    // Free networks: no fee, so nothing about qualifying referrals or days covered.
-    const anyFee = seats.some((x) => x.reason !== 'free' && x.reason !== 'small_group');
     return (
         <Card className="space-y-3 p-6" data-testid="fee-status">
-            <h2 className="font-semibold">Platform fee</h2>
+            <h2 className="font-semibold">Platform Usage Fee</h2>
             <ul className="space-y-3 text-sm">
                 {seats.map((s) => {
                     const m = feeMessage(s);
@@ -75,22 +56,13 @@ export function FeeStatus({ seats }: { seats: FeeSeat[] }) {
                             <span className="text-muted">
                                 {s.group} · {s.seat}
                             </span>
-                            <span className={s.feeFree ? 'block font-medium text-success' : 'block font-medium'}>{m.title}</span>
+                            <span className={m.free ? 'block font-medium text-success' : 'block font-medium'}>{m.title}</span>
                             <span className="block text-muted">{m.detail}</span>
-                            {s.waiting > 0 && s.on && s.reason !== 'free' && s.reason !== 'small_group' && (
-                                <span className="block text-xs text-muted">
-                                    {s.waiting} {s.waiting === 1 ? 'referral is' : 'referrals are'} waiting on the other team and count for now.
-                                </span>
-                            )}
                         </li>
                     );
                 })}
             </ul>
-            {anyFee && (
-                <p className="text-xs text-muted">
-                    A referral qualifies once the other team accepts it and contacts the client. You’re only charged for days you weren’t covered.
-                </p>
-            )}
+            <p className="text-xs text-muted">A flat monthly fee for using the platform. Never a share of your commission or referral fees.</p>
         </Card>
     );
 }
