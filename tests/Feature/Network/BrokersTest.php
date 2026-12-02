@@ -26,6 +26,7 @@ beforeEach(function () {
     Artisan::call('t2t:catalogue:sync');
     Notification::fake();
     Mail::fake();
+    Illuminate\Support\Facades\Storage::fake('private');
     fakeSms();
     app()->instance(PushSender::class, new class implements PushSender
     {
@@ -85,7 +86,8 @@ it('lets the broker review the team and the Platform Terms (no fees), then appro
         ->where('request.brokerageName', 'Red Rock Realty')->where('terms.approved', false)->missing('network')
         ->where('agreement.2.title', 'A software provider only')->where('agreement', fn ($a) => ! str_contains(json_encode($a), '%'))->where('version', PlatformTerms::VERSION));
     $this->post("/broker/{$token}/approve", ['signed_name' => ''])->assertSessionHasErrors(['signed_name', 'consent']);
-    $this->post("/broker/{$token}/approve", ['signed_name' => 'Chris Dunn', 'consent' => true])->assertRedirect("/broker/{$token}")->assertSessionHas('status', 'broker-approved');
+    $this->post("/broker/{$token}/approve", ['signed_name' => 'Chris Dunn', 'consent' => true])->assertSessionHasErrors('form'); // Utah has no referral form yet
+    $this->post("/broker/{$token}/approve", ['signed_name' => 'Chris Dunn', 'consent' => true, 'form' => pdfFile('red-rock.pdf')])->assertRedirect("/broker/{$token}")->assertSessionHas('status', 'broker-approved');
     $row = Brokers::current($this->team);
     expect($row->status)->toBe('approved')->and($row->signed_name)->toBe('Chris Dunn')->and($row->agreement_version)->toBe(PlatformTerms::VERSION)
         ->and($row->agreement_hash)->toBe(PlatformTerms::hash('Red Rock Realty'))->and($row->signed_ip)->not->toBeNull()->and($row->token_hash)->toBeNull();
@@ -145,7 +147,7 @@ it('releases the city after 14 days when a new team’s broker never approves', 
 
 it('handles a brokerage change: the old broker is told, the new one approves, and the team keeps its city meanwhile', function () {
     ($this->claim)($this->team, $this->cities[0], $this->broker);
-    $this->post('/broker/'.($this->link)().'/approve', ['signed_name' => 'Chris Dunn', 'consent' => true]);
+    $this->post('/broker/'.($this->link)().'/approve', ['signed_name' => 'Chris Dunn', 'consent' => true, 'form' => pdfFile()]);
     $this->actingAs($this->owner)->post('/app/brokerage', $this->broker)->assertSessionHasErrors('broker_email'); // same broker, already approved
     $this->post('/app/brokerage', ['brokerage_name' => 'Summit Realty', 'broker_name' => 'Ana Ruiz', 'broker_email' => 'ana@summit.example', 'broker_license' => 'UT-1', 'license_state' => 'UT'])
         ->assertSessionHas('status', 'broker-sent');

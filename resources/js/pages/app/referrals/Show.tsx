@@ -73,6 +73,11 @@ type Props = {
     }[];
     clientLink: string | null;
     agreement: {
+        flow?: 'broker';
+        brokers?: Record<'receiving' | 'sending', { name: string | null; brokerage: string | null; signedName: string | null; at: string | null }>;
+        form?: string;
+        revised?: boolean;
+        rejected?: { by: string; reason: string | null } | null;
         status: string;
         version: number | null;
         summary: string[];
@@ -249,12 +254,20 @@ export default function ReferralShow({
                         <Card className="space-y-3 p-6">
                             <div className="flex items-center gap-2">
                                 <h2 className="font-semibold">Referral agreement</h2>
-                                <Badge tone={ag.status === 'signed' ? 'success' : 'warning'}>
-                                    {ag.status === 'signed'
-                                        ? 'Signed by both'
-                                        : ag.status === 'pending'
-                                          ? 'Waiting for signatures'
-                                          : 'Waiting for approval'}
+                                <Badge tone={ag.status === 'signed' ? 'success' : ag.status === 'rejected' ? 'danger' : 'warning'}>
+                                    {ag.flow === 'broker'
+                                        ? ({
+                                              agents: 'Waiting for the agents',
+                                              receiving_broker: 'Waiting for the receiving broker',
+                                              sending_broker: 'Waiting for the referring broker',
+                                              signed: 'Signed by everyone',
+                                              rejected: 'Rejected by a broker',
+                                          }[ag.status] ?? ag.status)
+                                        : ag.status === 'signed'
+                                          ? 'Signed by both'
+                                          : ag.status === 'pending'
+                                            ? 'Waiting for signatures'
+                                            : 'Waiting for approval'}
                                 </Badge>
                             </div>
                             {ag.status === 'awaiting_approval' ? (
@@ -282,9 +295,39 @@ export default function ReferralShow({
                                             ))}
                                         </div>
                                     </details>
+                                    {ag.form && (
+                                        <a href={ag.form} className="block text-sm font-medium text-primary hover:underline">
+                                            Read the referral form{ag.revised ? ' (the receiving broker’s revised form)' : ''}
+                                        </a>
+                                    )}
+                                    {ag.rejected && (
+                                        <p className="text-sm text-danger">
+                                            Rejected by {ag.rejected.by}: “{ag.rejected.reason}”. Please talk to your brokers; the group owner can
+                                            help.
+                                        </p>
+                                    )}
                                     <ul className="text-sm">
-                                        <li>Referring team: {ag.sender.at ? `signed by ${ag.sender.name}` : 'not signed yet'}</li>
-                                        <li>Receiving team: {ag.receiver.at ? `signed by ${ag.receiver.name}` : 'not signed yet'}</li>
+                                        <li>
+                                            {ag.flow === 'broker' ? 'Referring agent' : 'Referring team'}:{' '}
+                                            {ag.sender.at ? `signed by ${ag.sender.name}` : 'not signed yet'}
+                                        </li>
+                                        <li>
+                                            {ag.flow === 'broker' ? 'Receiving agent' : 'Receiving team'}:{' '}
+                                            {ag.receiver.at ? `signed by ${ag.receiver.name}` : 'not signed yet'}
+                                        </li>
+                                        {ag.brokers &&
+                                            (
+                                                [
+                                                    ['receiving', 'Receiving broker'],
+                                                    ['sending', 'Referring broker'],
+                                                ] as const
+                                            ).map(([k, label]) => (
+                                                <li key={k}>
+                                                    {label}
+                                                    {ag.brokers?.[k].brokerage ? ` (${ag.brokers[k].brokerage})` : ''}:{' '}
+                                                    {ag.brokers?.[k].at ? `countersigned by ${ag.brokers[k].signedName}` : 'not yet'}
+                                                </li>
+                                            ))}
                                     </ul>
                                     {ag.status === 'signed' && (
                                         <a
@@ -360,8 +403,14 @@ export default function ReferralShow({
                                     </Button>
                                 </div>
                             ) : (
-                                <div className="flex gap-2">
-                                    <Button onClick={() => router.post(`/app/referrals/${r.id}/accept`, {}, { preserveScroll: true })}>Accept</Button>
+                                <div className="flex flex-wrap gap-2">
+                                    {ag?.flow === 'broker' ? (
+                                        <SignAndAccept id={r.id} ag={ag} />
+                                    ) : (
+                                        <Button onClick={() => router.post(`/app/referrals/${r.id}/accept`, {}, { preserveScroll: true })}>
+                                            Accept
+                                        </Button>
+                                    )}
                                     {canDecline && (
                                         <Button variant="ghost" onClick={() => setDeclining(true)}>
                                             Decline
@@ -984,6 +1033,58 @@ function NotRealBanner({
                     </Button>
                 </div>
             )}
+        </div>
+    );
+}
+
+/** Real estate: read the agreement and its form, then type your name to sign and accept in one step. */
+function SignAndAccept({ id, ag }: { id: string; ag: NonNullable<Props['agreement']> }) {
+    const [name, setName] = useState(ag.signerName);
+    const [consent, setConsent] = useState(false);
+    const [busy, setBusy] = useState(false);
+    const errors = usePage<{ errors: Record<string, string> }>().props.errors;
+    if (ag.status === 'agents' && !ag.sender.at) {
+        return (
+            <p className="text-sm text-muted">The sending team is confirming the referral agreement for your team. You can accept once they have.</p>
+        );
+    }
+    return (
+        <div className="w-full space-y-3 rounded-md border border-line p-4" data-testid="sign-and-accept">
+            <p className="text-sm font-medium">To accept, read and sign the referral agreement.</p>
+            <ol className="max-h-64 space-y-2 overflow-y-auto rounded-md bg-bg p-3 text-sm">
+                {ag.sections.map((x, i) => (
+                    <li key={x.title}>
+                        <strong>
+                            {i + 1}. {x.title}.
+                        </strong>{' '}
+                        {x.text}
+                    </li>
+                ))}
+            </ol>
+            {ag.form && (
+                <a href={ag.form} className="text-sm font-medium text-primary hover:underline">
+                    Read the referral form
+                </a>
+            )}
+            <Input aria-label="Type your full name" value={name} onChange={(e) => setName(e.target.value)} />
+            <label className="flex items-start gap-2 text-sm">
+                <input type="checkbox" className="mt-1" checked={consent} onChange={(e) => setConsent(e.target.checked)} /> I’ve read the agreement
+                and the referral form, and I sign electronically; my typed name is my signature.
+            </label>
+            {errors.agreement && <p className="text-sm text-danger">{errors.agreement}</p>}
+            <Button
+                disabled={!name.trim() || !consent}
+                loading={busy}
+                onClick={() =>
+                    router.post(
+                        `/app/referrals/${id}/accept`,
+                        { agreement_name: name, agreement_consent: consent },
+                        { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false) },
+                    )
+                }
+            >
+                Sign and accept
+            </Button>
         </div>
     );
 }

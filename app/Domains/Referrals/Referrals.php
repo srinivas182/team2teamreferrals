@@ -112,6 +112,8 @@ final class Referrals
         if ($route['team']->id === $team->id) {
             throw ValidationException::withMessages(['city_id' => 'That’s your own territory.']);
         }
+        // Real estate: referrals are signed on the receiving city's own form, so a city without one isn't open yet.
+        BrokerAgreements::mustBeOpen($group, $route['seat']);
         if (! $confirmDuplicate && ($phone || $email) && Referral::query()->where('group_id', $group->id)->where('created_at', '>', now()->subDays(self::DUPLICATE_DAYS))
             ->where(fn ($q) => $q->when($phone, fn ($q) => $q->orWhere('client_phone', $phone))->when($email, fn ($q) => $q->orWhere('client_email', $email)))->exists()) {
             return ['referral' => null, 'duplicate' => true];
@@ -136,6 +138,7 @@ final class Referrals
 
             return $ref;
         });
+        app(BrokerAgreements::class)->created($ref);
         // A seat that's inactive (unpaid) sent this to its backup: the holder sees it as missed on their Renew page.
         \App\Domains\Billing\TeamLock::recordMissed($route['seat'], $ref, $clientName);
         if ($clientCity !== null && $clientCity->id !== $city->id) {
@@ -176,9 +179,18 @@ final class Referrals
         return $ref;
     }
 
-    public function accept(Referral $ref, User $user): void
+    /**
+     * Accept a referral. Where brokers sign (real estate), the receiver signs the agreement in the same step.
+     *
+     * @param  array{name?: string, consent?: bool, ip?: string, device?: string}|null  $sign
+     */
+    public function accept(Referral $ref, User $user, ?array $sign = null): void
     {
         $this->mustReceive($ref, $user);
+        $signs = BrokerAgreements::applies($ref->group) && $ref->source !== 'consumer';
+        if ($signs) {
+            app(BrokerAgreements::class)->checkAccept($ref, $sign);
+        }
         $mine = Team::of($user);
         abort_unless($mine !== null && LeadSharing::mayAccept($ref, $mine, $user), 403, LeadSharing::mode($mine ?? new Team) === 'leader'
             ? 'Your team leader gives out new referrals.' : 'It’s a teammate’s turn on this referral right now.');
@@ -187,6 +199,9 @@ final class Referrals
             ->update(['status' => 'accepted', 'accepted_at' => now(), 'receiver_user_id' => $user->id, 'offered_user_id' => null, 'offered_until' => null, 'updated_at' => now()]);
         abort_unless($won === 1, 422, 'This referral is no longer waiting for a decision. A teammate may have accepted it.');
         $ref->refresh();
+        if ($signs) {
+            app(BrokerAgreements::class)->receiverSigns($ref, $user, ['name' => (string) ($sign['name'] ?? ''), 'ip' => (string) ($sign['ip'] ?? ''), 'device' => (string) ($sign['device'] ?? '')]);
+        }
         app(Pipeline::class)->start($ref);
         if ($ref->source === 'consumer') {
             Consumer\ConsumerRequests::accepted($ref);
@@ -331,7 +346,9 @@ final class Referrals
     {
         $t = $group->industry->terms();
 
-        return "The {$t['client']} agreed to be contacted by a verified {$t['pro']} in their area through Team to Team Referrals, and to share these details for that purpose.";
+        $fee = BrokerAgreements::applies($group) ? ' They were told that their agent’s brokerage may receive a referral fee from the brokerage that helps them, and that it doesn’t change what they pay.' : '';
+
+        return "The {$t['client']} agreed to be contacted by a verified {$t['pro']} in their area through Team to Team Referrals, and to share these details for that purpose.{$fee}";
     }
 
     private function passOn(Referral $ref, ?User $actor, string $why, string $reason): void
@@ -346,6 +363,7 @@ final class Referrals
         if ($next !== null) {
             $ref->forceFill(['receiver_team_id' => $next->id, 'routed_to' => 'backup', 'respond_by' => now()->addHours((int) $ref->group->rule('accept_hours')), 'decline_reason' => $reason])->save();
             $this->event($ref, 'passed_to_backup', $next, null);
+            app(BrokerAgreements::class)->receiverChanged($ref);
             $this->notifier->send($ref->sender->leader, 'referral.declined', $data, url('/app/referrals/'.$ref->ulid), $ref->group->industry, $ref->group_id);
             $this->tellReceiver($ref->fresh() ?? $ref);
 

@@ -96,3 +96,9 @@ function withoutBrokerApproval(): void
 {
     Illuminate\Support\Facades\DB::table('industries')->update(['needs_broker' => false]);
 }
+
+/** A small real PDF upload (passes the PDF type check). */
+function pdfFile(string $name = 'form.pdf'): Illuminate\Http\UploadedFile
+{
+    return Illuminate\Http\UploadedFile::fake()->createWithContent($name, "%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n".$name);
+}

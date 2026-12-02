@@ -8,6 +8,7 @@ use App\Domains\Network\Seats\Models\Team;
 use App\Domains\Seo\SeoData;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -33,16 +34,30 @@ final class BrokerApprovalController
             'terms' => ['company' => $terms['company'], 'approved' => $terms['approved']],
             'agreement' => PlatformTerms::terms($open ? (string) $row->brokerage_name : null),
             'version' => PlatformTerms::VERSION,
+            // States where this team's city has no referral form yet: the broker gives theirs while approving.
+            'formsNeeded' => $team !== null ? array_values(DB::table('states')->whereIn('code', ReferralForms::missingFor($team))->orderBy('name')->pluck('name')->all()) : [],
             'seo' => (new SeoData(title: 'Approve your agents’ team', description: 'Team to Team Referrals', index: false))->toArray(),
         ]);
     }
 
     public function approve(Request $request, string $token): RedirectResponse
     {
-        $v = $request->validate(['signed_name' => ['required', 'string', 'max:120'], 'consent' => ['accepted']], [
-            'signed_name.required' => 'Type your full name to sign.', 'consent.accepted' => 'Tick the box to agree to sign electronically.',
+        $v = $request->validate(['signed_name' => ['required', 'string', 'max:120'], 'consent' => ['accepted'], 'form' => ['nullable', ...ReferralForms::fileRules()]], [
+            'signed_name.required' => 'Type your full name to sign.', 'consent.accepted' => 'Tick the box to agree to sign electronically.', 'form.mimes' => 'The referral form must be a PDF.',
         ]);
+        $row = Brokers::byToken($token);
+        $team = $row !== null ? Team::query()->find((int) $row->team_id) : null;
+        $missing = $team !== null ? ReferralForms::missingFor($team) : [];
+        $file = $request->file('form');
+        if ($missing !== [] && ! $file instanceof \Illuminate\Http\UploadedFile) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['form' => 'Please upload your brokerage’s referral form (PDF): referrals into your agents’ city are signed on it.']);
+        }
         $this->brokers->approve($token, trim((string) $v['signed_name']), (string) $request->ip(), (string) $request->userAgent());
+        if ($row !== null && $file instanceof \Illuminate\Http\UploadedFile) {
+            foreach ($missing as $state) {
+                ReferralForms::store(ReferralForms::industries(), (string) $state, null, (string) $row->brokerage_name, trim((string) $v['signed_name']), $file, 'broker', null);
+            }
+        }
 
         return redirect()->to('/broker/'.$token)->with('status', 'broker-approved');
     }

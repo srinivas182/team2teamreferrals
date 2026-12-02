@@ -150,6 +150,11 @@ final class DemoWorkspace
                     DB::table('team_brokerages')->insert(['team_id' => $team->id, 'brokerage_name' => $brand.' Realty', 'broker_name' => 'Demo Broker', 'broker_email' => 'broker'.$team->id.'@example.invalid',
                         'broker_license' => 'DEMO-B'.$team->id, 'license_state' => (string) DB::table('states')->where('id', $city->state_id)->value('code'), 'status' => 'approved',
                         'decided_at' => now(), 'signed_name' => 'Demo Broker', 'agreement_version' => \App\Domains\Network\Brokers\PlatformTerms::VERSION, 'created_at' => now(), 'updated_at' => now()]);
+                    // And a sample referral form for their state, so its cities are open for referrals in the demo.
+                    $code = (string) DB::table('states')->where('id', $city->state_id)->value('code');
+                    if (! DB::table('referral_forms')->where(['industry_id' => $g->industry_id, 'state_code' => $code, 'status' => 'active'])->whereNull('city_id')->exists()) {
+                        $reg('referral_form', self::sampleForm($g->industry_id, $code, $brand.' Realty'));
+                    }
                 }
                 $seats->approve($seats->apply($g, $team, $city, 'DEMO-'.$team->id, null), null);
                 $seatId = (int) DB::table('seats')->where(['group_id' => $g->id, 'primary_team_id' => $team->id])->value('id');
@@ -189,6 +194,7 @@ final class DemoWorkspace
                     continue; // stopped by a check (e.g. a duplicate): skip it
                 }
                 $reg('referral', $ref->id);
+                self::signAsSender($ref, $from->leader);
                 $fresh = fn (): Referral => Referral::query()->findOrFail($ref->id);
                 $refCount++;
                 $fate = $k % 10; // 0: still waiting (recent only), 1: declined, else accepted
@@ -201,7 +207,7 @@ final class DemoWorkspace
 
                     continue;
                 }
-                app(Referrals::class)->accept($fresh(), $to->leader);
+                app(Referrals::class)->accept($fresh(), $to->leader, self::signature($to->leader));
                 $stages = array_column(app(Pipeline::class)->stages($fresh()), 'key');
                 if ($daysAgo > 20 && in_array($fate, [2, 3, 4, 5], true)) {
                     $at($now->subDays($daysAgo - 12));
@@ -234,12 +240,13 @@ final class DemoWorkspace
                         continue;
                     }
                     $reg('referral', $ref->id);
+                    self::signAsSender($ref, $from->leader);
                     $refCount++;
                     if ($step === 2) {
                         continue; // waiting for an answer
                     }
                     $at($now->subDays(3 - $step)->setTime(11, 0));
-                    app(Referrals::class)->accept(Referral::query()->findOrFail($ref->id), $me->leader);
+                    app(Referrals::class)->accept(Referral::query()->findOrFail($ref->id), $me->leader, self::signature($me->leader));
                     $stages = array_values(array_filter(array_column(app(Pipeline::class)->stages(Referral::query()->findOrFail($ref->id)), 'key'), fn ($s) => ! in_array($s, ['won', 'lost'], true)));
                     if (isset($stages[$step + 1])) {
                         app(Pipeline::class)->move(Referral::query()->findOrFail($ref->id), $me->leader, $stages[$step + 1], $step === 0 ? 'Site visit booked for Thursday.' : 'Called the client; sending options tomorrow.');
@@ -264,18 +271,45 @@ final class DemoWorkspace
     }
 
     /** Remove exactly the demo records (and anything that hangs off them). Returns how many demo records were removed. */
+    /** A sample referral form for a demo state (a one-page PDF, clearly marked as a demo). */
+    private static function sampleForm(int $industryId, string $state, string $brokerage): int
+    {
+        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadHTML('<h1>Sample referral form</h1><p>'.e($brokerage).' · '.e($state).'</p><p>This is a demo form. Real cities use the form a local broker gives.</p>')->output();
+        $hash = hash('sha256', $pdf);
+        $path = 'referral-forms/demo/'.strtolower($state).'-'.$industryId.'.pdf';
+        \Illuminate\Support\Facades\Storage::disk('private')->put($path, $pdf);
+
+        return (int) DB::table('referral_forms')->insertGetId(['industry_id' => $industryId, 'state_code' => $state, 'city_id' => null, 'version' => 1, 'brokerage_name' => $brokerage,
+            'provided_by' => 'Demo Broker', 'file_path' => $path, 'file_name' => 'sample-referral-form.pdf', 'file_hash' => $hash, 'status' => 'active', 'source' => 'admin', 'created_at' => now(), 'updated_at' => now()]);
+    }
+
+    /** Real estate demo referrals are signed like real ones (brokers at .invalid addresses get no email). */
+    private static function signAsSender(Referral $ref, User $sender): void
+    {
+        $ref->loadMissing('group.industry');
+        if (\App\Domains\Referrals\BrokerAgreements::applies($ref->group)) {
+            app(\App\Domains\Referrals\BrokerAgreements::class)->senderSigns($ref, $sender, $sender->name, '127.0.0.1', 'Demo');
+        }
+    }
+
+    /** @return array{name: string, consent: bool, ip: string, device: string} */
+    private static function signature(User $user): array
+    {
+        return ['name' => $user->name, 'consent' => true, 'ip' => '127.0.0.1', 'device' => 'Demo'];
+    }
+
     public static function reset(): int
     {
         if (! self::exists()) {
             return 0;
         }
         $ids = fn (string $type) => DB::table('demo_records')->where('type', $type)->pluck('ref_id')->all();
-        [$users, $teams, $refs, $posts, $events] = [$ids('user'), $ids('team'), $ids('referral'), $ids('post'), $ids('event')];
+        [$users, $teams, $refs, $posts, $events, $forms] = [$ids('user'), $ids('team'), $ids('referral'), $ids('post'), $ids('event'), $ids('referral_form')];
         // Only seats the demo created are deleted; seats that existed before are released, never deleted.
         $seats = DB::table('demo_records')->where(['type' => 'seat', 'extra_id' => 1])->pluck('ref_id')->all();
         $existing = DB::table('demo_records')->where(['type' => 'seat', 'extra_id' => 0])->pluck('ref_id')->all();
         $n = DB::table('demo_records')->count();
-        DB::transaction(function () use ($users, $teams, $refs, $seats, $existing, $posts, $events) {
+        DB::transaction(function () use ($users, $teams, $refs, $seats, $existing, $posts, $events, $forms) {
             $tables = array_map(fn ($t) => (string) $t['name'], Schema::getTables());
             $delete = function (array $columns, array $values, array $skip = []) use ($tables) {
                 if ($values === []) {
@@ -307,6 +341,7 @@ final class DemoWorkspace
             DB::table('teams')->whereIn('id', $teams)->delete();
             $delete(['user_id', 'owner_id', 'leader_id', 'created_by', 'actor_id', 'causer_id'], $users, ['users']);
             DB::table('users')->whereIn('id', $users)->delete();
+            DB::table('referral_forms')->whereIn('id', $forms)->delete();
             DB::table('demo_records')->delete();
         });
 
