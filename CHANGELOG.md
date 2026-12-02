@@ -5,7 +5,7 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 ## [Unreleased]
 
 ### Platform Usage Fee: free to join, pay only once a lead comes in
-1. **One simple fee.** The platform fee is now the **Platform Usage Fee**: $149 a month per city by default in every industry (founding members $99, locked), set per group. Yearly (2 months free) and multi-city discounts stay.
+1. **One simple fee.** The platform fee is now the **Platform Usage Fee**: $149 a month per city by default in every industry (founding price the same by default; a group can set a lower one, locked while the team holds the seat), set per group. Yearly (2 months free) and multi-city discounts stay.
    - Joining is free and needs **no card**, in every group.
    - Nothing is charged for a city's first 60 days, and nothing after that until the team **accepts its first lead** there. From then on it is a flat fee every month (by the day for a part month).
    - The team is told when its first lead arrives (when the fee will start, and to add a card), and 14, 7 and 1 days before the free days end where the fee then starts. Nobody pays while a group has fewer than its small-group number of teams. A group can switch the fee off.

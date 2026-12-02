@@ -100,7 +100,7 @@ final class Group extends Model
     public static function defaultPricing(Industry $industry): array
     {
         // The Platform Usage Fee (UsageFee): $149 a month per city, nothing until the team's first lead in that city
-        // and never in its first 60 days; founding teams $99, locked while they hold the seat; nobody pays while the
+        // and never in its first 60 days; founding teams keep their price while they hold the seat (the same $149 unless a group sets a lower one); nobody pays while the
         // group has under 5 teams. Multi-city discounts off by default.
         return ['usage_fee' => true, 'seat_price' => \App\Domains\Billing\UsageFee::DEFAULTS['fee'], 'founding_price' => \App\Domains\Billing\UsageFee::DEFAULTS['founding'], 'free_days' => 60, 'small_group_teams' => 5, 'annual_months_free' => 2, 'discounts' => ['2' => 0, '5' => 0, '20' => 0]];
     }

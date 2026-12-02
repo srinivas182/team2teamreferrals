@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Schema;
 /**
  * The Platform Usage Fee replaces the fee waiver and the per-referral platform fee:
  *  - each seat records its first accepted lead and the day its fee starts;
- *  - every group charges the fee ($149 a month per city, founding $99, 60 free days) and drops the waiver keys;
+ *  - every group charges the fee ($149 a month per city, founding price the same until a group sets one, 60 free days) and drops the waiver keys;
  *  - per-referral platform fee rules, fee reminders and the waiver's collection switch go;
  *  - fee waiver pauses become referral quality reviews (dismissed or removed by the group owner).
  */
@@ -26,7 +26,7 @@ return new class extends Migration
         });
         foreach (DB::table('groups')->get(['id', 'pricing']) as $g) {
             $p = array_diff_key((array) json_decode((string) $g->pricing, true), array_flip(self::OLD_KEYS));
-            $p = ['usage_fee' => true, 'seat_price' => 149, 'founding_price' => 99] + $p;
+            $p = ['usage_fee' => true, 'seat_price' => 149, 'founding_price' => 149] + $p;
             $p['free_days'] ??= 60;
             $p['small_group_teams'] ??= 5;
             DB::table('groups')->where('id', $g->id)->update(['pricing' => json_encode($p)]);

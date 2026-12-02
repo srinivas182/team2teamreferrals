@@ -51,8 +51,8 @@ it('lets a team claim a city with no card, and shows the Platform Usage Fee rule
     $this->get('/app/groups/solar-installers-network/apply')->assertInertia(fn ($p) => $p->where('billing.feeOn', false)->where('billing.rule', 'Free to use: this network has no Platform Usage Fee.'));
 });
 
-it('starts every group at a $149 Platform Usage Fee per city, $99 for founders, with 60 free days, in every tier', function () {
-    $expected = ['usage_fee' => true, 'seat_price' => 149, 'founding_price' => 99, 'free_days' => 60, 'small_group_teams' => 5];
+it('starts every group at a $149 Platform Usage Fee per city (founders the same unless a group sets less), with 60 free days, in every tier', function () {
+    $expected = ['usage_fee' => true, 'seat_price' => 149, 'founding_price' => 149, 'free_days' => 60, 'small_group_teams' => 5];
     expect(Group::defaultPricing($this->g->industry))->toMatchArray($expected)->not->toHaveKeys(['sharing_reward', 'window_days', 'min_referrals', 'reminder_days', 'free_join']);
     foreach (['mortgage', 'hospice'] as $slug) {
         expect(Group::defaultPricing(App\Domains\Network\Industries\Models\Industry::where('slug', $slug)->firstOrFail()))->toMatchArray($expected);

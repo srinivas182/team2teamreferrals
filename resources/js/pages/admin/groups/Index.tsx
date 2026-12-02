@@ -65,7 +65,7 @@ export default function GroupsIndex({
         values: {
             usage_fee: true,
             seat_price: 149,
-            founding_price: 99,
+            founding_price: 149,
             free_days: 60,
             small_group_teams: 5,
             annual_months_free: 2,

@@ -26,7 +26,7 @@ use Illuminate\Support\Facades\DB;
  */
 final class UsageFee
 {
-    public const DEFAULTS = ['usage_fee' => true, 'fee' => 149, 'founding' => 99, 'free_days' => 60, 'small_group_teams' => 5];
+    public const DEFAULTS = ['usage_fee' => true, 'fee' => 149, 'founding' => 149, 'free_days' => 60, 'small_group_teams' => 5];
 
     public function __construct(private readonly Notifier $notifier) {}
 

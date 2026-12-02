@@ -33,7 +33,7 @@ beforeEach(function () {
     });
     $this->travelTo('2027-03-01 08:00:00');
     $this->g = Group::where('slug', 'solar-installers-network')->firstOrFail();
-    $this->g->forceFill(['pricing' => [...$this->g->pricing, 'small_group_teams' => 0]])->save(); // the defaults otherwise: $149 ($99 founding), 60 free days
+    $this->g->forceFill(['pricing' => [...$this->g->pricing, 'small_group_teams' => 0]])->save(); // the defaults otherwise: $149 (founding the same), 60 free days
     $this->cities = City::where('is_enabled', true)->orderBy('id')->get(); // 1 Hurricane, 2 Austin, 3 Houston
     $this->team = tap(Team::forLeader(User::factory()->create()))->update(['name' => 'Hurricane Sun']);
     $this->other = tap(Team::forLeader(User::factory()->create()))->update(['name' => 'Austin Solar']);
@@ -50,8 +50,8 @@ beforeEach(function () {
 
 it('gives a new team 60 free days and charges nothing until it accepts its first lead, however long that takes', function () {
     expect($this->seat->trial_ends_at->toDateString())->toBe('2027-04-30')
-        ->and(UsageFee::seatStatus($this->seat->fresh()))->toMatchArray(['reason' => 'no_lead', 'fee' => 99, 'freeUntil' => 'Apr 29, 2027', 'startsOn' => null]);
-    // A founding seat ($99): months pass with no lead, and nothing is billed.
+        ->and(UsageFee::seatStatus($this->seat->fresh()))->toMatchArray(['reason' => 'no_lead', 'fee' => 149, 'freeUntil' => 'Apr 29, 2027', 'startsOn' => null]);
+    // A founding seat: months pass with no lead, and nothing is billed.
     $this->travelTo('2027-08-01 06:00:00');
     app(Invoicing::class)->run('2027-07');
     expect(DB::table('invoices')->count())->toBe(0)->and(UsageFee::seatStatus($this->seat->fresh())['reason'])->toBe('no_lead');
@@ -67,7 +67,7 @@ it('starts the fee after the free days when the first lead comes during them, an
     app(Referrals::class)->accept($ref->fresh(), $this->team->leader);
     $seat = $this->seat->fresh();
     expect($seat->fee_starts_on->toDateString())->toBe('2027-04-30')->and(UsageFee::seatStatus($seat))->toMatchArray(['reason' => 'starts', 'startsOn' => 'Apr 30, 2027', 'leadOn' => 'Mar 20, 2027'])
-        ->and(($this->started)())->toHaveCount(1)->and(($this->started)()[0]->body)->toContain('Your free days run until Apr 29, 2027, then the Platform Usage Fee of $99 a month starts on Apr 30, 2027')
+        ->and(($this->started)())->toHaveCount(1)->and(($this->started)()[0]->body)->toContain('Your free days run until Apr 29, 2027, then the Platform Usage Fee of $149 a month starts on Apr 30, 2027')
         ->and(($this->started)()[0]->body)->toContain('Please add a card');
     // A second lead changes nothing.
     app(Referrals::class)->accept(($this->lead)('+14355550402')->fresh(), $this->team->leader);
@@ -75,10 +75,10 @@ it('starts the fee after the free days when the first lead comes during them, an
     // April is free; May is billed in full.
     $this->travelTo('2027-05-01 06:00:00');
     app(Invoicing::class)->run('2027-04');
-    expect((int) DB::table('invoices')->sum('total_cents'))->toBe((int) round(9900 / 30)); // Apr 30 only
+    expect((int) DB::table('invoices')->sum('total_cents'))->toBe((int) round(14900 / 30)); // Apr 30 only
     $this->travelTo('2027-06-01 06:00:00');
     app(Invoicing::class)->run('2027-05');
-    expect((int) DB::table('invoices')->latest('id')->value('total_cents'))->toBe(9900)
+    expect((int) DB::table('invoices')->latest('id')->value('total_cents'))->toBe(14900)
         ->and(UsageFee::seatStatus($this->seat->fresh()))->toMatchArray(['reason' => 'paying', 'startsOn' => 'Apr 30, 2027']);
 });
 
@@ -119,10 +119,10 @@ it('lets a super admin set the fee, founding price, free days and small-group nu
 
 it('reads an older monthly trial as 30 days a month', function () {
     $this->g->forceFill(['pricing' => ['seat_price' => 25, 'trial_months' => 2]])->save();
-    expect(UsageFee::settings($this->g->fresh()))->toBe(['on' => true, 'fee' => 25, 'founding' => 99, 'free_days' => 60, 'small_group_teams' => 5]);
+    expect(UsageFee::settings($this->g->fresh()))->toBe(['on' => true, 'fee' => 25, 'founding' => 149, 'free_days' => 60, 'small_group_teams' => 5]);
 });
 
 it('shows each city’s fee status on the dashboard and the Billing page', function () {
-    $this->actingAs($this->team->leader)->get('/app')->assertInertia(fn ($p) => $p->where('sharing.0.reason', 'no_lead')->where('sharing.0.freeUntil', 'Apr 29, 2027')->where('sharing.0.fee', 99));
-    $this->get('/app/billing')->assertInertia(fn ($p) => $p->where('accounts.0.seats.0.price', 99)->where('accounts.0.seats.0.fee.reason', 'no_lead'));
+    $this->actingAs($this->team->leader)->get('/app')->assertInertia(fn ($p) => $p->where('sharing.0.reason', 'no_lead')->where('sharing.0.freeUntil', 'Apr 29, 2027')->where('sharing.0.fee', 149));
+    $this->get('/app/billing')->assertInertia(fn ($p) => $p->where('accounts.0.seats.0.price', 149)->where('accounts.0.seats.0.fee.reason', 'no_lead'));
 });
