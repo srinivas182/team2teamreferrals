@@ -33,7 +33,6 @@ beforeEach(function () {
     });
     $this->travelTo('2027-03-01 08:00:00');
     $this->g = Group::where('slug', 'solar-installers-network')->firstOrFail();
-    $this->g->forceFill(['pricing' => [...$this->g->pricing, 'small_group_teams' => 0]])->save(); // the defaults otherwise: $149 (founding the same), 60 free days
     $this->cities = City::where('is_enabled', true)->orderBy('id')->get(); // 1 Hurricane, 2 Austin, 3 Houston
     $this->team = tap(Team::forLeader(User::factory()->create()))->update(['name' => 'Hurricane Sun']);
     $this->other = tap(Team::forLeader(User::factory()->create()))->update(['name' => 'Austin Solar']);
@@ -84,12 +83,23 @@ it('starts the fee after the free days when the first lead comes during them, an
         ->and(UsageFee::seatStatus($this->seat->fresh()))->toMatchArray(['reason' => 'paying', 'startsOn' => 'Apr 30, 2027']);
 });
 
-it('charges nothing while the network is small or has the fee switched off, and says so', function () {
-    $this->g->forceFill(['pricing' => [...$this->g->pricing, 'small_group_teams' => 5]])->save();
-    expect(UsageFee::seatStatus($this->seat->fresh())['reason'])->toBe('small_group');
+it('gives 30 more free days when no lead was accepted in the free days, and starts the fee when they end', function () {
+    $this->travelTo('2027-05-01 09:00:00'); // free days ended Apr 30 with no lead
+    Artisan::call('t2t:billing:card-check');
+    Artisan::call('t2t:billing:card-check');
+    expect(Notification::sent($this->team->leader, InAppNotification::class)->filter(fn ($n) => str_contains($n->title, '30 more free days'))->count())->toBe(1)
+        ->and(UsageFee::seatStatus($this->seat->fresh()))->toMatchArray(['reason' => 'no_lead', 'extended' => true, 'freeUntil' => 'May 29, 2027']);
+    // A lead accepted in the extension: the fee starts when it ends.
+    $this->travelTo('2027-05-10 09:00:00');
+    app(Referrals::class)->accept(($this->lead)()->fresh(), $this->team->leader);
+    expect($this->seat->fresh()->fee_starts_on->toDateString())->toBe('2027-05-30')
+        ->and(UsageFee::text($this->g->fresh()))->toContain('No lead in that time? You get 30 more free days.');
+});
+
+it('charges nothing when the network has the fee switched off, and says so (a small network pays like any other)', function () {
+    $this->g->forceFill(['pricing' => [...$this->g->pricing, 'usage_fee' => false]])->save();
     app(Referrals::class)->accept(($this->lead)()->fresh(), $this->team->leader);
     expect(($this->started)())->toHaveCount(0); // nothing to start telling them about
-    $this->g->forceFill(['pricing' => [...$this->g->pricing, 'small_group_teams' => 0, 'usage_fee' => false]])->save();
     expect(UsageFee::seatStatus($this->seat->fresh())['reason'])->toBe('off')->and(UsageFee::text($this->g->fresh()))->toBe('Free to use: this network has no Platform Usage Fee.');
     $this->travelTo('2027-06-01 06:00:00');
     expect(app(Invoicing::class)->run('2027-05'))->toBe(0);
@@ -105,11 +115,11 @@ it('starts again from nothing for the next team when a seat changes hands', func
 it('lets a super admin set the fee, founding price, free days and small-group number per group, or switch the fee off', function () {
     $admin = User::factory()->create(['two_factor_secret' => encrypt('S'), 'two_factor_confirmed_at' => now()]);
     $admin->assignRole(Permissions::SUPER_ADMIN);
-    $values = ['usage_fee' => true, 'seat_price' => 97, 'founding_price' => 79, 'free_days' => 30, 'small_group_teams' => 3, 'annual_months_free' => 2, 'discounts' => ['2' => 0, '5' => 0, '20' => 0]];
+    $values = ['usage_fee' => true, 'seat_price' => 97, 'founding_price' => 79, 'free_days' => 30, 'extension_days' => 15, 'annual_months_free' => 2, 'discounts' => ['2' => 0, '5' => 0, '20' => 0]];
     $this->actingAs($admin)->put('/admin/groups/solar-installers-network/pricing', ['when' => 'now', 'values' => [...$values, 'founding_price' => 120]])->assertSessionHasErrors('founding_price');
     $this->put('/admin/groups/solar-installers-network/pricing', ['when' => 'now', 'values' => $values])->assertSessionHas('status', 'group-saved');
-    expect(UsageFee::settings($this->g->fresh()))->toBe(['on' => true, 'fee' => 97, 'founding' => 79, 'free_days' => 30, 'small_group_teams' => 3])
-        ->and(UsageFee::text($this->g->fresh()))->toBe('Free to join, no card needed. Your first 30 days are free, and you pay nothing until you accept your first lead in your city. After that the Platform Usage Fee is $97 a month per city.');
+    expect(UsageFee::settings($this->g->fresh()))->toBe(['on' => true, 'fee' => 97, 'founding' => 79, 'free_days' => 30, 'extension_days' => 15])
+        ->and(UsageFee::text($this->g->fresh()))->toBe('Free to join, no card needed. Your first 30 days are free, and you pay nothing until you accept your first lead in your city. No lead in that time? You get 15 more free days. After that the Platform Usage Fee is $97 a month per city.');
     $this->get('/admin/groups/solar-installers-network')->assertInertia(fn ($p) => $p->where('group.pricing.seat_price', 97)->where('group.pricing.usage_fee', true)->missing('group.pricing.trial_months'));
     // A new team in the group gets the group's free days.
     $t = Team::forLeader(User::factory()->create());
@@ -121,7 +131,7 @@ it('lets a super admin set the fee, founding price, free days and small-group nu
 
 it('reads an older monthly trial as 30 days a month', function () {
     $this->g->forceFill(['pricing' => ['seat_price' => 25, 'trial_months' => 2]])->save();
-    expect(UsageFee::settings($this->g->fresh()))->toBe(['on' => true, 'fee' => 25, 'founding' => 149, 'free_days' => 60, 'small_group_teams' => 5]);
+    expect(UsageFee::settings($this->g->fresh()))->toBe(['on' => true, 'fee' => 25, 'founding' => 149, 'free_days' => 60, 'extension_days' => 30]);
 });
 
 it('shows each city’s fee status on the dashboard and the Billing page', function () {

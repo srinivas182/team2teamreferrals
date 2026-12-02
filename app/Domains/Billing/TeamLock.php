@@ -60,9 +60,22 @@ final class TeamLock
     /** Record that an inactive seat's holder missed this referral (it went to the backup, or wasn't sent there). */
     public static function recordMissed(Seat $seat, ?Referral $ref, string $client): void
     {
-        if (($seat->status !== 'inactive' && $seat->card_paused_at === null) || $seat->primary_team_id === null) {
+        $reason = match (true) {
+            $seat->status === 'inactive' => 'payment',
+            $seat->referral_paused_at !== null => 'minimum',
+            $seat->card_paused_at !== null => 'card',
+            default => null,
+        };
+        if ($reason === null || $seat->primary_team_id === null) {
             return;
         }
-        DB::table('missed_referrals')->insert(['team_id' => $seat->primary_team_id, 'seat_id' => $seat->id, 'referral_id' => $ref?->id, 'client' => mb_substr(Referral::shorten($client), 0, 80), 'created_at' => now()]);
+        DB::table('missed_referrals')->insert(['team_id' => $seat->primary_team_id, 'seat_id' => $seat->id, 'referral_id' => $ref?->id, 'client' => mb_substr(Referral::shorten($client), 0, 80), 'reason' => $reason, 'created_at' => now()]);
+        $team = Team::query()->with('leader')->find((int) $seat->primary_team_id);
+        $seat->loadMissing('group.industry');
+        if ($team !== null) {
+            $why = ['payment' => 'your payment for it is overdue', 'minimum' => "your team is inactive in {$seat->group->name}: it didn’t send the minimum referrals last month", 'card' => 'there’s no card on file for it'][$reason];
+            app(\App\Domains\Messaging\Notifier::class)->send($team->leader, 'referral.missed', ['headline' => "You missed a lead in {$seat->territory_name}",
+                'body' => 'A lead for '.Referral::shorten($client)." in {$seat->territory_name} went to another team because {$why}."], url('/app'), $seat->group->industry, $seat->group_id);
+        }
     }
 }

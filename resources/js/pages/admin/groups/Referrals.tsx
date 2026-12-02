@@ -21,6 +21,7 @@ type Props = {
     rows: LedgerRow[];
     notRealReviews: { id: string; date: string; sender: string; receiver: string; reason: string; note: string }[];
     flaggedTeams: FlaggedTeam[];
+    minimum?: Minimum;
     seo: Seo;
 };
 
@@ -37,6 +38,7 @@ export default function GroupReferrals({
     rows,
     notRealReviews,
     flaggedTeams,
+    minimum,
     seo,
 }: Props) {
     const [f, setF] = useState<Record<string, string>>(filters);
@@ -98,6 +100,7 @@ export default function GroupReferrals({
                         <Download className="size-4" aria-hidden /> Export {filters.from || filters.to ? 'these dates' : 'all'} (CSV)
                     </a>
                 </Card>
+                {minimum && minimum.required > 0 && <MinimumSection m={minimum} basePath={basePath} />}
                 {flaggedTeams.length > 0 && (
                     <Card className="space-y-3 p-4 text-sm">
                         <h2 className="font-semibold">Teams to review ({flaggedTeams.length})</h2>
@@ -234,5 +237,74 @@ function FlaggedTeamRow({ t, basePath }: { t: FlaggedTeam; basePath: string }) {
                 </div>
             )}
         </li>
+    );
+}
+
+type MinimumTeam = { teamId: number; team: string; cities: string; sent: number; since?: string; missed?: number };
+type Minimum = { required: number; behind: MinimumTeam[]; inactive: MinimumTeam[] };
+
+/** The monthly referral minimum: teams inactive here (reactivate or release their cities) and teams behind this month. */
+function MinimumSection({ m, basePath }: { m: Minimum; basePath: string }) {
+    const [open, setOpen] = useState<{ id: number; action: 'reactivate' | 'release' } | null>(null);
+    const [reason, setReason] = useState('');
+    return (
+        <Card className="space-y-3 p-4 text-sm" data-testid="minimum-section">
+            <h2 className="font-semibold">Referral minimum: {m.required} a month</h2>
+            {m.inactive.length === 0 && m.behind.length === 0 && <p className="text-muted">Every team is on track this month.</p>}
+            {m.inactive.length > 0 && (
+                <ul className="divide-y divide-line">
+                    {m.inactive.map((t) => (
+                        <li key={t.teamId} className="space-y-2 py-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                                <span className="flex-1">
+                                    <strong>{t.team}</strong> · {t.cities}
+                                    <span className="block text-muted">
+                                        Inactive since {t.since} · {t.missed} {t.missed === 1 ? 'lead' : 'leads'} missed · sent {t.sent} this month
+                                    </span>
+                                </span>
+                                <Button size="sm" variant="secondary" onClick={() => setOpen({ id: t.teamId, action: 'reactivate' })}>
+                                    Reactivate
+                                </Button>
+                                <Button size="sm" variant="ghost" onClick={() => setOpen({ id: t.teamId, action: 'release' })}>
+                                    Release cities
+                                </Button>
+                            </div>
+                            {open?.id === t.teamId && (
+                                <form
+                                    className="flex flex-wrap items-end gap-2"
+                                    onSubmit={(e) => {
+                                        e.preventDefault();
+                                        router.post(
+                                            `${basePath}/minimum/${t.teamId}`,
+                                            { action: open.action, reason },
+                                            { preserveScroll: true, onSuccess: () => (setOpen(null), setReason('')) },
+                                        );
+                                    }}
+                                >
+                                    <Input
+                                        className="h-9 min-w-64 flex-1"
+                                        placeholder="Reason (kept in the activity log)"
+                                        value={reason}
+                                        onChange={(e) => setReason(e.target.value)}
+                                    />
+                                    <Button size="sm" type="submit" variant={open.action === 'release' ? 'danger' : 'primary'}>
+                                        {open.action === 'release' ? 'Release so another team can claim' : 'Reactivate'}
+                                    </Button>
+                                </form>
+                            )}
+                        </li>
+                    ))}
+                </ul>
+            )}
+            {m.behind.length > 0 && (
+                <div>
+                    <p className="font-medium">Behind this month ({m.behind.length})</p>
+                    <p className="text-muted">
+                        {m.behind.map((t) => `${t.team} (${t.sent} of ${m.required})`).join(', ')}. They’re reminded on the 21st and 2 days before the
+                        month ends.
+                    </p>
+                </div>
+            )}
+        </Card>
     );
 }

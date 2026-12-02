@@ -49,7 +49,7 @@ final class Invoicing
             $coming = $end->addDay()->startOfDay();
             // Like the monthly fee, it waits for the city's first lead (and the end of its free days).
             if ($seat->billing_cycle === 'annual' && ($seat->annual_paid_until === null || $seat->annual_paid_until->lt($coming))
-                && $seat->fee_starts_on !== null && $seat->fee_starts_on->lte($coming->endOfMonth()) && UsageFee::settings($seat->group)['on'] && ! UsageFee::smallGroup($seat->group)) {
+                && $seat->fee_starts_on !== null && $seat->fee_starts_on->lte($coming->endOfMonth()) && UsageFee::settings($seat->group)['on']) {
                 $free = (int) data_get($seat->group->pricing, 'annual_months_free', 2);
                 $byPayer[$key][] = ['seat_id' => $seat->id, 'group_id' => $seat->group_id, 'annual' => true, 'days' => 0, 'free_reason' => null, 'amount_cents' => PricingRules::annualCents($seat),
                     'type' => 'seat', 'description' => "{$seat->territory_name} · {$seat->group->name} · annual plan, ".$coming->format('M Y').' to '.$coming->addYear()->subDay()->format('M Y').($free > 0 ? " ({$free} months free)" : '')];
@@ -251,7 +251,7 @@ final class Invoicing
             return null; // covered by an annual plan
         }
         $group = $seat->group;
-        if ($seat->fee_starts_on === null || ! UsageFee::settings($group)['on'] || UsageFee::smallGroup($group) || ! UsageFee::hasCard($seat)) {
+        if ($seat->fee_starts_on === null || ! UsageFee::settings($group)['on'] || ! UsageFee::hasCard($seat)) {
             return null; // no lead yet, no fee in this network, the group is still small, or no card yet (the card step handles that)
         }
         $starts = CarbonImmutable::parse($seat->fee_starts_on)->startOfDay();
@@ -260,12 +260,44 @@ final class Invoicing
         if ($from->gt($end) || $to->lt($from)) {
             return null; // starts next month, or inactive all month
         }
-        $days = (int) $from->diffInDays($to->startOfDay()) + 1;
+        // Days the team was inactive in the network (too few referrals sent) aren't billed.
+        $days = (int) $from->diffInDays($to->startOfDay()) + 1 - self::pausedDays($seat, $from, $to);
+        if ($days <= 0) {
+            return null;
+        }
         $label = "{$seat->territory_name} · {$group->name} · Platform Usage Fee · ".$start->format('M Y');
 
         return ['type' => 'seat', 'seat_id' => $seat->id, 'group_id' => $seat->group_id, 'days' => $days, 'free_reason' => null,
             'description' => $label.($days < $start->daysInMonth ? " ({$days} days)" : ''),
             'amount_cents' => (int) round(UsageFee::monthly($seat) * 100 * $days / $start->daysInMonth)];
+    }
+
+    /** Whole days between the two moments that the seat's team was inactive for sending too few referrals. */
+    public static function pausedDays(Seat $seat, CarbonImmutable $from, CarbonImmutable $to): int
+    {
+        $events = DB::table('seat_events')->where('seat_id', $seat->id)->whereIn('event', ['referral_paused', 'referral_resumed', 'released'])->orderBy('id')->get(['event', 'created_at']);
+        $days = 0;
+        $since = null;
+        $count = function (CarbonImmutable $a, CarbonImmutable $b) use ($from, $to): int {
+            $a = $a->startOfDay()->max($from->startOfDay());
+            $b = $b->startOfDay()->min($to->startOfDay()->addDay());
+
+            return $b->gt($a) ? (int) $a->diffInDays($b) : 0;
+        };
+        foreach ($events as $e) {
+            $at = CarbonImmutable::parse((string) $e->created_at);
+            if ($e->event === 'referral_paused') {
+                $since ??= $at;
+            } elseif ($since !== null) {
+                $days += $count($since, $at);
+                $since = null;
+            }
+        }
+        if ($since !== null && $seat->referral_paused_at !== null) {
+            $days += $count($since, $to->addDay());
+        }
+
+        return $days;
     }
 
     private function failed(stdClass $inv, int $attempt, string $reason): string

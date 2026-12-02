@@ -9,6 +9,7 @@ use App\Domains\Network\Groups\Models\Group;
 use App\Domains\Referrals\Dashboard\ReferralLedger;
 use App\Domains\Seo\SeoData;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -40,6 +41,8 @@ final class GroupReferralsController
             'notRealReviews' => \App\Domains\Referrals\NotRealClients::pending($group),
             // Teams flagged for sending clients that weren't real, to dismiss or remove.
             'flaggedTeams' => \App\Domains\Referrals\NotRealClients::flaggedIn($group),
+            // The monthly referral minimum: teams behind this month, and teams inactive here, to reactivate or release.
+            'minimum' => self::minimum($group),
             'seo' => SeoData::private('Referrals · '.$group->name)->toArray(),
         ]);
     }
@@ -81,6 +84,56 @@ final class GroupReferralsController
         }
 
         return back()->with('status', "quality-{$d['action']}");
+    }
+
+    /** Reactivate a team made inactive by the referral minimum, or release its cities here so another team can claim them. */
+    public function minimumDecision(Request $request, Group $group, int $team, \App\Domains\Referrals\ReferralMinimum $minimum): \Illuminate\Http\RedirectResponse
+    {
+        $user = $this->authorize($request, $group);
+        $t = \App\Domains\Network\Seats\Models\Team::query()->findOrFail($team);
+        $d = $request->validate(['action' => ['required', 'in:reactivate,release'], 'reason' => ['required', 'string', 'min:5', 'max:500']],
+            ['reason.required' => 'Add a short reason (it’s kept in the activity log).']);
+        if ($d['action'] === 'reactivate') {
+            abort_if($minimum->reactivate($group, $t, $user, (string) $d['reason']) === 0, 422, 'This team isn’t inactive in this group.');
+        } else {
+            $seats = \App\Domains\Network\Seats\Models\Seat::query()->with(['group', 'primary'])->where(['group_id' => $group->id, 'primary_team_id' => $t->id])->whereNotNull('referral_paused_at')->get();
+            abort_if($seats->isEmpty(), 422, 'This team isn’t inactive in this group.');
+            foreach ($seats as $seat) {
+                app(\App\Domains\Network\Seats\Seats::class)->release($seat, 'referral minimum not met: '.$d['reason'], $user);
+            }
+        }
+
+        return back()->with('status', 'minimum-'.$d['action']);
+    }
+
+    /**
+     * @return array{required: int, behind: list<array<string, mixed>>, inactive: list<array<string, mixed>>}
+     */
+    private static function minimum(Group $group): array
+    {
+        $req = \App\Domains\Referrals\ReferralMinimum::required($group);
+        $month = \Carbon\CarbonImmutable::now()->startOfMonth();
+        $seats = \App\Domains\Network\Seats\Models\Seat::query()->with('primary')->where('group_id', $group->id)->whereNotNull('primary_team_id')->get()->groupBy('primary_team_id');
+        $behind = [];
+        $inactive = [];
+        foreach ($seats as $teamId => $list) {
+            $team = $list->first()?->primary;
+            if ($team === null || $req === 0) {
+                continue;
+            }
+            $sent = \App\Domains\Referrals\ReferralMinimum::sent((int) $teamId, $group->id, $month, \Carbon\CarbonImmutable::now());
+            $row = ['teamId' => (int) $teamId, 'team' => $team->name, 'cities' => $list->pluck('territory_name')->implode(', '), 'sent' => $sent];
+            $paused = $list->whereNotNull('referral_paused_at');
+            if ($paused->isNotEmpty()) {
+                $since = $paused->min('referral_paused_at');
+                $inactive[] = $row + ['since' => \Carbon\CarbonImmutable::parse($since)->toFormattedDateString(),
+                    'missed' => DB::table('missed_referrals')->where('team_id', $teamId)->whereIn('seat_id', $paused->pluck('id'))->where('created_at', '>=', $since)->count()];
+            } elseif ($list->contains(fn ($s) => \App\Domains\Referrals\ReferralMinimum::checkedIn($s, $month)) && $sent < $req) {
+                $behind[] = $row;
+            }
+        }
+
+        return ['required' => $req, 'behind' => $behind, 'inactive' => $inactive];
     }
 
     /** @return array<string, string> */

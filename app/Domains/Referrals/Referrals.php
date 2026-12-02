@@ -351,6 +351,12 @@ final class Referrals
         return "The {$t['client']} agreed to be contacted by a verified {$t['pro']} in their area through Team to Team Referrals, and to share these details for that purpose.{$fee}";
     }
 
+    /** The receiving team became inactive in the network before accepting: the referral goes to the backup now. */
+    public function passOnInactive(Referral $ref, string $reason): void
+    {
+        $this->passOn($ref, null, 'inactive', $reason);
+    }
+
     private function passOn(Referral $ref, ?User $actor, string $why, string $reason): void
     {
         Events\ReferralChanged::dispatch($ref, 'status');

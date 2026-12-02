@@ -15,6 +15,7 @@ final class CheckCards extends Command
     public function handle(UsageFee $fee): int
     {
         $fee->cardCheck();
+        $fee->extensionCheck();
 
         return self::SUCCESS;
     }

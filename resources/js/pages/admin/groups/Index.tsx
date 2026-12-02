@@ -67,7 +67,7 @@ export default function GroupsIndex({
             seat_price: 149,
             founding_price: 149,
             free_days: 60,
-            small_group_teams: 5,
+            extension_days: 30,
             annual_months_free: 2,
             discounts: { '2': 0, '5': 0, '20': 0 },
         },
@@ -136,11 +136,11 @@ export default function GroupsIndex({
                                     onChange={(e) => bulk.setData('values', { ...bulk.data.values, free_days: +e.target.value })}
                                 />
                             </Field>
-                            <Field label="No fee below (teams)">
+                            <Field label="Extension days (no lead)">
                                 <TextInput
                                     type="number"
-                                    value={bulk.data.values.small_group_teams}
-                                    onChange={(e) => bulk.setData('values', { ...bulk.data.values, small_group_teams: +e.target.value })}
+                                    value={bulk.data.values.extension_days}
+                                    onChange={(e) => bulk.setData('values', { ...bulk.data.values, extension_days: +e.target.value })}
                                 />
                             </Field>
                             <Field label="Annual: months free">

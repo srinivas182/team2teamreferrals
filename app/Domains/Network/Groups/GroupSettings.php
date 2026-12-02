@@ -15,7 +15,7 @@ final class GroupSettings
      * The Platform Usage Fee and its discounts. Fee settings left out keep the group's current values.
      *
      * @param  array<string, mixed>  $input
-     * @return array{usage_fee: bool, seat_price: int, founding_price: int, free_days: int, small_group_teams: int, annual_months_free: int, discounts: array<int|string, int>}
+     * @return array{usage_fee: bool, seat_price: int, founding_price: int, free_days: int, extension_days: int, annual_months_free: int, discounts: array<int|string, int>}
      */
     public static function pricing(Group $group, array $input): array
     {
@@ -24,7 +24,7 @@ final class GroupSettings
             'seat_price' => ['required', 'integer', 'min:0', 'max:5000'],
             'founding_price' => ['required', 'integer', 'min:0', 'lte:seat_price'],
             'free_days' => ['sometimes', 'integer', 'min:0', 'max:365'],
-            'small_group_teams' => ['sometimes', 'integer', 'min:0', 'max:100'],
+            'extension_days' => ['sometimes', 'integer', 'min:0', 'max:180'],
             'annual_months_free' => ['required', 'integer', 'min:0', 'max:6'],
             'discounts' => ['required', 'array'],
             'discounts.2' => ['required', 'integer', 'min:0', 'max:50'],
@@ -39,7 +39,7 @@ final class GroupSettings
 
         return [
             'usage_fee' => (bool) ($v['usage_fee'] ?? $now['on']), 'seat_price' => (int) $v['seat_price'], 'founding_price' => (int) $v['founding_price'],
-            'free_days' => (int) ($v['free_days'] ?? $now['free_days']), 'small_group_teams' => (int) ($v['small_group_teams'] ?? $now['small_group_teams']),
+            'free_days' => (int) ($v['free_days'] ?? $now['free_days']), 'extension_days' => (int) ($v['extension_days'] ?? $now['extension_days']),
             'annual_months_free' => (int) $v['annual_months_free'],
             'discounts' => ['2' => (int) $v['discounts'][2], '5' => (int) $v['discounts'][5], '20' => (int) $v['discounts'][20]],
         ];
@@ -47,7 +47,7 @@ final class GroupSettings
 
     /**
      * @param  array<string, mixed>  $input
-     * @return array{accept_hours: int, first_contact_hours: int, update_days: int, challenge_days: int, challenge_threshold: int, company_cap_pct: int, waitlist: string, grace_days: int, card_grace_days: int, release_days: int, offer_hours: int, auto_approve: bool, training_required: bool, training_grace_days: int, training_since: ?string}
+     * @return array{accept_hours: int, first_contact_hours: int, update_days: int, challenge_days: int, challenge_threshold: int, company_cap_pct: int, waitlist: string, grace_days: int, card_grace_days: int, release_days: int, min_referrals: int, offer_hours: int, auto_approve: bool, training_required: bool, training_grace_days: int, training_since: ?string}
      */
     public static function rules(array $input): array
     {
@@ -63,6 +63,7 @@ final class GroupSettings
             'card_grace_days' => ['sometimes', 'integer', 'min:0', 'max:30'],
             'release_days' => ['sometimes', 'integer', 'min:7', 'max:90', 'gt:grace_days'],
             'offer_hours' => ['sometimes', 'integer', 'min:24', 'max:168'],
+            'min_referrals' => ['sometimes', 'integer', 'min:0', 'max:50'],
             'auto_approve' => ['sometimes', 'boolean'],
             'training_required' => ['sometimes', 'boolean'],
             'credit_sent' => ['sometimes', 'integer', 'between:0,10'], 'credit_closed' => ['sometimes', 'integer', 'between:0,20'], 'credit_received' => ['sometimes', 'integer', 'between:-10,0'],
@@ -72,7 +73,7 @@ final class GroupSettings
 
         return ['accept_hours' => (int) $v['accept_hours'], 'first_contact_hours' => (int) $v['first_contact_hours'], 'update_days' => (int) $v['update_days'],
             'challenge_days' => (int) $v['challenge_days'], 'challenge_threshold' => (int) $v['challenge_threshold'], 'company_cap_pct' => (int) $v['company_cap_pct'], 'waitlist' => (string) $v['waitlist'],
-            'grace_days' => (int) ($v['grace_days'] ?? 7), 'card_grace_days' => (int) ($v['card_grace_days'] ?? 7), 'release_days' => (int) ($v['release_days'] ?? 30), 'offer_hours' => (int) ($v['offer_hours'] ?? 72), 'auto_approve' => (bool) ($v['auto_approve'] ?? false),
+            'grace_days' => (int) ($v['grace_days'] ?? 7), 'card_grace_days' => (int) ($v['card_grace_days'] ?? 7), 'release_days' => (int) ($v['release_days'] ?? 30), 'min_referrals' => (int) ($v['min_referrals'] ?? 1), 'offer_hours' => (int) ($v['offer_hours'] ?? 72), 'auto_approve' => (bool) ($v['auto_approve'] ?? false),
             'training_required' => (bool) ($v['training_required'] ?? true), 'training_grace_days' => (int) ($v['training_grace_days'] ?? 14), 'training_since' => isset($input['training_since']) && is_string($input['training_since']) ? $input['training_since'] : null,
             'credit_sent' => (int) ($v['credit_sent'] ?? 1), 'credit_closed' => (int) ($v['credit_closed'] ?? 2), 'credit_received' => (int) ($v['credit_received'] ?? -1),
             'min_balance_enabled' => (bool) ($v['min_balance_enabled'] ?? false), 'min_balance' => (int) ($v['min_balance'] ?? -5)];
