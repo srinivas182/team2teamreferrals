@@ -18,6 +18,7 @@ type Props = {
     specialtyOptions?: string[];
     languageOptions?: string[];
     showDealValue?: boolean;
+    socialOk?: boolean;
     quickReplies?: string[];
     sharing?: { mode: 'everyone' | 'turns' | 'leader'; minutes: number | null };
     team: {
@@ -50,6 +51,7 @@ export default function Team({
     specialtyOptions = [],
     languageOptions = [],
     showDealValue = false,
+    socialOk = true,
     quickReplies = [],
     sharing = { mode: 'everyone', minutes: null },
     team,
@@ -295,6 +297,14 @@ export default function Team({
                                 }
                             />{' '}
                             Show the total value of our closed referrals on our profile
+                        </label>
+                        <label className="mt-3 flex items-center gap-2 text-sm">
+                            <input
+                                type="checkbox"
+                                checked={socialOk}
+                                onChange={(e) => router.post('/app/team', { name: team.name, social_ok: e.target.checked }, { preserveScroll: true })}
+                            />{' '}
+                            Team to Team Referrals may name our team in its public celebration posts (Facebook, Instagram, YouTube)
                         </label>
                     </Card>
                 )}

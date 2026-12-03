@@ -98,7 +98,7 @@ final class OwnerDashboardController
     /** /app/owner/{page}: the owner's network page, or a choice when they own several. */
     public function shortcut(Request $request, ?string $page = null): Response|RedirectResponse
     {
-        $map = ['dashboard' => '/dashboard', 'seat-map' => '/seat-map', 'applications' => '/applications', 'challenges' => '/challenges', 'reports' => '/reports', 'team-report' => '/team-report', 'prospects' => '/prospects', '' => ''];
+        $map = ['dashboard' => '/dashboard', 'seat-map' => '/seat-map', 'applications' => '/applications', 'challenges' => '/challenges', 'reports' => '/reports', 'team-report' => '/team-report', 'social' => '/social', 'prospects' => '/prospects', '' => ''];
         $page = (string) $page;
         abort_unless(array_key_exists($page, $map), 404);
         $groups = $this->owned($this->user($request));
