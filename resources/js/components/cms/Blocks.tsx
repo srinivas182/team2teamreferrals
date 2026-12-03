@@ -10,11 +10,24 @@ const items = (b: Block, k = 'items') => (Array.isArray(b[k]) ? (b[k] as Item[])
 const s = (v: unknown) => (typeof v === 'string' ? v : '');
 
 /** Every block sits in the same width and spacing; headings are the same size everywhere. */
-function Wrap({ heading, intro, children, className }: { heading?: string; intro?: string; children: ReactNode; className?: string }) {
+function Wrap({
+    heading,
+    intro,
+    children,
+    className,
+    center = false,
+}: {
+    heading?: string;
+    intro?: string;
+    children: ReactNode;
+    className?: string;
+    /** Centre the heading and intro, for blocks whose content is centred too (pricing). */
+    center?: boolean;
+}) {
     return (
         <section className={cn('py-10', className)}>
-            {heading && <h2 className="font-display text-3xl font-bold text-balance">{heading}</h2>}
-            {intro && <p className="mt-2 max-w-2xl text-muted">{intro}</p>}
+            {heading && <h2 className={cn('font-display text-3xl font-bold text-balance', center && 'text-center')}>{heading}</h2>}
+            {intro && <p className={cn('mt-2 max-w-2xl text-muted', center && 'mx-auto text-center')}>{intro}</p>}
             <div className={heading || intro ? 'mt-8' : undefined}>{children}</div>
         </section>
     );
@@ -100,13 +113,14 @@ export function CmsBlock({ b }: { b: Block }) {
             const marked = plans.findIndex((p) => p.highlight);
             const main = marked >= 0 ? marked : plans.length === 1 ? 0 : -1;
             return (
-                <Wrap heading={s(b.heading)} intro={s(b.intro)}>
-                    <div className="grid items-stretch gap-6 sm:grid-cols-2 lg:grid-cols-3">
+                <Wrap heading={s(b.heading)} intro={s(b.intro)} center>
+                    {/* Centred row: one or two plans sit in the middle, not stuck to the left edge. */}
+                    <div className="flex flex-wrap items-stretch justify-center gap-6">
                         {plans.map((p, n) => (
                             <div
                                 key={n}
                                 className={cn(
-                                    'relative flex flex-col rounded-2xl border bg-surface p-6 shadow-sm',
+                                    'relative flex w-full flex-col rounded-2xl border bg-surface p-6 shadow-sm sm:w-[calc(50%-0.75rem)] lg:w-[calc(33.333%-1rem)]',
                                     n === main ? 'border-primary ring-1 ring-primary' : 'border-line',
                                 )}
                             >

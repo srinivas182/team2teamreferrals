@@ -4,6 +4,9 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 
 ## [Unreleased]
 
+### Pricing boxes centred
+1. Pricing plans on CMS pages (the Pricing page, industry pricing pages) now sit centred in the row, with the section heading and intro centred above them. Text inside each box stays left-aligned. Before, one or two plans sat against the left edge of a three-column grid.
+
 ### Monthly referral minimum, and the fee extension
 1. **Minimum referrals a month per network** (group setting, default 1 for every existing group; 0 = no minimum). Restricted (Tier B) networks never have one: a referral quota there could count as a thing of value for referrals (RESPA section 8). Counted: referrals a team sent in that network in the calendar month, not from the website and not found to be "not a real client". Checked from the first full month after a team takes a city (teams holding cities now: from next month).
 2. **Reminders** to the team owner and members while behind: on the 21st (email and app) and 2 days before the month ends (email, SMS and app).
