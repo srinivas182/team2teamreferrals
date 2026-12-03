@@ -1,4 +1,4 @@
-import { router, useForm, usePage } from '@inertiajs/react';
+import { Link, router, useForm, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import { CalendarOff, Lightbulb, Trash2 } from 'lucide-react';
 import { SeoHead } from '@/components/seo/SeoHead';
@@ -40,6 +40,7 @@ type Props = {
     } | null;
     quality?: { group: string; notReal: number; flagged: boolean }[];
     challenges: Ch[];
+    networks?: { slug: string; name: string; rank: number | null; of: number; sent: number; received: number }[];
     isLeader: boolean;
     score: Score;
     tips: string[];
@@ -57,6 +58,7 @@ export default function Performance({
     trust = null,
     quality = [],
     challenges = [],
+    networks = [],
     isLeader = false,
     score,
     tips,
@@ -74,6 +76,27 @@ export default function Performance({
     const s = score.score;
     return (
         <PortalLayout title="Performance" user={{ name: auth.user?.name ?? '', team: '' }}>
+            {networks.length > 0 && (
+                <section aria-labelledby="networks" className="mb-6 max-w-5xl rounded-lg border border-line bg-surface p-5">
+                    <h2 id="networks" className="font-semibold">
+                        Your place in each network this month
+                    </h2>
+                    <ul className="mt-3 divide-y divide-line text-sm">
+                        {networks.map((n) => (
+                            <li key={n.slug} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2">
+                                <span className="font-medium">{n.name}</span>
+                                <span className="text-muted">{n.rank ? `#${n.rank} of ${n.of}` : `${n.of} teams`}</span>
+                                <span className="text-muted tabular">
+                                    {n.sent} sent · {n.received} received
+                                </span>
+                                <Link href={`/app/group/${n.slug}/team-report`} className="ml-auto font-medium text-primary hover:underline">
+                                    Full report
+                                </Link>
+                            </li>
+                        ))}
+                    </ul>
+                </section>
+            )}
             {trust && (
                 <div className="mb-6 max-w-5xl rounded-lg border border-line bg-surface p-5">
                     <h2 className="font-semibold">Trust score: {trust.status === 'new' ? 'New' : trust.score}</h2>

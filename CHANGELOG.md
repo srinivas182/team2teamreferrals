@@ -4,6 +4,13 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 
 ## [Unreleased]
 
+### Team performance report for every network
+1. **New page: Team performance** (`/app/group/{network}/team-report`, in the owner menu). One row per team: cities, active or inactive, referrals sent (closed, open, closure rate) and referrals received (closed, open, closure rate).
+2. **Search** by team or city; **filters**: sent no referrals, received no referrals, most sent, most received, highest closure rate; **state** filter; **dates**: presets (now including This quarter) or custom from–to.
+3. **Exports:** a branded landscape PDF (header, summary tiles, top 5 teams, full table, page numbers, how it's counted) and CSV, both following the filters on screen.
+4. **Who sees what:** network owners and platform staff see every team. A member of a team in the network sees only their own row and rank; the Performance page lists their rank in each network this month, with a link to the report.
+5. **Counting:** by the day a referral was sent; "not a real client" and withdrawn referrals are left out; "sent" never includes website leads. Closure rate = closed (confirmed) ÷ finished (closed, lost, declined or expired). In restricted (Tier B) networks the rank and top teams use service quality only, never referral counts. No client details or fees appear anywhere in the report.
+
 ### Pricing boxes centred
 1. Pricing plans on CMS pages (the Pricing page, industry pricing pages) now sit centred in the row, with the section heading and intro centred above them. Text inside each box stays left-aligned. Before, one or two plans sat against the left edge of a three-column grid.
 

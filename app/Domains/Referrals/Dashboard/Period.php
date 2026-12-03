@@ -9,7 +9,7 @@ use Carbon\CarbonImmutable;
 /** A dashboard's date range, from a preset or custom dates, and the previous period of the same length. */
 final class Period
 {
-    public const PRESETS = ['last_7' => 'Last 7 days', 'last_30' => 'Last 30 days', 'last_90' => 'Last 90 days', 'this_month' => 'This month', 'last_month' => 'Last month', 'ytd' => 'Year to date', 'custom' => 'Custom'];
+    public const PRESETS = ['last_7' => 'Last 7 days', 'last_30' => 'Last 30 days', 'last_90' => 'Last 90 days', 'this_month' => 'This month', 'last_month' => 'Last month', 'this_quarter' => 'This quarter', 'ytd' => 'Year to date', 'custom' => 'Custom'];
 
     public function __construct(public readonly CarbonImmutable $from, public readonly CarbonImmutable $to, public readonly string $preset) {}
 
@@ -23,6 +23,7 @@ final class Period
             'last_90' => new self($now->subDays(89)->startOfDay(), $now->endOfDay(), $preset),
             'this_month' => new self($now->startOfMonth(), $now->endOfDay(), $preset),
             'last_month' => new self($now->subMonthNoOverflow()->startOfMonth(), $now->subMonthNoOverflow()->endOfMonth(), $preset),
+            'this_quarter' => new self($now->startOfQuarter(), $now->endOfDay(), $preset),
             'ytd' => new self($now->startOfYear(), $now->endOfDay(), $preset),
             'custom' => ($from && $to && strtotime($from) && strtotime($to) && strtotime($from) <= strtotime($to))
                 ? new self(CarbonImmutable::parse($from)->startOfDay(), CarbonImmutable::parse($to)->endOfDay(), $preset) : self::from('last_30'),

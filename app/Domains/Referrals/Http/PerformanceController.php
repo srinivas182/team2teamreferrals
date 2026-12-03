@@ -37,6 +37,15 @@ final class PerformanceController
             'canEdit' => in_array($team->roleOf($user), ['leader', 'assistant'], true),
             'isLeader' => $team->roleOf($user) === 'leader',
             'challenges' => ChallengeController::forTeam($team),
+            // This month's place in each network the team holds a city in; each opens the network's Team performance report.
+            'networks' => \App\Domains\Network\Groups\Models\Group::query()->with('industry')
+                ->whereIn('id', DB::table('seats')->where('primary_team_id', $team->id)->select('group_id'))->orderBy('name')->get()
+                ->map(function ($g) use ($team) {
+                    $place = \App\Domains\Referrals\Dashboard\TeamReport::place($g, \App\Domains\Referrals\Dashboard\Period::from('this_month'), $team);
+
+                    return ['slug' => $g->slug, 'name' => $g->name, 'rank' => $place['rank'] ?? null, 'of' => $place['of'] ?? 0,
+                        'sent' => $place['row']['sent'] ?? 0, 'received' => $place['row']['received'] ?? 0];
+                })->values(),
             'status' => session('status'),
             'seo' => SeoData::private('Performance')->toArray(),
         ]);

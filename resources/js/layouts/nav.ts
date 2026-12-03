@@ -116,6 +116,7 @@ export const ownerNav: NavItem[] = [
     { label: 'Seat map', href: '/app/owner/seat-map', icon: Map },
     { label: 'Applications', href: '/app/owner/applications', icon: UserPlus },
     { label: 'Members and enforcement', href: '/app/owner/challenges', icon: ShieldAlert },
+    { label: 'Team performance', href: '/app/owner/team-report', icon: Gauge },
     { label: 'Reports', href: '/app/owner/reports', icon: Gauge },
     { label: 'Prospects', href: '/app/owner/prospects', icon: UserPlus },
 ];
