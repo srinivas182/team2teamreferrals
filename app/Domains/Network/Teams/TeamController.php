@@ -43,6 +43,7 @@ final class TeamController
             'quickReplies' => \App\Domains\Referrals\Conversations::quickReplies($team),
             'sharing' => ['mode' => \App\Domains\Referrals\LeadSharing::mode($team), 'minutes' => DB::table('teams')->where('id', $team->id)->value('member_accept_minutes')],
             'showDealValue' => (bool) DB::table('teams')->where('id', $team->id)->value('show_deal_value'),
+            'socialOk' => (bool) DB::table('teams')->where('id', $team->id)->value('social_ok'),
             'specialties' => json_decode((string) DB::table('teams')->where('id', $team->id)->value('specialties'), true) ?: [],
             'languages' => json_decode((string) DB::table('teams')->where('id', $team->id)->value('languages'), true) ?: [],
             // The specialty choices come from the industry families of the networks this team is in.
@@ -67,6 +68,7 @@ final class TeamController
             'social.*' => ['nullable', 'url', 'max:255'],
             'logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
             'show_deal_value' => ['sometimes', 'boolean'],
+            'social_ok' => ['sometimes', 'boolean'],
             'specialties' => ['sometimes', 'array', 'max:12'], 'specialties.*' => ['string', 'max:40'],
             'languages' => ['sometimes', 'array', 'max:12'], 'languages.*' => ['string', Rule::in(\App\Domains\Community\Directory\Specialties::LANGUAGES)],
         ]);
@@ -75,6 +77,10 @@ final class TeamController
                 DB::table('teams')->where('id', $team->id)->update([$k => json_encode(array_values(array_unique((array) $data[$k])))]);
                 unset($data[$k]);
             }
+        }
+        if (array_key_exists('social_ok', $data)) {
+            DB::table('teams')->where('id', $team->id)->update(['social_ok' => (bool) $data['social_ok']]);
+            unset($data['social_ok']);
         }
         if (array_key_exists('show_deal_value', $data)) {
             DB::table('teams')->where('id', $team->id)->update(['show_deal_value' => (bool) $data['show_deal_value']]);

@@ -17,8 +17,8 @@ RUN npm run build
 
 # 3. Runtime.
 FROM dunglas/frankenphp:1-php8.4-bookworm AS app
-# librsvg (rsvg-convert) + the Inter font render the "We claimed …" share cards on the server.
-RUN apt-get update && apt-get install -y --no-install-recommends librsvg2-bin fonts-inter && rm -rf /var/lib/apt/lists/* \
+# librsvg (rsvg-convert) + the Inter font render the share cards and celebration posts; ffmpeg makes their reels.
+RUN apt-get update && apt-get install -y --no-install-recommends librsvg2-bin fonts-inter ffmpeg && rm -rf /var/lib/apt/lists/* \
     && install-php-extensions pdo_mysql redis intl zip bcmath pcntl opcache gd \
     && cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"
 COPY docker/prod/php.ini "$PHP_INI_DIR/conf.d/zz-t2t.ini"

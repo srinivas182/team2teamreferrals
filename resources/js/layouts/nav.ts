@@ -30,6 +30,7 @@ import {
     Plug,
     Store,
     LifeBuoy,
+    Megaphone,
 } from 'lucide-react';
 
 /**
@@ -117,6 +118,7 @@ export const ownerNav: NavItem[] = [
     { label: 'Applications', href: '/app/owner/applications', icon: UserPlus },
     { label: 'Members and enforcement', href: '/app/owner/challenges', icon: ShieldAlert },
     { label: 'Team performance', href: '/app/owner/team-report', icon: Gauge },
+    { label: 'Social posts', href: '/app/owner/social', icon: Megaphone },
     { label: 'Reports', href: '/app/owner/reports', icon: Gauge },
     { label: 'Prospects', href: '/app/owner/prospects', icon: UserPlus },
 ];

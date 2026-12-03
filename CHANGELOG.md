@@ -4,6 +4,14 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 
 ## [Unreleased]
 
+### Celebration posts on the platform's social pages
+1. **Drafted automatically** each morning (14:20 UTC) for live, listed networks in open (Tier A) industries: in the first week of a month, last month's **top referral senders** and **top closers** (top 3 each), and a **milestone** thank-you when a network's closed referrals pass 10, 25, 50, 100, 250 … (the highest new one only). None in restricted industries: a public ranking by referral counts could look like a reward for referrals (RESPA section 8).
+2. **Design:** one modern branded design in three sizes, square 1080×1080 (Facebook), portrait 1080×1350 (Instagram) and story 1080×1920, plus a **12-second reel** (H.264, 9:16) for YouTube Shorts: the title rises, each team's card slides in, then the call to action. Rendered on the server with librsvg and ffmpeg (ffmpeg added to the Docker image).
+3. **Owner approval:** network owners get a notification and review drafts on the new **Social posts** page (owner menu): preview every format and the reel, edit the caption, **Approve and post** or **Reject**. No platform approval is needed. Drafts expire after 14 days.
+4. **Publishing:** approved posts go out on the platform's Facebook Page (square image), Instagram (portrait image) and YouTube Shorts (reel), oldest approval first, at most 3 a day per platform and 2 hours apart (both adjustable). Failed attempts retry up to 3 times. Featured teams are told, with a link to share.
+5. **Admin → Social media:** connect the Facebook Page + Instagram (Meta sign-in) and YouTube (Google sign-in) with "Connect" buttons, enter app keys (stored encrypted), pause all posting, set the pace, and **pause, resume, retry or pull** any post. Pulling a published post takes it down on Facebook and YouTube; Instagram's API doesn't allow removal, so the admin is told to delete it there.
+6. **Privacy:** teams can turn off "may name our team in public celebration posts" in Team settings (on by default). Posts show team names, cities and counts only, never client details or referral fees.
+
 ### Team performance report for every network
 1. **New page: Team performance** (`/app/group/{network}/team-report`, in the owner menu). One row per team: cities, active or inactive, referrals sent (closed, open, closure rate) and referrals received (closed, open, closure rate).
 2. **Search** by team or city; **filters**: sent no referrals, received no referrals, most sent, most received, highest closure rate; **state** filter; **dates**: presets (now including This quarter) or custom from–to.

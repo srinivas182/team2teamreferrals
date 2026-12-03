@@ -14,6 +14,7 @@ return [
     App\Domains\Growth\GrowthServiceProvider::class,
     App\Domains\Partners\PartnersServiceProvider::class,
     App\Domains\Support\SupportServiceProvider::class,
+    App\Domains\Social\SocialServiceProvider::class,
     App\Providers\AppServiceProvider::class,
     App\Providers\HorizonServiceProvider::class,
 ];
