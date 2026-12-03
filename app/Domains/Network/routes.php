@@ -206,6 +206,9 @@ Route::middleware(['web', 'noindex:always', 'auth', EnsureAccountIsActive::class
     Route::post('app/referrals/{referral}/thanks', [App\Domains\Referrals\Http\ReferralController::class, 'thank'])->name('referrals.thanks');
     Route::post('app/referrals/{referral}/thanks/public', [App\Domains\Referrals\Http\ReferralController::class, 'thanksPublic'])->name('referrals.thanks.public');
     Route::post('app/referrals/{referral}/nurture', [App\Domains\Referrals\Http\ReferralController::class, 'nurtureCheckIn'])->name('referrals.nurture');
+    Route::get('app/group/{group}/team-report', [App\Domains\Referrals\Dashboard\TeamReportController::class, 'page'])->name('group.team-report');
+    Route::get('app/group/{group}/team-report/export.pdf', [App\Domains\Referrals\Dashboard\TeamReportController::class, 'pdf'])->middleware('throttle:20,1')->name('group.team-report.pdf');
+    Route::get('app/group/{group}/team-report/export.csv', [App\Domains\Referrals\Dashboard\TeamReportController::class, 'csv'])->middleware('throttle:20,1')->name('group.team-report.csv');
     Route::get('app/group/{group}/dashboard', [App\Domains\Referrals\Dashboard\OwnerDashboardController::class, 'page'])->name('group.dashboard');
     Route::get('app/group/{group}/dashboard/kpi/{kpi}', [App\Domains\Referrals\Dashboard\OwnerDashboardController::class, 'drill'])->where('kpi', '[a-z_]+')->name('group.dashboard.drill');
     Route::get('app/group/{group}/dashboard/export.csv', [App\Domains\Referrals\Dashboard\OwnerDashboardController::class, 'csv'])->name('group.dashboard.csv');
