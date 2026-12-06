@@ -138,7 +138,7 @@ it('emails the leader and assistants at 7am their time, once a day, unless they 
     $mail = Mail::queued(TeamReportMail::class)->first();
     $html = $mail->render();
     expect($mail->envelope()->subject)->toStartWith('Team report for Sender Solar: 1 out, 1 in')
-        ->and($html)->toContain('Daily team report')->toContain('Solar Installers Network')->toContain('↗ Out')->toContain('↙ In')->toContain('Tom B.')->toContain('Waiting to accept')->toContain('Holder Solar')
+        ->and($html)->toContain('Daily team report')->toContain('Solar Installers Network')->toContain('↗ Sent')->toContain('↙ Received')->toContain('Tom B.')->toContain('Waiting to accept')->toContain('Holder Solar')
         ->not->toContain('Tom Brennan')->not->toContain('@example.com')->not->toContain('+1435555');
     // Switched off: no email the next day.
     $this->actingAs($this->assistant)->put('/app/settings/notifications', ['matrix' => ['team.daily_report' => ['mail' => false]]])->assertSessionHasNoErrors();
