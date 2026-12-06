@@ -9,6 +9,9 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 2. Each referral is a stacked row: client, city and status on the first line; who sent it, to whom, and how many days on the second. The five-column table ran its headings together on small screens ("Sent by To").
 3. Section titles read "Sent" and "Received"; consistent side padding throughout.
 
+### Security
+1. `web-token/jwt-library` (used for push notifications) updated 4.2.7 → 4.3.1 for advisories published 29 Nov and 4 Dec 2026 (token forgery and CPU exhaustion with forged tokens). 4.3 moves the RSA1_5 and "none" algorithms into their own packages, which are now listed but not used.
+
 ### Celebration posts on the platform's social pages
 1. **Drafted automatically** each morning (14:20 UTC) for live, listed networks in open (Tier A) industries: in the first week of a month, last month's **top referral senders** and **top closers** (top 3 each), and a **milestone** thank-you when a network's closed referrals pass 10, 25, 50, 100, 250 … (the highest new one only). None in restricted industries: a public ranking by referral counts could look like a reward for referrals (RESPA section 8).
 2. **Design:** one modern branded design in three sizes, square 1080×1080 (Facebook), portrait 1080×1350 (Instagram) and story 1080×1920, plus a **12-second reel** (H.264, 9:16) for YouTube Shorts: the title rises, each team's card slides in, then the call to action. Rendered on the server with librsvg and ffmpeg (ffmpeg added to the Docker image).
