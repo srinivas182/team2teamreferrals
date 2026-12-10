@@ -10,6 +10,7 @@ export type FeeSeat = {
     freeUntil: string | null;
     startsOn: string | null;
     leadOn: string | null;
+    start?: 'accepted' | 'closed';
     extended?: boolean;
     annual: boolean;
     cardNeeded?: boolean;
@@ -33,26 +34,35 @@ export function feeMessage(s: FeeSeat): { title: string; detail: string; free: b
     switch (s.reason) {
         case 'off':
             return { title: '$0: free to use', detail: 'This network has no Platform Usage Fee.', free: true };
-        case 'no_lead':
+        case 'no_lead': {
+            const first = s.start === 'accepted' ? 'you accept your first lead' : 'your first closed referral';
             return {
-                title: s.extended ? `$0: ${s.freeUntil ? `extended to ${s.freeUntil}` : 'extended'}` : '$0 until your first lead',
+                title: s.extended
+                    ? `$0: ${s.freeUntil ? `extended to ${s.freeUntil}` : 'extended'}`
+                    : s.start === 'accepted'
+                      ? '$0 until your first lead'
+                      : '$0 until your first closed referral',
                 detail: s.extended
-                    ? `No lead in your free days, so you have more free days, until ${s.freeUntil}. After that it stays free until you accept your first lead here. Then ${money(s.fee)} a month.`
+                    ? `More free days, until ${s.freeUntil}. After that it stays free until ${first} here. Then a flat ${money(s.fee)} a month, billed on the 1st.`
                     : s.freeUntil
-                      ? `Free until at least ${s.freeUntil}, and after that until you accept your first lead here. Then ${money(s.fee)} a month.`
-                      : `You pay nothing until you accept your first lead here. Then ${money(s.fee)} a month.`,
+                      ? `Free until at least ${s.freeUntil}, and after that until ${first} here. Then a flat ${money(s.fee)} a month, billed on the 1st.`
+                      : `You pay nothing until ${first} here. Then a flat ${money(s.fee)} a month, billed on the 1st.`,
                 free: true,
             };
+        }
         case 'starts':
             return {
                 title: `${money(s.fee)} a month from ${s.startsOn}`,
-                detail: `You got your first lead here on ${s.leadOn}. Your free days run until then.`,
+                detail:
+                    s.start === 'accepted'
+                        ? `You got your first lead here on ${s.leadOn}. Nothing to pay until then.`
+                        : `Your first closed referral here was on ${s.leadOn}. Nothing to pay until then; after that a flat ${money(s.fee)} a month, billed on the 1st.`,
                 free: true,
             };
         case 'annual':
             return { title: 'Yearly plan', detail: 'Your Platform Usage Fee is paid for the year.', free: false };
         default:
-            return { title: `${money(s.fee)} a month`, detail: `Since ${s.startsOn}, billed monthly.`, free: false };
+            return { title: `${money(s.fee)} a month`, detail: `Since ${s.startsOn}, a flat amount billed on the 1st of each month.`, free: false };
     }
 }
 

@@ -33,6 +33,8 @@ beforeEach(function () {
     });
     $this->travelTo('2027-03-01 08:00:00');
     $this->g = Group::where('slug', 'solar-installers-network')->firstOrFail();
+    // These tests describe a network whose fee starts on the first accepted lead (the closed-referral default is tested below).
+    $this->g->forceFill(['pricing' => [...$this->g->pricing, 'fee_start' => 'accepted']])->save();
     $this->cities = City::where('is_enabled', true)->orderBy('id')->get(); // 1 Hurricane, 2 Austin, 3 Houston
     $this->team = tap(Team::forLeader(User::factory()->create()))->update(['name' => 'Hurricane Sun']);
     $this->other = tap(Team::forLeader(User::factory()->create()))->update(['name' => 'Austin Solar']);
@@ -120,7 +122,7 @@ it('lets a super admin set the fee, founding price, free days and small-group nu
     $this->actingAs($admin)->put('/admin/groups/solar-installers-network/pricing', ['when' => 'now', 'values' => [...$values, 'founding_price' => 120]])->assertSessionHasErrors('founding_price');
     $this->put('/admin/groups/solar-installers-network/pricing', ['when' => 'now', 'values' => $values])->assertSessionHas('status', 'group-saved');
     expect(UsageFee::settings($this->g->fresh()))->toBe(['on' => true, 'fee' => 97, 'founding' => 79, 'free_days' => 30, 'extension_days' => 15, 'start' => 'accepted', 'quiet_free' => true, 'licensed' => false])
-        ->and(UsageFee::text($this->g->fresh()))->toBe('Free to join, no card needed. Your first 30 days are free, and you pay nothing until you accept your first lead in your city. No lead in that time? You get 15 more free days. After that the Platform Usage Fee is $97 a month per city. Any month with no accepted referral in your city is free.');
+        ->and(UsageFee::text($this->g->fresh()))->toBe('Free to join, no card needed. Your first 30 days are free, and you pay nothing until you accept your first lead in your city. No lead in that time? You get 15 more free days. After that the Platform Usage Fee is a flat $97 a month per city, billed on the 1st: the same however many deals you close, and never a share of any commission or referral fee. Any month with no accepted referral in your city is free.');
     $this->get('/admin/groups/solar-installers-network')->assertInertia(fn ($p) => $p->where('group.pricing.seat_price', 97)->where('group.pricing.usage_fee', true)->missing('group.pricing.trial_months'));
     // A new team in the group gets the group's free days.
     $t = Team::forLeader(User::factory()->create());
@@ -130,9 +132,9 @@ it('lets a super admin set the fee, founding price, free days and small-group nu
     expect(UsageFee::settings($this->g->fresh())['on'])->toBeFalse();
 });
 
-it('reads an older monthly trial as 30 days a month', function () {
+it('reads an older monthly trial as 30 days a month, and starts the fee after the first closed referral by default', function () {
     $this->g->forceFill(['pricing' => ['seat_price' => 25, 'trial_months' => 2]])->save();
-    expect(UsageFee::settings($this->g->fresh()))->toBe(['on' => true, 'fee' => 25, 'founding' => 149, 'free_days' => 60, 'extension_days' => 30, 'start' => 'accepted', 'quiet_free' => true, 'licensed' => false]);
+    expect(UsageFee::settings($this->g->fresh()))->toBe(['on' => true, 'fee' => 25, 'founding' => 149, 'free_days' => 60, 'extension_days' => 30, 'start' => 'closed', 'quiet_free' => true, 'licensed' => false]);
 });
 
 it('shows each city’s fee status on the dashboard and the Billing page', function () {
@@ -140,31 +142,35 @@ it('shows each city’s fee status on the dashboard and the Billing page', funct
     $this->get('/app/billing')->assertInertia(fn ($p) => $p->where('accounts.0.seats.0.price', 149)->where('accounts.0.seats.0.fee.reason', 'no_lead'));
 });
 
-it('can start the fee on the first closed referral instead, but never in a licensed industry', function () {
+it('starts the fee on the 1st after the first closed referral, real estate included, with risk-safe wording', function () {
     $this->g->forceFill(['pricing' => [...$this->g->pricing, 'fee_start' => 'closed', 'free_days' => 0, 'extension_days' => 0]])->save();
     $this->seat->forceFill(['trial_ends_at' => now()])->save(); // free days over
-    expect(UsageFee::text($this->g->fresh()))->toContain('you pay nothing until you close your first referral in your city');
+    expect(UsageFee::text($this->g->fresh()))->toContain('you pay nothing until your first closed referral in your city')
+        ->toContain('billed on the 1st: the same however many deals you close, and never a share of any commission or referral fee')
+        ->not->toContain('per closing')->not->toContain('when you close');
     $ref = ($this->lead)();
     app(Referrals::class)->accept($ref->fresh(), $this->team->leader);
     // Accepted: nothing starts.
     expect($this->seat->fresh()->fee_starts_on)->toBeNull()->and(UsageFee::seatStatus($this->seat->fresh())['reason'])->toBe('no_lead');
-    // Closed and confirmed: the fee starts today and the team is told.
+    // Closed and confirmed on 1 March: the fee starts on 1 April (the rest of March is free), and the team is told.
     app(App\Domains\Referrals\Pipeline::class)->move($ref->fresh(), $this->team->leader, 'won', null, ['closing_date' => now()->toDateString(), 'closing_value' => 20000, 'earnings' => 2000]);
     app(App\Domains\Referrals\Closing::class)->confirm($ref->fresh(), $this->other->leader);
-    expect($this->seat->fresh()->fee_starts_on->toDateString())->toBe('2027-03-01')
+    expect($this->seat->fresh()->fee_starts_on->toDateString())->toBe('2027-04-01')
+        ->and(UsageFee::seatStatus($this->seat->fresh()))->toMatchArray(['reason' => 'starts', 'start' => 'closed'])
         ->and(Notification::sent($this->team->leader, InAppNotification::class)->filter(fn ($n) => str_contains($n->title, 'Your first closed referral in'))->count())->toBe(1);
+    // A second closing changes nothing: the fee is flat.
+    expect($this->seat->fresh()->fee_starts_on->toDateString())->toBe('2027-04-01');
 
-    // Real estate (brokers approve teams): always the first accepted lead, and the setting can't be chosen.
+    // Real estate (brokers approve teams) follows the same default, and an admin can still choose either.
     $re = Group::where('slug', 'residential-agent-alliance')->firstOrFail();
     DB::table('industries')->where('id', $re->industry_id)->update(['needs_broker' => true]);
-    $re->forceFill(['pricing' => [...$re->pricing, 'fee_start' => 'closed']])->save();
-    expect(UsageFee::settings($re->fresh()))->toMatchArray(['start' => 'accepted', 'licensed' => true, 'quiet_free' => false]);
+    $re->forceFill(['pricing' => array_diff_key($re->pricing, ['fee_start' => 1])])->save();
+    expect(UsageFee::settings($re->fresh()))->toMatchArray(['start' => 'closed', 'licensed' => true, 'quiet_free' => false]);
     $admin = User::factory()->create(['two_factor_secret' => encrypt('S'), 'two_factor_confirmed_at' => now()]);
     $admin->assignRole(Permissions::SUPER_ADMIN);
-    $values = ['usage_fee' => true, 'seat_price' => 149, 'founding_price' => 149, 'free_days' => 60, 'extension_days' => 30, 'fee_start' => 'closed', 'annual_months_free' => 2, 'discounts' => ['2' => 0, '5' => 0, '20' => 0]];
-    $this->actingAs($admin)->put('/admin/groups/residential-agent-alliance/pricing', ['when' => 'now', 'values' => $values])->assertSessionHasErrors('fee_start');
-    $this->put('/admin/groups/solar-installers-network/pricing', ['when' => 'now', 'values' => [...$values, 'quiet_free' => false]])->assertSessionHas('status', 'group-saved');
-    expect(UsageFee::settings($this->g->fresh()))->toMatchArray(['start' => 'closed', 'quiet_free' => false]);
+    $values = ['usage_fee' => true, 'seat_price' => 149, 'founding_price' => 149, 'free_days' => 60, 'extension_days' => 30, 'fee_start' => 'accepted', 'annual_months_free' => 2, 'discounts' => ['2' => 0, '5' => 0, '20' => 0]];
+    $this->actingAs($admin)->put('/admin/groups/residential-agent-alliance/pricing', ['when' => 'now', 'values' => $values])->assertSessionHas('status', 'group-saved');
+    expect(UsageFee::settings($re->fresh())['start'])->toBe('accepted');
 });
 
 it('makes a month with no accepted referral free where the network says so', function () {
@@ -207,4 +213,19 @@ it('tells members on the pricing pages that they pay to own their city, not for 
         ->and($blocks[array_search('pricing', $types, true) + 1]['heading'])->toBe('You’re paying to own your city, not for leads')
         ->and(json_encode($blocks))->toContain('Why pay if a lead doesn');
     $this->get('/pricing')->assertOk()->assertSee('own your city, not for leads', false);
+});
+
+it('moves existing networks and cities to the new rule without charging cities that never closed', function () {
+    $ref = ($this->lead)();
+    app(Referrals::class)->accept($ref->fresh(), $this->team->leader);
+    expect($this->seat->fresh()->fee_lead_at)->not->toBeNull(); // started on the accepted lead (old rule)
+    $migration = require base_path('database/migrations/2027_02_19_000000_fee_after_first_close.php');
+    $migration->up();
+    // No closed referral yet: back to free until one closes.
+    expect($this->seat->fresh())->fee_lead_at->toBeNull()->fee_starts_on->toBeNull()
+        ->and(UsageFee::settings($this->g->fresh())['start'])->toBe('closed');
+    // A city that already closed one keeps a start date: the 1st after that closing (or the end of its free days).
+    DB::table('referrals')->where('id', $ref->id)->update(['close_status' => 'confirmed', 'close_confirmed_at' => '2027-03-05 10:00:00']);
+    $migration->up();
+    expect($this->seat->fresh()->fee_starts_on->toDateString())->toBe(max('2027-04-01', $this->seat->fresh()->trial_ends_at->toDateString()));
 });

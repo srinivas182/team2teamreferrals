@@ -27,7 +27,7 @@ export default function Invitation({ invite, billing, seo }: { invite: Invite | 
                         <ul className="mt-6 space-y-2 text-sm">
                             {[
                                 `One verified ${invite.industry.toLowerCase()} pro per territory`,
-                                `Free to join, no card. $0 for ${days(invite.freeDays)} and until your first lead, then ${money(invite.price)} a month`,
+                                `Free to join, no card. $0 for ${days(invite.freeDays)} and until your first closed referral, then a flat ${money(invite.price)} a month`,
                                 'Send and receive tracked referrals across the country',
                             ].map((t) => (
                                 <li key={t} className="flex gap-2">

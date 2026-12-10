@@ -18,5 +18,5 @@
   @endforeach
   <tr class="total"><td>Total</td><td class="amt">${{ number_format($inv->total_cents / 100, 2) }}</td></tr>
 </table>
-<p class="muted" style="margin-top:22px">The Platform Usage Fee for a city is billed from the day it started (its first lead, after its free days) while active. It is a flat fee for using the platform, never a share of any commission or referral fee.</p>
+<p class="muted" style="margin-top:22px">The Platform Usage Fee for a city is billed from the day it started (after the city’s first closed referral, or first lead in some networks, and its free days) while active. It is a flat monthly fee for using the platform, the same however many deals close, never a share of any commission or referral fee.</p>
 </body></html>

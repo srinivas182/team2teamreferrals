@@ -135,8 +135,9 @@ export default function GroupOverview({ group, health, upcoming, insights = null
                         ))}
                     </ul>
                     <p className="mt-4 text-sm text-muted">
-                        Free to join. Platform Usage Fee {money(Number(group.pricing.seat_price))}/month per city, from a team’s first lead and never
-                        in its first {String(group.pricing.free_days ?? 60)} days. Pricing is set by Team to Team.
+                        Free to join. Platform Usage Fee {money(Number(group.pricing.seat_price))}/month per city, billed on the 1st, from the month
+                        after a team’s first closed referral and never in its first {String(group.pricing.free_days ?? 60)} days. Pricing is set by
+                        Team to Team.
                     </p>
                 </Card>
                 {group.flaggedTeams.length > 0 && (

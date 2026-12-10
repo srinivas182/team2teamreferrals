@@ -38,9 +38,6 @@ final class GroupSettings
             throw ValidationException::withMessages(['discounts' => 'Larger seat counts should get the same or a bigger discount.']);
         }
         $now = \App\Domains\Billing\UsageFee::settings($group);
-        if (($v['fee_start'] ?? null) === 'closed' && $now['licensed']) {
-            throw ValidationException::withMessages(['fee_start' => 'In a licensed industry the fee starts on the first accepted lead: a platform fee that starts on a closing can look like an unlicensed referral fee.']);
-        }
 
         return [
             'usage_fee' => (bool) ($v['usage_fee'] ?? $now['on']), 'seat_price' => (int) $v['seat_price'], 'founding_price' => (int) $v['founding_price'],

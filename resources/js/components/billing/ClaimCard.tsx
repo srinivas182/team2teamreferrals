@@ -19,7 +19,7 @@ export type ClaimBilling = {
 
 /**
  * What claiming a seat costs (applying, accepting an invitation or a waitlist offer): free to join with no card, $0
- * during the free days and until the team's first lead in that city, then the flat Platform Usage Fee. A card is only
+ * during the free days and until the team's first closed referral (or first lead, by network) in that city, then the flat Platform Usage Fee. A card is only
  * asked for when the fee is about to start.
  */
 export function ClaimCard({ billing }: { billing: ClaimBilling }) {
@@ -27,13 +27,15 @@ export function ClaimCard({ billing }: { billing: ClaimBilling }) {
         ? [
               'Free to join. No card needed.',
               `Your first ${days(billing.freeDays)} are free.`,
-              billing.start === 'closed'
-                  ? `$0 until you close your first referral in this ${billing.unit}.`
-                  : `$0 until you accept your first lead in this ${billing.unit}.`,
+              billing.start === 'accepted'
+                  ? `$0 until you accept your first lead in this ${billing.unit}.`
+                  : `$0 until your first closed referral in this ${billing.unit}.`,
               ...(billing.extensionDays > 0
-                  ? [`No ${billing.start === 'closed' ? 'closed referral' : 'lead'} in your free days? You get ${days(billing.extensionDays)} more.`]
+                  ? [
+                        `No ${billing.start === 'accepted' ? 'lead' : 'closed referral'} in your free days? You get ${days(billing.extensionDays)} more.`,
+                    ]
                   : []),
-              `Then ${money(billing.price)} a month per ${billing.unit}${billing.founding < billing.price ? ` (founding members ${money(billing.founding)}, locked)` : ''}. A flat fee, never a share of your commission.`,
+              `Then ${money(billing.price)} a month per ${billing.unit}${billing.founding < billing.price ? ` (founding members ${money(billing.founding)}, locked)` : ''}. A flat fee billed on the 1st, the same however many deals you close, never a share of your commission.`,
               ...(billing.quietFree ? [`Any month with no accepted referral in your ${billing.unit} is free.`] : []),
           ]
         : ['Free to join. No card needed.', 'This network has no Platform Usage Fee.'];

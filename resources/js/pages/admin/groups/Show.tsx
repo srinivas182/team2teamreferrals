@@ -264,9 +264,9 @@ export default function GroupShow({
                         <label className="flex items-start gap-3 rounded-lg border border-line p-4 text-sm" data-testid="usage-fee">
                             <input type="checkbox" className="mt-1" checked={p.usage_fee} onChange={(e) => setP('usage_fee', e.target.checked)} />
                             <span>
-                                <strong>Charge the Platform Usage Fee.</strong> Joining is always free with no card. A team pays nothing until it
-                                accepts its first lead in a city, and never during its free days; then the fee is flat every month. Turn it off to
-                                make this network free to use.
+                                <strong>Charge the Platform Usage Fee.</strong> Joining is always free with no card. A team pays nothing until its
+                                first closed referral in a city (or first lead, below), and never during its free days; then the fee is flat every
+                                month, billed on the 1st. Turn it off to make this network free to use.
                             </span>
                         </label>
                         <div className={cn('grid gap-4 sm:grid-cols-3', !p.usage_fee && 'opacity-60')}>
@@ -289,22 +289,17 @@ export default function GroupShow({
                             />
                         </Field>
                         <Field
-                            label="The fee starts on the city’s"
+                            label="The fee starts after the city’s"
                             hint={
                                 g.feeLicensed
-                                    ? 'Licensed industry: always the first accepted lead. A platform fee that starts on a closing can look like an unlicensed referral fee.'
-                                    : 'First closed referral: the team pays nothing until it closes a referral in that city.'
+                                    ? 'Licensed industry: either way the fee is a flat subscription, never a share of a deal. Keep the wording on the site as it is.'
+                                    : 'First closed referral (the default): nothing to pay until the city’s first closed referral, then a flat fee from the 1st of the next month.'
                             }
                             error={errs(pricing, 'fee_start')}
                         >
-                            <Select
-                                value={g.feeLicensed ? 'accepted' : p.fee_start}
-                                disabled={g.feeLicensed}
-                                onChange={(e) => setP('fee_start', e.target.value)}
-                                className="max-w-72"
-                            >
-                                <option value="accepted">First accepted lead</option>
+                            <Select value={p.fee_start} onChange={(e) => setP('fee_start', e.target.value)} className="max-w-72">
                                 <option value="closed">First closed referral</option>
+                                <option value="accepted">First accepted lead</option>
                             </Select>
                         </Field>
                         <label className="flex items-start gap-2 text-sm">
@@ -368,7 +363,7 @@ export default function GroupShow({
                                     {(p.usage_fee
                                         ? [
                                               'Free to join, no card needed',
-                                              `${firstFree(p.free_days)}, and $0 until your first ${p.fee_start === 'closed' && !g.feeLicensed ? 'closed referral' : 'lead'}`,
+                                              `${firstFree(p.free_days)}, and $0 until your first ${p.fee_start === 'accepted' ? 'lead' : 'closed referral'}`,
                                               ...(p.extension_days > 0 ? [`No lead in the free days: ${p.extension_days} more free days`] : []),
                                               ...(p.quiet_free ? ['A month with no accepted referral is free'] : []),
                                               'You’re paying to own your city, not for leads',

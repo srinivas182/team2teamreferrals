@@ -157,7 +157,7 @@ export default function GroupsIndex({
                                 checked={bulk.data.values.usage_fee}
                                 onChange={(e) => bulk.setData('values', { ...bulk.data.values, usage_fee: e.target.checked })}
                             />{' '}
-                            Charge the Platform Usage Fee (from the first lead, after the free days)
+                            Charge the Platform Usage Fee (from the first closed referral or lead, per network, after the free days)
                         </label>
                         <div className="grid grid-cols-2 gap-3">
                             <Field label="When">

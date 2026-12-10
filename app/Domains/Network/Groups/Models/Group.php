@@ -103,8 +103,8 @@ final class Group extends Model
         // and never in its first 60 days; founding teams keep their price while they hold the seat (the same $149 unless a group sets a lower one); no lead by
         // the end of the free days earns 30 more. Multi-city discounts off by default.
         return ['usage_fee' => true, 'seat_price' => \App\Domains\Billing\UsageFee::DEFAULTS['fee'], 'founding_price' => \App\Domains\Billing\UsageFee::DEFAULTS['founding'], 'free_days' => 60, 'extension_days' => 30,
-            // The fee starts on the first accepted lead; a quiet month (no accepted referral) is free outside licensed industries.
-            'fee_start' => 'accepted', 'quiet_free' => ! ((bool) $industry->needs_broker || $industry->tier !== \App\Domains\Network\Industries\Tier::Open),
+            // The fee starts after the city's first closed referral; a quiet month (no accepted referral) is free outside licensed industries.
+            'fee_start' => 'closed', 'quiet_free' => ! ((bool) $industry->needs_broker || $industry->tier !== \App\Domains\Network\Industries\Tier::Open),
             'annual_months_free' => 2, 'discounts' => ['2' => 0, '5' => 0, '20' => 0]];
     }
 }
