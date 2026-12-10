@@ -25,7 +25,7 @@ final class MemberGroupsController
         $mine = DB::table('seat_applications')->where('team_id', $team->id)->pluck('status', 'group_id');
 
         return Inertia::render('app/groups/Index', [
-            'groups' => Group::query()->with('industry:id,name,family,territory_unit,tier')->where('is_private', false)->where('status', '!=', 'closed')->orderBy('name')->get()
+            'groups' => Group::query()->with('industry:id,name,family,territory_unit,tier,needs_broker')->where('is_private', false)->where('status', '!=', 'closed')->orderBy('name')->get()
                 ->map(fn (Group $g) => ['slug' => $g->slug, 'name' => $g->name, 'industry' => $g->industry->name, 'family' => Industry::FAMILIES[$g->industry->family] ?? $g->industry->family,
                     'territory' => $g->industry->territory_unit, 'price' => \App\Domains\Billing\UsageFee::settings($g)['fee'], 'freeDays' => \App\Domains\Billing\UsageFee::settings($g)['free_days'], 'feeOn' => \App\Domains\Billing\UsageFee::settings($g)['on'],
                     'inviteOnly' => $g->visibility === 'invite_only', 'live' => $g->status === 'live', 'mine' => $mine[$g->id] ?? null]),
