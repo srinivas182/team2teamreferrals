@@ -127,12 +127,43 @@ export default function Send({
         form.transform((d) => ({ group: d.group, city_id: d.city_id, answers: d.answers, notes: d.notes }));
         form.post('/app/send/form-request', { preserveScroll: true });
     };
+    // Bring the first problem into view (the agreement window closes first, so nothing is hidden behind it).
+    const showFirstError = () =>
+        window.setTimeout(() => document.querySelector('[aria-invalid="true"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
     const submit = (confirm = false) => {
         form.transform((d) => ({ ...d, confirm_duplicate: confirm }));
-        form.post('/app/send', { preserveScroll: true, onSuccess: () => setAgreement(null) });
+        form.post('/app/send', {
+            preserveScroll: true,
+            onSuccess: () => setAgreement(null),
+            onError: (errs) => {
+                // A problem with the signature itself stays in the window; anything else is on the form, so close it.
+                if (errs.agreement || errs.agreement_name || errs.agreement_consent) return;
+                setAgreement(null);
+                setAgreementError('Your referral wasn’t sent. Fix the highlighted fields, then review and sign again.');
+                showFirstError();
+            },
+        });
     };
+    // Required questions still empty: check before the agreement opens, so the sender isn't asked to sign an incomplete referral.
+    const missing = () =>
+        (g?.form ?? [])
+            .filter((f) => f.required && shows(f, form.data.answers))
+            .filter((f) => {
+                const v = form.data.answers[f.key];
+                return v === undefined || v === null || (typeof v === 'string' && v.trim() === '') || (Array.isArray(v) && v.length === 0);
+            });
     // Real estate: fetch the agreement for this city's team and client, to read and sign first.
     const review = () => {
+        const empty = missing();
+        if (empty.length > 0) {
+            form.clearErrors();
+            empty.forEach((f) => form.setError(`answers.${f.key}` as keyof typeof form.data, `${f.label} is required.`));
+            setAgreementError(
+                empty.length === 1 ? `Please answer “${empty[0]?.label}” first.` : `Please answer the ${empty.length} highlighted questions first.`,
+            );
+            showFirstError();
+            return;
+        }
         setLoadingAgreement(true);
         setAgreementError(null);
         const client = String(form.data.answers.client_name ?? '');
@@ -206,6 +237,8 @@ export default function Send({
                                 setPreview(null);
                                 setRadius(60);
                                 setClientCity(null);
+                                // Keep the chosen city in the box, so it's clear what was picked.
+                                setCityLabel(c.label);
                                 form.setData((d) => ({ ...d, city_id: c.id, client_city_id: null }));
                             }}
                         />

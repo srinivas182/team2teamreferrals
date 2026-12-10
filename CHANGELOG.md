@@ -4,6 +4,15 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 
 ## [Unreleased]
 
+### Fix: sending a referral "broke" (page not found)
+1. **Notify and save / Save and wait** (the receiving team has no referral form yet, or no team holds the city) saved the referral and then opened Drafts, which only existed when AI intake was switched on: everyone else got "page not found". Drafts now always opens and lists referrals saved to send later; the AI tools (forwarding, voice notes, card scans) still show only when AI intake is on.
+2. **Real estate: the agreement no longer opens for an incomplete referral.** Required questions are checked first and highlighted. If sending fails for another reason, the agreement window closes so the error on the form can be seen (it used to sit hidden behind the window, so "Sign and send" seemed to do nothing).
+3. The city picked stays shown in the city box.
+
+### Security updates
+1. Laravel 13.44 → 13.46 (open-redirect bypass, X-Forwarded-Prefix injection, validation memory exhaustion) and Guzzle 8.6.0 → 8.6.5 (header parsing, proxy credentials), with Symfony 7.4.26 patches.
+2. `spomky-labs/cbor-php` 3.5.0 and `web-auth/webauthn-lib` 5.3.18 (passkeys: memory exhaustion, attestation chain bypass), advisories of 4–5 Dec 2026.
+
 ### Daily team report email, cleaner on phones
 1. The four figures are now a 2×2 grid of equal-size boxes (they were squeezed into one row and wrapped unevenly on phones).
 2. Each referral is a stacked row: client, city and status on the first line; who sent it, to whom, and how many days on the second. The five-column table ran its headings together on small screens ("Sent by To").
