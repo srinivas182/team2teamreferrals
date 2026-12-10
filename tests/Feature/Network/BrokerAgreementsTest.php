@@ -110,6 +110,9 @@ it('asks for the form when the receiving brokerage has none, saves the referral,
     // Notify and save.
     $this->post('/app/send/form-request', ['group' => $this->g->slug, 'city_id' => $this->cities[3]->id, 'answers' => ($this->payload)($this->cities[3])['answers'], 'notes' => 'Moving in June'])
         ->assertRedirect('/app/drafts');
+    // That page must open even with AI intake switched off (it was a "page not found").
+    expect(app(App\Domains\Platform\Modules\Modules::class)->enabled('ai_intake'))->toBeFalse();
+    $this->get('/app/drafts')->assertOk()->assertInertia(fn ($p) => $p->where('intake', false)->has('drafts', 1)->where('drafts.0.channel', null));
     $draft = DB::table('referral_drafts')->where('user_id', $this->sender->leader->id)->latest('id')->first();
     expect($draft->client_name)->toBe('Tom Brennan')->and($draft->status)->toBe('pending')
         ->and(DB::table('form_requests')->where(['receiver_team_id' => $this->receiver->id, 'draft_id' => $draft->id])->whereNull('fulfilled_at')->exists())->toBeTrue();

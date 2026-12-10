@@ -231,8 +231,9 @@ Route::middleware(['web', 'noindex:always', 'auth', EnsureAccountIsActive::class
     Route::post('app/intake/voice', [App\Domains\Referrals\Http\IntakeMediaController::class, 'voice'])->middleware('throttle:10,10')->middleware('module:ai_intake')->name('intake.voice');
     Route::post('app/intake/{intake}/draft', [App\Domains\Referrals\Http\IntakeMediaController::class, 'draftFromTranscript'])->whereNumber('intake')->middleware('throttle:20,10')->middleware('module:ai_intake')->name('intake.draft');
     Route::post('app/intake/photo', [App\Domains\Referrals\Http\IntakeMediaController::class, 'photo'])->middleware('throttle:10,10')->middleware('module:ai_intake')->name('intake.photo');
-    Route::get('app/drafts', [App\Domains\Referrals\Http\ReferralController::class, 'drafts'])->middleware('module:ai_intake')->name('drafts');
-    Route::post('app/drafts/{draft}/discard', [App\Domains\Referrals\Http\ReferralController::class, 'discardDraft'])->where('draft', '[0-9A-Za-z]{26}')->middleware('module:ai_intake')->name('drafts.discard');
+    // Always on: referrals saved to send later (waiting for a team or for its referral form) live here too, not only AI drafts.
+    Route::get('app/drafts', [App\Domains\Referrals\Http\ReferralController::class, 'drafts'])->name('drafts');
+    Route::post('app/drafts/{draft}/discard', [App\Domains\Referrals\Http\ReferralController::class, 'discardDraft'])->where('draft', '[0-9A-Za-z]{26}')->name('drafts.discard');
     Route::post('app/ai/feedback', [App\Domains\Referrals\Http\ReferralController::class, 'aiFeedback'])->middleware('throttle:60,10')->name('ai.feedback');
     Route::get('app/credits', [App\Domains\Referrals\Http\ReferralController::class, 'credits'])->name('credits');
     Route::get('app/nurture', [App\Domains\Referrals\Http\ReferralController::class, 'nurtureList'])->name('nurture');

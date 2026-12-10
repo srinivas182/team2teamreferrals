@@ -104,7 +104,7 @@ export const moreNav: NavGroup[] = [
 export const inboxSources: NavItem[] = [
     { label: 'Open requests', href: '/app/requests', icon: Inbox },
     { label: 'Profile leads', href: '/app/profile-leads', icon: Inbox },
-    { label: 'Drafts', href: '/app/drafts', icon: Inbox, module: 'ai_intake' },
+    { label: 'Drafts', href: '/app/drafts', icon: Inbox },
 ];
 
 /** Every member page, for search (Ctrl K). */

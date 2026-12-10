@@ -102,7 +102,8 @@ it('each AI module switches off on its own, leaving the others working', functio
     $this->get("/app/referrals/{$r->ulid}")->assertInertia(fn ($p) => $p->where('assist.drafts', false));
     $this->get('/app/drafts')->assertOk(); // intake still on
     ($this->off)('ai_intake');
-    $this->get('/app/drafts')->assertNotFound();
+    // The page stays (referrals saved to send later live there), without the AI tools.
+    $this->get('/app/drafts')->assertOk()->assertInertia(fn ($p) => $p->where('intake', false)->where('address', null));
     expect(app(IntakeEmails::class)->handle('intake+1.x@in.example', 'a@b.c', 's', 't', 'm-1'))->toBe('disabled');
     ($this->off)('chat_bot');
     expect(app(Modules::class)->enabled('chat_bot'))->toBeFalse()->and(app(Modules::class)->enabled('community'))->toBeTrue();
