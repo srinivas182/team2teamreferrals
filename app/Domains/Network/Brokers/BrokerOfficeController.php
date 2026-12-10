@@ -29,6 +29,11 @@ final class BrokerOfficeController
 
     public function show(Request $request): Response
     {
+        // Signed in, but not as a broker (often a team login in the same browser): say so plainly, not "403".
+        if (Brokerages::forUser($this->user($request)) === null) {
+            return Inertia::render('broker/NotBroker', ['email' => (string) $this->user($request)->email, 'seo' => SeoData::private('Broker office')->toArray()]);
+        }
+
         $b = $this->brokerage($request);
         $rows = Brokerages::teamRows((int) $b->id);
         $teamIds = $rows->pluck('team_id')->map(fn ($v) => (int) $v)->all();

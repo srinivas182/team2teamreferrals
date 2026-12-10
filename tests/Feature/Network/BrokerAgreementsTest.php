@@ -97,7 +97,19 @@ it('makes a broker account when a team applies, welcomes the broker at once, and
         ->where('teams', fn ($t) => collect($t)->pluck('team')->sort()->values()->all() === ['Austin Homes', 'Bayou City Homes']));
     // Someone who isn't a broker can't open it.
     $this->post('/logout');
-    $this->actingAs($this->sender->leader)->get('/broker/office')->assertForbidden();
+    // A team login (not a broker) gets a plain explanation, not "403".
+    $this->actingAs($this->sender->leader)->get('/broker/office')->assertOk()->assertInertia(fn ($p) => $p->component('broker/NotBroker')->where('email', $this->sender->leader->email));
+    $this->post('/broker/office/form', [])->assertForbidden(); // actions still refused
+    // A brokerage carried over with no login: the broker's own verified account is linked on first visit.
+    $old = DB::table('brokerages')->insertGetId(['name' => 'Old Oak Realty', 'broker_name' => 'Olive Oak', 'broker_email' => 'olive@oldoak.example', 'broker_license' => 'B-1', 'license_state' => 'TX', 'created_at' => now(), 'updated_at' => now()]);
+    $olive = User::factory()->create(['email' => 'olive@oldoak.example']);
+    $this->post('/logout');
+    $this->actingAs($olive)->get('/broker/office')->assertOk()->assertInertia(fn ($p) => $p->component('broker/Office')->where('brokerage.name', 'Old Oak Realty'));
+    expect(DB::table('brokerages')->where('id', $old)->value('user_id'))->toBe($olive->id);
+    // One with no account at all gets one (verified), so "Forgot password" works for them.
+    DB::table('brokerages')->insert(['name' => 'Pine Realty', 'broker_name' => 'Pat Pine', 'broker_email' => 'pat@pine.example', 'broker_license' => 'B-2', 'license_state' => 'TX', 'created_at' => now(), 'updated_at' => now()]);
+    expect(App\Domains\Network\Brokers\Brokerages::giveLogins())->toBe(1)
+        ->and(User::query()->where('email', 'pat@pine.example')->whereNotNull('email_verified_at')->exists())->toBeTrue();
 });
 
 it('asks for the form when the receiving brokerage has none, saves the referral, and tells the sender once it’s uploaded', function () {

@@ -67,7 +67,35 @@ final class Brokerages
     /** The brokerage a person is the broker of, if any. */
     public static function forUser(User $user): ?stdClass
     {
-        return DB::table('brokerages')->where('user_id', $user->id)->first();
+        $row = DB::table('brokerages')->where('user_id', $user->id)->first();
+        if ($row !== null || $user->email_verified_at === null) {
+            return $row;
+        }
+        // A brokerage with no login yet (one carried over from before broker accounts) that uses this verified email:
+        // this login becomes the broker's.
+        $row = DB::table('brokerages')->whereNull('user_id')->where('broker_email', strtolower((string) $user->email))->first();
+        if ($row !== null) {
+            DB::table('brokerages')->where('id', $row->id)->update(['user_id' => $user->id, 'updated_at' => now()]);
+            $row->user_id = $user->id;
+        }
+
+        return $row;
+    }
+
+    /**
+     * Brokerages with no login (carried over from before broker accounts): link the broker's existing account by
+     * email, or create one (verified, no email sent) so they can use "Forgot password" to sign in. Returns how many.
+     */
+    public static function giveLogins(): int
+    {
+        $n = 0;
+        foreach (DB::table('brokerages')->whereNull('user_id')->get() as $b) {
+            self::ensure(['broker_email' => (string) $b->broker_email, 'brokerage_name' => (string) $b->name, 'broker_name' => (string) $b->broker_name,
+                'broker_license' => (string) $b->broker_license, 'license_state' => (string) $b->license_state]);
+            $n++;
+        }
+
+        return $n;
     }
 
     /** The brokerage of the team's current broker (approved or not yet). */
