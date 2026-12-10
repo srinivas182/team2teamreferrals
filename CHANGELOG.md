@@ -4,6 +4,10 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 
 ## [Unreleased]
 
+### Fix: broker office said "no permission"
+1. Brokerages carried over from before broker accounts had no login linked, so their broker opening /broker/office got a 403. Each now gets one: the broker's existing account (matched by email, on first visit or by the migration) or a new verified account they set a password for with "Forgot password".
+2. Opening the broker office signed in as someone who isn't a broker (often the team's own login in the same browser) now explains that, with "Sign out and sign in as the broker", instead of a 403.
+
 ### What the fee is for, said plainly; two new fee options per network
 1. **"You’re paying to own your city, not for leads."** Highlighted on the Pricing page (under the price), each industry's pricing and join pages, the home page, every network page, the claim/join box and the Billing page, with a new FAQ answer: "Why pay if a lead doesn’t close?". Published pages get it added once as a new version (roll back from Admin → Content).
 2. **Fee starts on: first accepted lead (default) or first closed referral** — a network setting. Licensed industries (real estate, mortgage, insurance and other restricted industries) are always "first accepted lead", and the setting is locked there: a platform fee that starts on a closing can look like an unlicensed referral fee. Real estate is unchanged.
