@@ -27,7 +27,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property ?string $region
  * @property ?int $parent_group_id
  * @property array{accept_hours: int, first_contact_hours: int, update_days: int, challenge_days: int, challenge_threshold: int, company_cap_pct: int, waitlist: string} $rules
- * @property array{usage_fee?: bool, seat_price?: int, founding_price?: int, free_days?: int, trial_months?: int, extension_days?: int, annual_months_free?: int, discounts?: array<int|string, int>} $pricing (older groups may lack the newer keys)
+ * @property array{usage_fee?: bool, seat_price?: int, founding_price?: int, free_days?: int, trial_months?: int, extension_days?: int, fee_start?: string, quiet_free?: bool, annual_months_free?: int, discounts?: array<int|string, int>} $pricing (older groups may lack the newer keys)
  */
 final class Group extends Model
 {
@@ -96,12 +96,15 @@ final class Group extends Model
         });
     }
 
-    /** @return array{usage_fee: bool, seat_price: int, founding_price: int, free_days: int, extension_days: int, annual_months_free: int, discounts: array<int|string, int>} */
+    /** @return array{usage_fee: bool, seat_price: int, founding_price: int, free_days: int, extension_days: int, fee_start: string, quiet_free: bool, annual_months_free: int, discounts: array<int|string, int>} */
     public static function defaultPricing(Industry $industry): array
     {
         // The Platform Usage Fee (UsageFee): $149 a month per city, nothing until the team's first lead in that city
         // and never in its first 60 days; founding teams keep their price while they hold the seat (the same $149 unless a group sets a lower one); no lead by
         // the end of the free days earns 30 more. Multi-city discounts off by default.
-        return ['usage_fee' => true, 'seat_price' => \App\Domains\Billing\UsageFee::DEFAULTS['fee'], 'founding_price' => \App\Domains\Billing\UsageFee::DEFAULTS['founding'], 'free_days' => 60, 'extension_days' => 30, 'annual_months_free' => 2, 'discounts' => ['2' => 0, '5' => 0, '20' => 0]];
+        return ['usage_fee' => true, 'seat_price' => \App\Domains\Billing\UsageFee::DEFAULTS['fee'], 'founding_price' => \App\Domains\Billing\UsageFee::DEFAULTS['founding'], 'free_days' => 60, 'extension_days' => 30,
+            // The fee starts on the first accepted lead; a quiet month (no accepted referral) is free outside licensed industries.
+            'fee_start' => 'accepted', 'quiet_free' => ! ((bool) $industry->needs_broker || $industry->tier !== \App\Domains\Network\Industries\Tier::Open),
+            'annual_months_free' => 2, 'discounts' => ['2' => 0, '5' => 0, '20' => 0]];
     }
 }

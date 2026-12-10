@@ -15,7 +15,7 @@ final class GroupSettings
      * The Platform Usage Fee and its discounts. Fee settings left out keep the group's current values.
      *
      * @param  array<string, mixed>  $input
-     * @return array{usage_fee: bool, seat_price: int, founding_price: int, free_days: int, extension_days: int, annual_months_free: int, discounts: array<int|string, int>}
+     * @return array{usage_fee: bool, seat_price: int, founding_price: int, free_days: int, extension_days: int, fee_start: string, quiet_free: bool, annual_months_free: int, discounts: array<int|string, int>}
      */
     public static function pricing(Group $group, array $input): array
     {
@@ -25,6 +25,8 @@ final class GroupSettings
             'founding_price' => ['required', 'integer', 'min:0', 'lte:seat_price'],
             'free_days' => ['sometimes', 'integer', 'min:0', 'max:365'],
             'extension_days' => ['sometimes', 'integer', 'min:0', 'max:180'],
+            'fee_start' => ['sometimes', 'in:accepted,closed'],
+            'quiet_free' => ['sometimes', 'boolean'],
             'annual_months_free' => ['required', 'integer', 'min:0', 'max:6'],
             'discounts' => ['required', 'array'],
             'discounts.2' => ['required', 'integer', 'min:0', 'max:50'],
@@ -36,10 +38,14 @@ final class GroupSettings
             throw ValidationException::withMessages(['discounts' => 'Larger seat counts should get the same or a bigger discount.']);
         }
         $now = \App\Domains\Billing\UsageFee::settings($group);
+        if (($v['fee_start'] ?? null) === 'closed' && $now['licensed']) {
+            throw ValidationException::withMessages(['fee_start' => 'In a licensed industry the fee starts on the first accepted lead: a platform fee that starts on a closing can look like an unlicensed referral fee.']);
+        }
 
         return [
             'usage_fee' => (bool) ($v['usage_fee'] ?? $now['on']), 'seat_price' => (int) $v['seat_price'], 'founding_price' => (int) $v['founding_price'],
             'free_days' => (int) ($v['free_days'] ?? $now['free_days']), 'extension_days' => (int) ($v['extension_days'] ?? $now['extension_days']),
+            'fee_start' => (string) ($v['fee_start'] ?? $now['start']), 'quiet_free' => (bool) ($v['quiet_free'] ?? $now['quiet_free']),
             'annual_months_free' => (int) $v['annual_months_free'],
             'discounts' => ['2' => (int) $v['discounts'][2], '5' => (int) $v['discounts'][5], '20' => (int) $v['discounts'][20]],
         ];

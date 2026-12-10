@@ -19,6 +19,8 @@ type Pricing = {
     founding_price: number;
     free_days: number;
     extension_days: number;
+    fee_start: 'accepted' | 'closed';
+    quiet_free: boolean;
     annual_months_free: number;
     discounts: Record<string, number>;
 };
@@ -64,6 +66,7 @@ type Props = {
         photo: string | null;
         launch: boolean;
         private: boolean;
+        feeLicensed?: boolean;
         region: string | null;
         pricing: Pricing;
         rules: Rules;
@@ -285,6 +288,34 @@ export default function GroupShow({
                                 className="max-w-32"
                             />
                         </Field>
+                        <Field
+                            label="The fee starts on the city’s"
+                            hint={
+                                g.feeLicensed
+                                    ? 'Licensed industry: always the first accepted lead. A platform fee that starts on a closing can look like an unlicensed referral fee.'
+                                    : 'First closed referral: the team pays nothing until it closes a referral in that city.'
+                            }
+                            error={errs(pricing, 'fee_start')}
+                        >
+                            <Select
+                                value={g.feeLicensed ? 'accepted' : p.fee_start}
+                                disabled={g.feeLicensed}
+                                onChange={(e) => setP('fee_start', e.target.value)}
+                                className="max-w-72"
+                            >
+                                <option value="accepted">First accepted lead</option>
+                                <option value="closed">First closed referral</option>
+                            </Select>
+                        </Field>
+                        <label className="flex items-start gap-2 text-sm">
+                            <input type="checkbox" className="mt-1" checked={p.quiet_free} onChange={(e) => setP('quiet_free', e.target.checked)} />
+                            <span>
+                                A month with no accepted referral in a city is free
+                                {g.feeLicensed && (
+                                    <span className="block text-xs text-muted">Licensed industry: switch this on only once your counsel agrees.</span>
+                                )}
+                            </span>
+                        </label>
                         <div className="grid gap-3 sm:grid-cols-3">
                             {['2', '5', '20'].map((k) => (
                                 <Field
@@ -337,8 +368,10 @@ export default function GroupShow({
                                     {(p.usage_fee
                                         ? [
                                               'Free to join, no card needed',
-                                              `${firstFree(p.free_days)}, and $0 until your first lead`,
+                                              `${firstFree(p.free_days)}, and $0 until your first ${p.fee_start === 'closed' && !g.feeLicensed ? 'closed referral' : 'lead'}`,
                                               ...(p.extension_days > 0 ? [`No lead in the free days: ${p.extension_days} more free days`] : []),
+                                              ...(p.quiet_free ? ['A month with no accepted referral is free'] : []),
+                                              'You’re paying to own your city, not for leads',
                                               `Founding members: ${money(p.founding_price)}, locked`,
                                               `Annual billing: ${p.annual_months_free} months free`,
                                           ]
