@@ -21,7 +21,7 @@ final class ContentPack
             'how-it-works' => ['title' => 'How it works', 'template' => 'page', 'sections' => ['steps_how', 'steps_client', 'features_trust', 'faq_privacy', 'cta_reserve'],
                 'summary' => '{site_name} works in three steps: claim the seat for your city, send and receive referrals with each client’s consent, and track every referral from acceptance to close.'],
             'pricing' => ['title' => 'Pricing', 'template' => 'landing', 'sections' => ['pricing_seat', 'value_city', 'pricing_addons', 'value_guarantee', 'faq_pricing', 'cta_reserve'],
-                'summary' => 'Joining {site_name} is free with no card. You pay nothing for {free_days} days and nothing until you accept your first lead in your city; then a flat Platform Usage Fee of {seat_price} a month per city, with {annual_months_free} months free when paid yearly. We never take a share of referral fees.'],
+                'summary' => 'Joining {site_name} is free with no card. You pay nothing for {free_days} days and nothing until your first closed referral in your city; then a flat Platform Usage Fee of {seat_price} a month per city, billed on the 1st, with {annual_months_free} months free when paid yearly. We never take a share of referral fees.'],
             'about' => ['title' => 'About {site_name}', 'template' => 'page', 'sections' => ['stats_network', 'features_why', 'cta_contact'],
                 'summary' => '{site_name} is a US referral network for {industries} industries that gives one verified pro per city a seat, so trusted teams can pass clients to each other and track every referral.',
                 'blocks' => [['type' => 'rich_text', 'html' => '<p>Good referrals depend on trust. We built {site_name} so that when a client moves or needs help in another city, the pro they already trust can hand them to someone just as reliable, and both can see the referral through.</p><p>Every member is verified, scored on how they serve referrals, and held to clear rules on consent, deadlines and fees.</p>']]],
@@ -40,7 +40,9 @@ final class ContentPack
     }
 
     /** Wording from the retired fee waiver and per-referral platform fee that pages may still carry. */
-    public const RETIRED_FEE_WORDING = ['while you send', 'while you share', 'fee waiver', '{min_referrals}', '{window_days}', 'platform fee', 'free trial'];
+    public const RETIRED_FEE_WORDING = ['while you send', 'while you share', 'fee waiver', '{min_referrals}', '{window_days}', 'platform fee', 'free trial',
+        // Before the fee started after the first closed referral:
+        'accept your first lead', 'until your first lead', 'once leads come in', 'nothing is charged when a referral closes'];
 
     /**
      * Pages and help articles still showing retired fee wording go back to the current default copy (each page change

@@ -72,7 +72,7 @@ final class Seats
             $fee = \App\Domains\Billing\UsageFee::settings($seat->group);
             $broker = ! $seat->group->industry->needs_broker || \App\Domains\Network\Brokers\Brokers::approved($team) ? ''
                 : (\App\Domains\Network\Brokers\Brokers::current($team) !== null ? ' Next: your broker approves your team. We’ve emailed them (see your Brokerage page).' : ' Next: give your brokerage and broker on your Brokerage page, so your broker can approve your team.');
-            $text = ['primary' => "You hold the {$seat->territory_name} seat.".(! $fee['on'] ? '' : ' You pay nothing until your first lead here, and never before '.$seat->trial_ends_at?->toFormattedDateString().'.').$broker, 'backup' => "You’re the backup for {$seat->territory_name}: you get its referrals whenever the holder can’t take them, and you’re offered the seat first if it opens.".$broker, 'waitlist' => "You’re on the waitlist for {$seat->territory_name}. We’ll offer you the seat when it opens."][$outcome];
+            $text = ['primary' => "You hold the {$seat->territory_name} seat.".(! $fee['on'] ? '' : ' You pay nothing until '.($fee['start'] === 'closed' ? 'your first closed referral' : 'your first lead').' here, and never before '.$seat->trial_ends_at?->toFormattedDateString().'.').$broker, 'backup' => "You’re the backup for {$seat->territory_name}: you get its referrals whenever the holder can’t take them, and you’re offered the seat first if it opens.".$broker, 'waitlist' => "You’re on the waitlist for {$seat->territory_name}. We’ll offer you the seat when it opens."][$outcome];
             $this->tellTeam($team, $seat, 'seat.decision', ['primary' => 'Seat approved', 'backup' => 'Approved as backup', 'waitlist' => 'Approved: you’re on the waitlist'][$outcome], $text);
             $this->tellOwners($seat->group, 'Application approved', "{$team->name} → {$seat->territory_name} ({$outcome}).");
 
@@ -176,7 +176,8 @@ final class Seats
             SeatWaitlist::query()->where(['seat_id' => $seat->id, 'team_id' => $team->id])->delete();
             $this->makePrimary($seat, $team, $team->leader);
             $this->promoteBackup($seat);
-            $this->tellTeam($team, $seat, 'seat.decision', 'Seat claimed', "You hold the {$seat->territory_name} seat. You pay nothing until your first lead here, and never before ".$seat->trial_ends_at?->toFormattedDateString().'.');
+            $until = \App\Domains\Billing\UsageFee::settings($seat->group)['start'] === 'closed' ? 'your first closed referral' : 'your first lead';
+            $this->tellTeam($team, $seat, 'seat.decision', 'Seat claimed', "You hold the {$seat->territory_name} seat. You pay nothing until {$until} here, and never before ".$seat->trial_ends_at?->toFormattedDateString().'.');
             $this->tellOwners($seat->group, 'Seat claimed', "{$team->name} claimed {$seat->territory_name}.");
         });
     }

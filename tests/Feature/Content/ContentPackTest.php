@@ -70,7 +70,7 @@ it('puts the new fee copy on pages still showing the retired fee waiver, and lea
     App\Domains\Content\Pages::publish(DB::table('cms_pages')->where('slug', 'pricing')->firstOrFail(), null, null);
     expect(ContentPack::refreshFeeCopy())->toBe(['pricing'])->and(ContentPack::refreshFeeCopy())->toBe([]);
     $p = ($this->aeo)('/pricing');
-    expect($p['page']['summary'])->toContain('free with no card')->and(json_encode($p['page']['blocks']))->not->toContain('waiver')->toContain('until you accept your first lead')
+    expect($p['page']['summary'])->toContain('free with no card')->and(json_encode($p['page']['blocks']))->not->toContain('waiver')->toContain('until your first closed referral')->not->toContain('accept your first lead')
         ->and($p['seo']['title'])->toContain('Our pricing');
 });
 

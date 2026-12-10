@@ -91,7 +91,9 @@ export function NetworkCard({ g, cityId, claimHref }: { g: NetworkRow; cityId?: 
                     )}
                     <li className="inline-flex items-center gap-1.5">
                         <CalendarCheck className="size-4" aria-hidden />
-                        {g.price.feeOn ? `Free to join · $0 until your first lead, then ${money(g.price.seat)}/mo` : 'Free to join and use'}
+                        {g.price.feeOn
+                            ? `Free to join · $0 until your first closed referral, then ${money(g.price.seat)}/mo`
+                            : 'Free to join and use'}
                     </li>
                 </ul>
                 <p className="mt-1.5 text-xs text-muted">One verified team per {g.unit}.</p>

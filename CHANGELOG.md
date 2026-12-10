@@ -4,6 +4,11 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 
 ## [Unreleased]
 
+### The fee now starts after a city's first closed referral (all networks, real estate included)
+1. **Default everywhere:** a city's Platform Usage Fee starts on the 1st of the month after its first closed referral (and never in its free days). From then on it is the same flat monthly amount, billed on the 1st, however many deals close. Admins can still switch a network to "first accepted lead".
+2. **Existing cities:** a city whose fee started on an accepted lead but that hasn't closed a referral yet goes back to free until it does; a city that already closed one keeps (or gets) a start date. Invoices already issued stay.
+3. **Wording, across the site, app, emails, help articles and AI answers:** "Free until your first closed referral. Then a flat $149 a month per city, billed on the 1st: the same however many deals you close, and never a share of any commission or referral fee." No wording suggests a payment per deal or on a closing. Published pages still showing the old rule get the new copy (a new page version each).
+
 ### Fix: broker office said "no permission"
 1. Brokerages carried over from before broker accounts had no login linked, so their broker opening /broker/office got a 403. Each now gets one: the broker's existing account (matched by email, on first visit or by the migration) or a new verified account they set a password for with "Forgot password".
 2. Opening the broker office signed in as someone who isn't a broker (often the team's own login in the same browser) now explains that, with "Sign out and sign in as the broker", instead of a 403.

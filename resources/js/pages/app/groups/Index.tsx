@@ -54,7 +54,7 @@ export default function MemberGroups({ groups, seo }: { groups: G[]; seo: Seo })
                         <p className="text-sm text-muted">{g.industry}</p>
                         <p className="mt-3 text-sm">
                             {g.feeOn
-                                ? `Free to join · $0 for ${g.freeDays} days and until your first lead, then ${money(g.price)} per ${g.territory === 'metro' ? 'metro area' : g.territory} / month`
+                                ? `Free to join · $0 for ${g.freeDays} days and until your first closed referral, then a flat ${money(g.price)} per ${g.territory === 'metro' ? 'metro area' : g.territory} / month`
                                 : 'Free to join and use'}
                         </p>
                         <div className="mt-2 flex flex-wrap gap-2">

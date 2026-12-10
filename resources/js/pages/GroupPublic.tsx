@@ -80,7 +80,9 @@ export default function GroupPublic({ group, answer, openCities, seats, open, ma
                         </span>
                         <span className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-4 py-2 text-sm font-medium">
                             <CalendarCheck className="size-4 text-primary" aria-hidden />{' '}
-                            {group.pricing.usage_fee === false ? 'Free to join and use' : 'Free to join · $0 until your first lead'}
+                            {group.pricing.usage_fee === false
+                                ? 'Free to join and use'
+                                : `Free to join · $0 until your first ${group.pricing.fee_start === 'accepted' ? 'lead' : 'closed referral'}`}
                         </span>
                         {group.visibility === 'invite_only' ? (
                             <Badge className="px-4 py-2 text-sm">Invite only</Badge>
@@ -124,7 +126,7 @@ export default function GroupPublic({ group, answer, openCities, seats, open, ma
                                     text:
                                         group.pricing.usage_fee === false
                                             ? 'Free to join and use: no Platform Usage Fee.'
-                                            : `Free to join, no card. $0 for ${days(freeDays(group.pricing))} and until your first ${group.pricing.fee_start === 'closed' ? 'closed referral' : 'lead'}, then ${money(group.pricing.seat_price)} a month.${group.pricing.quiet_free ? ' Any month with no accepted referral is free.' : ''}`,
+                                            : `Free to join, no card. $0 for ${days(freeDays(group.pricing))} and until your first ${group.pricing.fee_start === 'accepted' ? 'lead' : 'closed referral'}, then a flat ${money(group.pricing.seat_price)} a month, billed on the 1st.${group.pricing.quiet_free ? ' Any month with no accepted referral is free.' : ''}`,
                                 },
                             ].map((r) => (
                                 <li key={r.text} className="flex gap-3 rounded-2xl border border-line bg-surface p-4 shadow-sm">

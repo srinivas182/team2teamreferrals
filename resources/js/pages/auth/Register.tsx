@@ -21,7 +21,7 @@ export default function Register({ seo, invitedBy = null, texting = true }: { se
             subtitle={
                 invitedBy
                     ? `${invitedBy} invited you. Free to join, no card needed. Takes about five minutes.`
-                    : 'Free to join, no card needed, and nothing to pay until your first lead. Takes about five minutes.'
+                    : 'Free to join, no card needed, and nothing to pay until your first closed referral. Takes about five minutes.'
             }
             footer={
                 <>

@@ -27,11 +27,12 @@ use Illuminate\Support\Facades\DB;
  * backup, until a card is added; after the group's release days without one, the city is released. Days without a
  * card aren't billed: billing starts from the day the card is added. The team itself is never locked for this.
  *
- * Two network settings (Sprint: fee options):
- *  - `fee_start`: when the fee can start, `accepted` (the first accepted lead, the default) or `closed` (the first
- *    referral closed in that city). Licensed industries (real estate, mortgage, insurance and other restricted
- *    industries) are always `accepted`: a platform fee that starts because a deal closed can look like an unlicensed
- *    party being paid for a closing (RESPA section 8 and state licence laws).
+ * Two network settings:
+ *  - `fee_start`: when the fee can start, `closed` (the city's first closed referral, the default everywhere, real
+ *    estate included, as decided by the platform owner) or `accepted` (its first accepted lead). With `closed`, the
+ *    fee starts on the 1st of the month after that closing (never during the free days) and is then the same flat
+ *    amount every month, billed on the 1st, however many deals close. Licensed industries: the platform owner takes
+ *    advice on this; nothing here is ever a share of a transaction.
  *  - `quiet_free`: a month in which the city received no accepted referral is free (on by default outside licensed
  *    industries; a licensed network can switch it on once its counsel agrees).
  *
@@ -40,7 +41,7 @@ use Illuminate\Support\Facades\DB;
  */
 final class UsageFee
 {
-    public const DEFAULTS = ['usage_fee' => true, 'fee' => 149, 'founding' => 149, 'free_days' => 60, 'extension_days' => 30, 'fee_start' => 'accepted'];
+    public const DEFAULTS = ['usage_fee' => true, 'fee' => 149, 'founding' => 149, 'free_days' => 60, 'extension_days' => 30, 'fee_start' => 'closed'];
 
     public const STARTS = ['accepted' => 'First accepted lead', 'closed' => 'First closed referral'];
 
@@ -156,8 +157,7 @@ final class UsageFee
         return ['on' => (bool) ($p['usage_fee'] ?? self::DEFAULTS['usage_fee']), 'fee' => (int) ($p['seat_price'] ?? self::DEFAULTS['fee']),
             'founding' => (int) ($p['founding_price'] ?? self::DEFAULTS['founding']), 'free_days' => max(0, $free),
             'extension_days' => max(0, (int) ($p['extension_days'] ?? self::DEFAULTS['extension_days'])),
-            // Licensed industries always start on the first accepted lead, whatever is stored.
-            'start' => ! $licensed && ($p['fee_start'] ?? null) === 'closed' ? 'closed' : 'accepted',
+            'start' => ($p['fee_start'] ?? self::DEFAULTS['fee_start']) === 'accepted' ? 'accepted' : 'closed',
             'quiet_free' => (bool) ($p['quiet_free'] ?? ! $licensed), 'licensed' => $licensed];
     }
 
@@ -179,8 +179,9 @@ final class UsageFee
         $ext = $s['extension_days'] > 0 ? ' No '.($closed ? 'closed referral' : 'lead')." in that time? You get {$s['extension_days']} more free days." : '';
         $quiet = $s['quiet_free'] ? ' Any month with no accepted referral in your city is free.' : '';
 
-        return "Free to join, no card needed. Your first {$s['free_days']} days are free, and you pay nothing until ".($closed ? 'you close your first referral' : 'you accept your first lead')
-            ." in your city.{$ext} After that the Platform Usage Fee is \${$s['fee']} a month per city.{$quiet}";
+        // Wording: a flat subscription for the city that starts later, never a payment for a deal.
+        return "Free to join, no card needed. Your first {$s['free_days']} days are free, and you pay nothing until ".($closed ? 'your first closed referral' : 'you accept your first lead')
+            ." in your city.{$ext} After that the Platform Usage Fee is a flat \${$s['fee']} a month per city, billed on the 1st: the same however many deals you close, and never a share of any commission or referral fee.{$quiet}";
     }
 
     /** Teams holding a seat in the group. */
@@ -260,6 +261,11 @@ final class UsageFee
         }
         $freeUntil = self::freeUntil($seat);
         $starts = $freeUntil !== null && $freeUntil->isFuture() ? $freeUntil : CarbonImmutable::today();
+        // After a first closing the fee starts on the 1st of the next month (the rest of this month stays free).
+        if ($event === 'closed') {
+            $first = CarbonImmutable::today()->addMonthNoOverflow()->startOfMonth();
+            $starts = $starts->greaterThan($first) ? $starts : $first;
+        }
         $won = Seat::query()->whereKey($seat->id)->whereNull('fee_lead_at')->update(['fee_lead_at' => now(), 'fee_starts_on' => $starts->toDateString()]);
         $s = self::settings($seat->group);
         if ($won !== 1 || ! $s['on']) {
@@ -293,7 +299,7 @@ final class UsageFee
      * cardMissing: the fee has started or is about to and there's no card yet (payments on); cardNeeded: it has
      * started with no card; cardPaused: new leads have stopped for that reason.
      *
-     * @return array{group: string, fee: int, reason: string, freeUntil: ?string, startsOn: ?string, leadOn: ?string, extended: bool, annual: bool, cardNeeded: bool, cardPaused: bool, cardBy: ?string, cardMissing: bool}
+     * @return array{group: string, fee: int, reason: string, freeUntil: ?string, startsOn: ?string, leadOn: ?string, start: string, extended: bool, annual: bool, cardNeeded: bool, cardPaused: bool, cardBy: ?string, cardMissing: bool}
      */
     public static function seatStatus(Seat $seat): array
     {
@@ -311,7 +317,7 @@ final class UsageFee
         };
 
         return ['group' => $seat->group->name, 'fee' => self::monthly($seat), 'reason' => $reason, 'freeUntil' => $free?->toFormattedDateString(),
-            'startsOn' => $starts?->toFormattedDateString(), 'leadOn' => $seat->fee_lead_at?->toFormattedDateString(), 'extended' => self::extended($seat), 'annual' => $annual,
+            'startsOn' => $starts?->toFormattedDateString(), 'leadOn' => $seat->fee_lead_at?->toFormattedDateString(), 'start' => $s['start'], 'extended' => self::extended($seat), 'annual' => $annual,
             'cardNeeded' => $needs = in_array($reason, ['paying', 'annual'], true) && self::needsCard($seat), 'cardPaused' => $needs && $seat->card_paused_at !== null,
             'cardBy' => $needs && $starts !== null && $seat->card_paused_at === null ? $starts->addDays((int) $seat->group->rule('card_grace_days'))->toFormattedDateString() : null,
             'cardMissing' => $needs || ($reason === 'starts' && app(\App\Domains\Platform\Payments\Stripe::class)->connected() && ! self::hasCard($seat))];

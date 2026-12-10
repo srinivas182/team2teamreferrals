@@ -169,9 +169,9 @@ export default function Billing({ accounts, stripeKey, status, seo }: { accounts
                             </table>
                         </div>
                         <p className="text-xs text-muted">
-                            Each city’s Platform Usage Fee starts once you accept your first lead there (in some networks, once you close your first
-                            referral there), never during your free days, and is billed monthly after that (by the day for a part month). A yearly
-                            plan is paid in advance at a flat price.
+                            Each city’s Platform Usage Fee starts on the 1st of the month after your first closed referral there (in some networks,
+                            after your first accepted lead), never during your free days. It’s then a flat amount billed on the 1st of each month, the
+                            same however many deals you close. A yearly plan is paid in advance at a flat price.
                         </p>
                         <CityValue compact />
                         {a.premium && (

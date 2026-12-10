@@ -316,7 +316,7 @@ export default function Home({ industries, stats, map, joinHref, demoUrl, offer,
                 <div className="mx-auto grid max-w-content gap-12 px-5 py-14 sm:px-8 sm:py-20 lg:grid-cols-[1.15fr_1fr] lg:items-center">
                     <div className="min-w-0">
                         <span className="inline-flex flex-wrap items-center gap-2 rounded-2xl bg-cobalt-50 px-3 py-1 text-sm font-semibold text-cobalt-700 dark:bg-cobalt-500/15 dark:text-cobalt-200">
-                            Free to join · No card · $0 until your first lead
+                            Free to join · No card · $0 until your first closed referral
                         </span>
                         <h1 className="mt-5 font-display text-[38px] leading-[1.05] font-extrabold display break-words sm:text-[56px] lg:text-[64px]">
                             Every out-of-area client, handed to a pro you trust.
@@ -359,7 +359,11 @@ export default function Home({ industries, stats, map, joinHref, demoUrl, offer,
                             [
                                 [CreditCard, '$0 to join', 'No card needed. Claim your city in minutes.'],
                                 [CalendarCheck, `${offer.freeDays} days free`, 'Every new city starts free, whatever happens.'],
-                                [BadgeDollarSign, '$0 until your first lead', 'Nothing to pay until you accept your first lead in your city.'],
+                                [
+                                    BadgeDollarSign,
+                                    '$0 until your first closed referral',
+                                    'Nothing to pay until your first closed referral in your city. Then one flat monthly fee.',
+                                ],
                             ] as const
                         ).map(([Icon, title, text]) => (
                             <div key={title} className="rounded-xl border border-line bg-surface p-5 shadow-sm">
@@ -473,7 +477,8 @@ export default function Home({ industries, stats, map, joinHref, demoUrl, offer,
                         <h2 className="mt-4 font-display text-2xl font-bold display">You only pay once it’s working for you</h2>
                         <p className="mt-3 text-muted">
                             Joining is free and needs no card. Your first {offer.freeDays} days cost nothing, and after that you still pay nothing
-                            until you accept your first lead. Then it’s a flat {offer.price} a month per city. You keep every referral fee you earn.
+                            until your first closed referral. Then it’s a flat {offer.price} a month per city, billed on the 1st. You keep every
+                            referral fee you earn.
                         </p>
                         <Button className="mt-6 h-auto min-h-11 py-2 text-center whitespace-normal" variant="secondary" asChild>
                             <Link href="/groups">See the networks and their prices</Link>
@@ -506,7 +511,7 @@ export default function Home({ industries, stats, map, joinHref, demoUrl, offer,
                             Your city is open today. It may not be tomorrow.
                         </h2>
                         <p className="mt-4 max-w-xl text-[#C9D2EA]">
-                            Claim it free: no card, and nothing to pay until your first lead. One verified pro per city, in every industry.
+                            Claim it free: no card, and nothing to pay until your first closed referral. One verified pro per city, in every industry.
                         </p>
                         <div className="mt-8 flex flex-wrap gap-3">
                             <Button size="lg" variant="accent" asChild>
