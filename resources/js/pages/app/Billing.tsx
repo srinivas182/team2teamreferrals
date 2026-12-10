@@ -8,6 +8,7 @@ import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { CityValue } from '@/components/billing/CityValue';
 import { PortalLayout } from '@/layouts/PortalLayout';
 import { statusMessage } from '@/lib/status';
 import type { SharedProps } from '@/types/auth';
@@ -168,9 +169,11 @@ export default function Billing({ accounts, stripeKey, status, seo }: { accounts
                             </table>
                         </div>
                         <p className="text-xs text-muted">
-                            Each city’s Platform Usage Fee starts once you accept your first lead there, never during your free days, and is billed
-                            monthly after that (by the day for a part month). A yearly plan is paid in advance at a flat price.
+                            Each city’s Platform Usage Fee starts once you accept your first lead there (in some networks, once you close your first
+                            referral there), never during your free days, and is billed monthly after that (by the day for a part month). A yearly
+                            plan is paid in advance at a flat price.
                         </p>
+                        <CityValue compact />
                         {a.premium && (
                             <label className="flex items-center gap-2 text-sm">
                                 <input

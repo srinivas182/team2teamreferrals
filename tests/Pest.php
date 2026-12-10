@@ -79,7 +79,8 @@ function tableNames(): array
  */
 function plainFee(App\Domains\Network\Groups\Models\Group $group, array $over = []): void
 {
-    $group->forceFill(['pricing' => [...$group->pricing, 'usage_fee' => true, 'seat_price' => 25, 'founding_price' => 25, ...$over]])->save();
+    // Every month billed in full (quiet months free is tested on its own).
+    $group->forceFill(['pricing' => [...$group->pricing, 'usage_fee' => true, 'seat_price' => 25, 'founding_price' => 25, 'quiet_free' => false, ...$over]])->save();
 }
 
 /** plainFee for every group. */

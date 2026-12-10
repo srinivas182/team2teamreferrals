@@ -134,6 +134,8 @@ final class Closing
         $ref->forceFill(['close_status' => $how, 'close_confirmed_at' => now(), 'close_dispute' => null])->save();
         $this->event($ref, 'close_'.$how, $ref->sender_team_id, $user);
         app(Fees::class)->create($ref);
+        // Networks whose Platform Usage Fee starts on the first closed referral (never licensed industries).
+        app(\App\Domains\Billing\UsageFee::class)->leadClosed($ref);
         Credits::onWonConfirmed($ref);
         $this->askClient($ref);
         ReferralChanged::dispatch($ref, 'closing');

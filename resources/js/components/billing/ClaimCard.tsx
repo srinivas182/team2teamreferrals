@@ -1,4 +1,5 @@
 import { Check } from 'lucide-react';
+import { CityValue } from '@/components/billing/CityValue';
 import { days, money } from '@/lib/utils';
 
 export type ClaimBilling = {
@@ -12,6 +13,8 @@ export type ClaimBilling = {
     needsBroker: boolean;
     rule: string;
     extensionDays: number;
+    start?: 'accepted' | 'closed';
+    quietFree?: boolean;
 };
 
 /**
@@ -24,9 +27,14 @@ export function ClaimCard({ billing }: { billing: ClaimBilling }) {
         ? [
               'Free to join. No card needed.',
               `Your first ${days(billing.freeDays)} are free.`,
-              `$0 until you accept your first lead in this ${billing.unit}.`,
-              ...(billing.extensionDays > 0 ? [`No lead in your free days? You get ${days(billing.extensionDays)} more.`] : []),
+              billing.start === 'closed'
+                  ? `$0 until you close your first referral in this ${billing.unit}.`
+                  : `$0 until you accept your first lead in this ${billing.unit}.`,
+              ...(billing.extensionDays > 0
+                  ? [`No ${billing.start === 'closed' ? 'closed referral' : 'lead'} in your free days? You get ${days(billing.extensionDays)} more.`]
+                  : []),
               `Then ${money(billing.price)} a month per ${billing.unit}${billing.founding < billing.price ? ` (founding members ${money(billing.founding)}, locked)` : ''}. A flat fee, never a share of your commission.`,
+              ...(billing.quietFree ? [`Any month with no accepted referral in your ${billing.unit} is free.`] : []),
           ]
         : ['Free to join. No card needed.', 'This network has no Platform Usage Fee.'];
     return (
@@ -46,7 +54,8 @@ export function ClaimCard({ billing }: { billing: ClaimBilling }) {
                     </li>
                 ))}
             </ul>
-            {billing.feeOn && <p className="text-xs text-muted">We’ll ask for a card when your first lead arrives.</p>}
+            {billing.feeOn && <CityValue unit={billing.unit} compact />}
+            {billing.feeOn && <p className="text-xs text-muted">We’ll ask for a card when your fee is about to start.</p>}
         </section>
     );
 }

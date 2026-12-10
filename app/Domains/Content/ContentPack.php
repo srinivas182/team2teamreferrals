@@ -20,7 +20,7 @@ final class ContentPack
         return [
             'how-it-works' => ['title' => 'How it works', 'template' => 'page', 'sections' => ['steps_how', 'steps_client', 'features_trust', 'faq_privacy', 'cta_reserve'],
                 'summary' => '{site_name} works in three steps: claim the seat for your city, send and receive referrals with each client’s consent, and track every referral from acceptance to close.'],
-            'pricing' => ['title' => 'Pricing', 'template' => 'landing', 'sections' => ['pricing_seat', 'pricing_addons', 'value_guarantee', 'faq_pricing', 'cta_reserve'],
+            'pricing' => ['title' => 'Pricing', 'template' => 'landing', 'sections' => ['pricing_seat', 'value_city', 'pricing_addons', 'value_guarantee', 'faq_pricing', 'cta_reserve'],
                 'summary' => 'Joining {site_name} is free with no card. You pay nothing for {free_days} days and nothing until you accept your first lead in your city; then a flat Platform Usage Fee of {seat_price} a month per city, with {annual_months_free} months free when paid yearly. We never take a share of referral fees.'],
             'about' => ['title' => 'About {site_name}', 'template' => 'page', 'sections' => ['stats_network', 'features_why', 'cta_contact'],
                 'summary' => '{site_name} is a US referral network for {industries} industries that gives one verified pro per city a seat, so trusted teams can pass clients to each other and track every referral.',
@@ -75,6 +75,74 @@ final class ContentPack
             }
         }
         Tokens::forget();
+
+        return $done;
+    }
+
+    /**
+     * Published pricing, join and FAQ pages get the "you're paying to own your city, not for leads" message: its
+     * section after the pricing table (or after the join steps), and the "Why pay if a lead doesn't close?" answer
+     * in the pricing questions. Pages that already say it are left alone; each change is a new page version, so it
+     * can be rolled back from Admin → Content. Returns the pages changed.
+     *
+     * @return list<string>
+     */
+    public static function addCityValue(?User $by = null): array
+    {
+        $value = Sections::blocks(['value_city'])[0];
+        $faq = null;
+        foreach ((array) (Sections::blocks(['faq_pricing'])[0]['items'] ?? []) as $item) {
+            if (is_array($item) && ($item['q'] ?? null) === 'Why pay if a lead doesn’t close?') {
+                $faq = $item;
+            }
+        }
+        $done = [];
+        foreach (DB::table('cms_pages')->where('status', 'published')->get() as $page) {
+            $version = DB::table('cms_page_versions')->where('id', $page->published_version_id)->first();
+            if ($version === null) {
+                continue;
+            }
+            /** @var list<array<string, mixed>> $blocks */
+            $blocks = array_values((array) json_decode((string) $version->blocks, true));
+            // Already says it (the section, or the FAQ answer): leave the page alone.
+            $json = json_decode((string) $version->blocks, true);
+            $text = json_encode($json, JSON_UNESCAPED_UNICODE) ?: '';
+            if (str_contains($text, 'own your city') || str_contains($text, 'Why pay if a lead doesn’t close?')) {
+                continue;
+            }
+            // Saved pricing plans list their features; the editor (and saving) takes them one per line.
+            foreach ($blocks as $i => $b) {
+                if (($b['type'] ?? null) === 'pricing') {
+                    $blocks[$i]['plans'] = array_map(fn ($plan) => is_array($plan) ? [...$plan, 'features' => is_array($plan['features'] ?? null) ? implode("\n", $plan['features']) : (string) ($plan['features'] ?? '')] : $plan, (array) ($b['plans'] ?? []));
+                }
+            }
+            $changed = false;
+            $after = null;
+            foreach ($blocks as $i => $b) {
+                if (($b['type'] ?? null) === 'pricing' && $after === null) {
+                    $after = $i;
+                }
+                if (($b['type'] ?? null) === 'steps' && str_ends_with((string) $page->slug, '/join') && $after === null) {
+                    $after = $i;
+                }
+                if (($b['type'] ?? null) === 'faq' && $faq !== null && str_contains(mb_strtolower((string) ($b['heading'] ?? '')), 'pricing')) {
+                    array_unshift($blocks[$i]['items'], $faq);
+                    $changed = true;
+                }
+            }
+            if ($after !== null) {
+                array_splice($blocks, $after + 1, 0, [$value]);
+                $changed = true;
+            }
+            if (! $changed) {
+                continue;
+            }
+            $old = (array) json_decode((string) $version->seo, true);
+            $seo = ['title' => (string) ($old['title'] ?? ''), 'description' => (string) ($old['description'] ?? ''), 'image' => (string) ($old['image'] ?? ''), 'noindex' => (bool) ($old['noindex'] ?? false)];
+            Pages::save($page, ['title' => (string) $version->title, 'slug' => (string) $page->slug, 'template' => (string) $page->template, 'answer_summary' => (string) $version->answer_summary, 'seo' => $seo, 'blocks' => $blocks], $by);
+            Pages::publish(DB::table('cms_pages')->where('id', $page->id)->firstOrFail(), null, $by);
+            $done[] = (string) $page->slug;
+        }
 
         return $done;
     }

@@ -22,6 +22,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Select } from '@/components/ui/field';
+import { CityValue } from '@/components/billing/CityValue';
 import { PublicLayout } from '@/layouts/PublicLayout';
 import { cn } from '@/lib/utils';
 import type { Seo } from '@/types/seo';
@@ -358,7 +359,7 @@ export default function Home({ industries, stats, map, joinHref, demoUrl, offer,
                             [
                                 [CreditCard, '$0 to join', 'No card needed. Claim your city in minutes.'],
                                 [CalendarCheck, `${offer.freeDays} days free`, 'Every new city starts free, whatever happens.'],
-                                [BadgeDollarSign, '$0 until your first lead', 'You only pay once you get a lead you can close.'],
+                                [BadgeDollarSign, '$0 until your first lead', 'Nothing to pay until you accept your first lead in your city.'],
                             ] as const
                         ).map(([Icon, title, text]) => (
                             <div key={title} className="rounded-xl border border-line bg-surface p-5 shadow-sm">
@@ -371,6 +372,7 @@ export default function Home({ industries, stats, map, joinHref, demoUrl, offer,
                     <p className="mt-5 text-sm text-muted">
                         Then one flat Platform Usage Fee from {offer.price} a month per city. Never a cut of your commission or your referral fees.
                     </p>
+                    <CityValue className="mt-4 max-w-3xl" />
                 </div>
             </section>
 

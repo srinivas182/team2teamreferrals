@@ -134,10 +134,11 @@ export default function Apply({ group, city: claimed, openCities, billing, broke
                             'Free to join, no card needed',
                             ...(billing.feeOn
                                 ? [
-                                      `${firstFree(billing.freeDays)}, and $0 until your first lead`,
+                                      `${firstFree(billing.freeDays)}, and $0 until your first ${billing.start === 'closed' ? 'closed referral' : 'lead'}`,
                                       `Then ${money(billing.price)} per ${unitWord[group.territory]} per month, flat`,
                                   ]
                                 : ['No Platform Usage Fee in this network']),
+                            ...(billing.feeOn && billing.quietFree ? ['Any month with no accepted referral is free'] : []),
                             ...(billing.needsBroker ? ['Your broker approves your team by email before you start'] : []),
                             'If the seat is taken, you can back it up or join the waitlist',
                         ].map((t) => (

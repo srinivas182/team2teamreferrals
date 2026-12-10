@@ -26,7 +26,7 @@ final class AdminGroupsController
         $referrals = DB::table('referrals')->selectRaw('group_id, count(*) as n')->groupBy('group_id')->pluck('n', 'group_id');
 
         return Inertia::render('admin/groups/Index', [
-            'groups' => Group::query()->with('industry:id,slug,name,tier')->orderBy('name')->get()->map(fn (Group $g) => [
+            'groups' => Group::query()->with('industry:id,slug,name,tier,needs_broker')->orderBy('name')->get()->map(fn (Group $g) => [
                 'slug' => $g->slug, 'name' => $g->name, 'status' => $g->status, 'launch' => $g->is_launch, 'private' => $g->is_private, 'region' => $g->region,
                 'industry' => ['slug' => $g->industry->slug, 'name' => $g->industry->name, 'tier' => $g->industry->tier->value],
                 'pricing' => $g->pricing, 'rules' => $g->rules, 'pendingApplications' => (int) ($pending[$g->id] ?? 0), 'referrals' => (int) ($referrals[$g->id] ?? 0),
@@ -46,6 +46,8 @@ final class AdminGroupsController
                 'slug' => $group->slug, 'name' => $group->name, 'description' => $group->description, 'status' => $group->status, 'visibility' => $group->visibility,
                 'photo' => $group->photo_path ? Storage::disk('public')->url($group->photo_path) : null, 'launch' => $group->is_launch, 'private' => $group->is_private, 'region' => $group->region,
                 'pricing' => array_diff_key([...Group::defaultPricing($group->industry), ...$group->pricing], ['trial_months' => true]), 'rules' => [...Group::defaultRules(), ...$group->rules],
+                // Licensed industries: the fee always starts on the first accepted lead.
+                'feeLicensed' => \App\Domains\Billing\UsageFee::licensed($group),
                 'industry' => ['slug' => $group->industry->slug, 'name' => $group->industry->name, 'tier' => $group->industry->tier->value, 'terms' => $group->industry->terms()],
             ],
             'owners' => $group->owners()->orderBy('first_name')->get()->map(fn (User $u) => ['id' => $u->ulid, 'name' => $u->name, 'email' => $u->email]),

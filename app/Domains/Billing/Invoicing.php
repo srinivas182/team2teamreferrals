@@ -266,10 +266,22 @@ final class Invoicing
             return null;
         }
         $label = "{$seat->territory_name} · {$group->name} · Platform Usage Fee · ".$start->format('M Y');
+        // A quiet month is free where the network says so: no referral accepted in this city all month.
+        if (UsageFee::settings($group)['quiet_free'] && ! self::hadAccepted($seat, $start, $end)) {
+            return ['type' => 'seat', 'seat_id' => $seat->id, 'group_id' => $seat->group_id, 'days' => $days, 'free_reason' => 'quiet_month',
+                'description' => $label.' · no accepted referral this month, so it’s free', 'amount_cents' => 0];
+        }
 
         return ['type' => 'seat', 'seat_id' => $seat->id, 'group_id' => $seat->group_id, 'days' => $days, 'free_reason' => null,
             'description' => $label.($days < $start->daysInMonth ? " ({$days} days)" : ''),
             'amount_cents' => (int) round(UsageFee::monthly($seat) * 100 * $days / $start->daysInMonth)];
+    }
+
+    /** Whether the seat's team accepted at least one referral for this city in the month. */
+    public static function hadAccepted(Seat $seat, CarbonImmutable $start, CarbonImmutable $end): bool
+    {
+        return DB::table('referrals')->where(['seat_id' => $seat->id, 'receiver_team_id' => $seat->primary_team_id])
+            ->whereBetween('accepted_at', [$start->startOfDay(), $end->endOfDay()])->exists();
     }
 
     /** Whole days between the two moments that the seat's team was inactive for sending too few referrals. */

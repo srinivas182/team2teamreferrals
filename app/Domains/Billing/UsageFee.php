@@ -27,12 +27,22 @@ use Illuminate\Support\Facades\DB;
  * backup, until a card is added; after the group's release days without one, the city is released. Days without a
  * card aren't billed: billing starts from the day the card is added. The team itself is never locked for this.
  *
- * The fee is for using the software. It is never a share of a commission or a referral fee, nothing is charged on a
- * closing, and sending referrals earns no discount (RESPA section 8 and similar rules in other industries).
+ * Two network settings (Sprint: fee options):
+ *  - `fee_start`: when the fee can start, `accepted` (the first accepted lead, the default) or `closed` (the first
+ *    referral closed in that city). Licensed industries (real estate, mortgage, insurance and other restricted
+ *    industries) are always `accepted`: a platform fee that starts because a deal closed can look like an unlicensed
+ *    party being paid for a closing (RESPA section 8 and state licence laws).
+ *  - `quiet_free`: a month in which the city received no accepted referral is free (on by default outside licensed
+ *    industries; a licensed network can switch it on once its counsel agrees).
+ *
+ * The fee is for using the software. It is never a share of a commission or a referral fee, its amount never depends
+ * on a closing, and sending referrals earns no discount (RESPA section 8 and similar rules in other industries).
  */
 final class UsageFee
 {
-    public const DEFAULTS = ['usage_fee' => true, 'fee' => 149, 'founding' => 149, 'free_days' => 60, 'extension_days' => 30];
+    public const DEFAULTS = ['usage_fee' => true, 'fee' => 149, 'founding' => 149, 'free_days' => 60, 'extension_days' => 30, 'fee_start' => 'accepted'];
+
+    public const STARTS = ['accepted' => 'First accepted lead', 'closed' => 'First closed referral'];
 
     public const CARD_REMIND_EVERY = 2;
 
@@ -135,16 +145,26 @@ final class UsageFee
     /**
      * A group's fee settings, with defaults for anything not set (and an older monthly trial read as days).
      *
-     * @return array{on: bool, fee: int, founding: int, free_days: int, extension_days: int}
+     * @return array{on: bool, fee: int, founding: int, free_days: int, extension_days: int, start: string, quiet_free: bool, licensed: bool}
      */
     public static function settings(Group $group): array
     {
         $p = $group->pricing;
         $free = isset($p['free_days']) ? (int) $p['free_days'] : (isset($p['trial_months']) ? (int) $p['trial_months'] * 30 : self::DEFAULTS['free_days']);
+        $licensed = self::licensed($group);
 
         return ['on' => (bool) ($p['usage_fee'] ?? self::DEFAULTS['usage_fee']), 'fee' => (int) ($p['seat_price'] ?? self::DEFAULTS['fee']),
             'founding' => (int) ($p['founding_price'] ?? self::DEFAULTS['founding']), 'free_days' => max(0, $free),
-            'extension_days' => max(0, (int) ($p['extension_days'] ?? self::DEFAULTS['extension_days']))];
+            'extension_days' => max(0, (int) ($p['extension_days'] ?? self::DEFAULTS['extension_days'])),
+            // Licensed industries always start on the first accepted lead, whatever is stored.
+            'start' => ! $licensed && ($p['fee_start'] ?? null) === 'closed' ? 'closed' : 'accepted',
+            'quiet_free' => (bool) ($p['quiet_free'] ?? ! $licensed), 'licensed' => $licensed];
+    }
+
+    /** Real estate (brokers approve teams), mortgage, insurance and other restricted industries. */
+    public static function licensed(Group $group): bool
+    {
+        return (bool) $group->industry->needs_broker || $group->industry->tier !== \App\Domains\Network\Industries\Tier::Open;
     }
 
     /** The rule teams see before they join (kept in step with feeRuleText in resources/js/lib/utils.ts). */
@@ -155,9 +175,12 @@ final class UsageFee
             return 'Free to use: this network has no Platform Usage Fee.';
         }
 
-        $ext = $s['extension_days'] > 0 ? " No lead in that time? You get {$s['extension_days']} more free days." : '';
+        $closed = $s['start'] === 'closed';
+        $ext = $s['extension_days'] > 0 ? ' No '.($closed ? 'closed referral' : 'lead')." in that time? You get {$s['extension_days']} more free days." : '';
+        $quiet = $s['quiet_free'] ? ' Any month with no accepted referral in your city is free.' : '';
 
-        return "Free to join, no card needed. Your first {$s['free_days']} days are free, and you pay nothing until you accept your first lead in your city.{$ext} After that the Platform Usage Fee is \${$s['fee']} a month per city.";
+        return "Free to join, no card needed. Your first {$s['free_days']} days are free, and you pay nothing until ".($closed ? 'you close your first referral' : 'you accept your first lead')
+            ." in your city.{$ext} After that the Platform Usage Fee is \${$s['fee']} a month per city.{$quiet}";
     }
 
     /** Teams holding a seat in the group. */
@@ -177,7 +200,9 @@ final class UsageFee
                 || DB::table('billing_notices')->insertOrIgnore(['seat_id' => $seat->id, 'kind' => 'extension_'.$until->format('Ymd'), 'sent_at' => now()]) !== 1) {
                 continue;
             }
-            $this->tell($seat, "{$s['extension_days']} more free days in {$seat->territory_name}", "Your free days in {$seat->territory_name} are over and you haven’t accepted a lead there yet, so you have {$s['extension_days']} more free days, until ".$until->subDay()->toFormattedDateString().'. You still pay nothing until you accept your first lead.');
+            $closed = $s['start'] === 'closed';
+            $this->tell($seat, "{$s['extension_days']} more free days in {$seat->territory_name}", "Your free days in {$seat->territory_name} are over and you haven’t ".($closed ? 'closed a referral' : 'accepted a lead')
+                ." there yet, so you have {$s['extension_days']} more free days, until ".$until->subDay()->toFormattedDateString().'. You still pay nothing until '.($closed ? 'you close your first referral' : 'you accept your first lead').'.');
         }
     }
 
@@ -210,13 +235,27 @@ final class UsageFee
     }
 
     /**
-     * The team accepted a referral: if it's the first lead for a city it holds, the fee starts (after any free days
-     * left) and the team is told, with a reminder to add a card. Later leads change nothing.
+     * The team accepted a referral: if it's the first lead for a city it holds (and the fee starts on accepted leads
+     * there), the fee starts (after any free days left) and the team is told, with a reminder to add a card. Later
+     * leads change nothing.
      */
     public function leadAccepted(Referral $ref): void
     {
+        $this->start($ref, 'accepted');
+    }
+
+    /** A referral's close was confirmed: in networks where the fee starts on the first closed referral, it starts now. */
+    public function leadClosed(Referral $ref): void
+    {
+        $this->start($ref, 'closed');
+    }
+
+    /** Start the fee for the referral's city if this is the event that starts it there (and it hasn't started yet). */
+    private function start(Referral $ref, string $event): void
+    {
         $seat = Seat::query()->with(['group.industry', 'primary.leader'])->find((int) $ref->seat_id);
-        if ($seat === null || $seat->primary_team_id === null || (int) $seat->primary_team_id !== (int) $ref->receiver_team_id || $seat->fee_lead_at !== null || $seat->group->is_sandbox) {
+        if ($seat === null || $seat->primary_team_id === null || (int) $seat->primary_team_id !== (int) $ref->receiver_team_id || $seat->fee_lead_at !== null || $seat->group->is_sandbox
+            || self::settings($seat->group)['start'] !== $event) {
             return;
         }
         $freeUntil = self::freeUntil($seat);
@@ -234,13 +273,14 @@ final class UsageFee
         $price = '$'.self::monthly($seat);
         $hasCard = DB::table('billing_customers')->where(['owner_type' => $payer['type'], 'owner_id' => $payer['id']])->whereNotNull('payment_method_id')->exists();
         $card = $hasCard ? ' Your card on file is charged monthly.' : ' Please add a card on the Billing page before then.';
+        $what = $event === 'closed' ? 'your first closed referral' : 'your first lead';
         $body = $starts->isToday()
-            ? "Congratulations on your lead in {$seat->territory_name}. Your Platform Usage Fee of {$price} a month starts today.{$card}"
-            : "Congratulations on your first lead in {$seat->territory_name}. Your free days run until ".$starts->subDay()->toFormattedDateString().", then the Platform Usage Fee of {$price} a month starts on ".$starts->toFormattedDateString().".{$card}";
+            ? 'Congratulations on '.$what." in {$seat->territory_name}. Your Platform Usage Fee of {$price} a month starts today.{$card}"
+            : 'Congratulations on '.$what." in {$seat->territory_name}. Your free days run until ".$starts->subDay()->toFormattedDateString().", then the Platform Usage Fee of {$price} a month starts on ".$starts->toFormattedDateString().".{$card}";
         $recipients = BillingAccounts::contacts($payer['type'], $payer['id']);
         $recipients[] = $team->leader;
         foreach (collect($recipients)->unique('id') as $u) {
-            $this->notifier->send($u, 'seat.payment', ['group' => $seat->group->name, 'headline' => "Your first lead in {$seat->territory_name}", 'body' => $body], url('/app/billing'), $seat->group->industry, $seat->group_id);
+            $this->notifier->send($u, 'seat.payment', ['group' => $seat->group->name, 'headline' => ($event === 'closed' ? 'Your first closed referral in ' : 'Your first lead in ').$seat->territory_name, 'body' => $body], url('/app/billing'), $seat->group->industry, $seat->group_id);
         }
     }
 

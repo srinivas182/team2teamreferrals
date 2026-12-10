@@ -4,6 +4,11 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 
 ## [Unreleased]
 
+### What the fee is for, said plainly; two new fee options per network
+1. **"You’re paying to own your city, not for leads."** Highlighted on the Pricing page (under the price), each industry's pricing and join pages, the home page, every network page, the claim/join box and the Billing page, with a new FAQ answer: "Why pay if a lead doesn’t close?". Published pages get it added once as a new version (roll back from Admin → Content).
+2. **Fee starts on: first accepted lead (default) or first closed referral** — a network setting. Licensed industries (real estate, mortgage, insurance and other restricted industries) are always "first accepted lead", and the setting is locked there: a platform fee that starts on a closing can look like an unlicensed referral fee. Real estate is unchanged.
+3. **A month with no accepted referral in a city is free** — a network setting, on by default outside licensed industries; off in licensed ones until counsel agrees. The invoice shows the line as free with the reason.
+
 ### Fix: sending a referral "broke" (page not found)
 1. **Notify and save / Save and wait** (the receiving team has no referral form yet, or no team holds the city) saved the referral and then opened Drafts, which only existed when AI intake was switched on: everyone else got "page not found". Drafts now always opens and lists referrals saved to send later; the AI tools (forwarding, voice notes, card scans) still show only when AI intake is on.
 2. **Real estate: the agreement no longer opens for an incomplete referral.** Required questions are checked first and highlighted. If sending fails for another reason, the agreement window closes so the error on the form can be seen (it used to sit hidden behind the window, so "Sign and send" seemed to do nothing).

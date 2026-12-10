@@ -8,6 +8,7 @@ import { SeoHead } from '@/components/seo/SeoHead';
 import { IconChip, PageHero } from '@/components/site/Site';
 import { Badge } from '@/components/ui/badge';
 import { PublicLayout } from '@/layouts/PublicLayout';
+import { CityValue } from '@/components/billing/CityValue';
 import { days, freeDays, money } from '@/lib/utils';
 import type { Seo } from '@/types/seo';
 
@@ -25,7 +26,7 @@ type Props = {
         visibility: string;
         owners: string[];
         rules: { accept_hours: number; first_contact_hours: number; update_days: number; training: boolean; fees: string };
-        pricing: { seat_price: number; free_days?: number; trial_months?: number; usage_fee?: boolean };
+        pricing: { seat_price: number; free_days?: number; trial_months?: number; usage_fee?: boolean; fee_start?: string; quiet_free?: boolean };
         hub: string | null;
     };
     answer: string;
@@ -123,7 +124,7 @@ export default function GroupPublic({ group, answer, openCities, seats, open, ma
                                     text:
                                         group.pricing.usage_fee === false
                                             ? 'Free to join and use: no Platform Usage Fee.'
-                                            : `Free to join, no card. $0 for ${days(freeDays(group.pricing))} and until your first lead, then ${money(group.pricing.seat_price)} a month.`,
+                                            : `Free to join, no card. $0 for ${days(freeDays(group.pricing))} and until your first ${group.pricing.fee_start === 'closed' ? 'closed referral' : 'lead'}, then ${money(group.pricing.seat_price)} a month.${group.pricing.quiet_free ? ' Any month with no accepted referral is free.' : ''}`,
                                 },
                             ].map((r) => (
                                 <li key={r.text} className="flex gap-3 rounded-2xl border border-line bg-surface p-4 shadow-sm">
@@ -132,6 +133,7 @@ export default function GroupPublic({ group, answer, openCities, seats, open, ma
                                 </li>
                             ))}
                         </ul>
+                        {group.pricing.usage_fee !== false && <CityValue className="mt-4" />}
                     </section>
 
                     {map.points.length > 0 && (
