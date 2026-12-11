@@ -15,9 +15,11 @@ use RuntimeException;
 use stdClass;
 
 /**
- * Monthly billing, in arrears: on the 1st, each payer gets one invoice for the month just ended, with one line per
- * seat charging the Platform Usage Fee (UsageFee) for the days it was due: from the day its fee started (the first
- * lead, after its free days) and while not inactive.
+ * Monthly billing: on the 1st, each payer gets one invoice. The Platform Usage Fee (UsageFee) is billed for the month
+ * ahead (a network can choose the month just ended instead), one line per seat, by the day for a part month: from the
+ * day its fee starts (after its first closed referral and its free days). What a prepaid month turned out not to owe
+ * (days the team was paused for sending too few referrals, or a quiet month where the network makes those free) is
+ * credited on the next invoice. Add-ons (premium, API plan, private networks) are billed for the month just ended.
  * The saved card is charged through Stripe; failures retry on days 1, 3 and 5 and drive the agreed seat lifecycle.
  */
 final class Invoicing
@@ -34,6 +36,7 @@ final class Invoicing
         $start = CarbonImmutable::parse($period.'-01')->startOfMonth();
         $end = $start->endOfMonth();
         $byPayer = [];
+        $advanced = []; // payer => [seat id => the last day now paid for]
         // API sandbox seats (sample teams and sandbox twins, Sprint 44) are never billed.
         foreach (Seat::query()->with(['group.industry', 'primary'])->whereNotNull('primary_team_id')->whereHas('group', fn ($q) => $q->where('is_sandbox', false))->get() as $seat) {
             $payer = BillingAccounts::payerFor($seat);
@@ -41,9 +44,18 @@ final class Invoicing
                 continue;
             }
             $key = $payer['type'].':'.$payer['id'];
-            $line = $this->line($seat, $start, $end, $payer);
-            if ($line !== null) {
-                $byPayer[$key][] = $line;
+            if (UsageFee::settings($seat->group)['advance']) {
+                foreach ($this->advanceLines($seat, $start, $end, $payer, $period) as $line) {
+                    $byPayer[$key][] = $line;
+                    if (isset($line['advance_for'])) {
+                        $advanced[$key][$seat->id] = $end->addDay()->endOfMonth()->toDateString();
+                    }
+                }
+            } else {
+                $line = $this->line($seat, $start, $end, $payer);
+                if ($line !== null) {
+                    $byPayer[$key][] = $line;
+                }
             }
             // Annual prepay: billed on this run, covering the 12 months from the start of the coming month.
             $coming = $end->addDay()->startOfDay();
@@ -82,7 +94,13 @@ final class Invoicing
         $made = 0;
         foreach ($byPayer as $key => $lines) {
             [$type, $id] = explode(':', $key);
-            $made += $this->issue($type, (int) $id, $period, $lines) !== null ? 1 : 0;
+            if ($this->issue($type, (int) $id, $period, $lines) !== null) {
+                $made++;
+                // Only once its invoice exists does a seat count as paid for the month ahead.
+                foreach ($advanced[$key] ?? [] as $seatId => $through) {
+                    DB::table('seats')->where('id', $seatId)->update(['usage_billed_through' => $through]);
+                }
+            }
         }
 
         return $made;
@@ -275,6 +293,80 @@ final class Invoicing
         return ['type' => 'seat', 'seat_id' => $seat->id, 'group_id' => $seat->group_id, 'days' => $days, 'free_reason' => null,
             'description' => $label.($days < $start->daysInMonth ? " ({$days} days)" : ''),
             'amount_cents' => (int) round(UsageFee::monthly($seat) * 100 * $days / $start->daysInMonth)];
+    }
+
+    /**
+     * Billing in advance, on the run for the month just ended ($start to $end):
+     *  - that month: if it was paid in advance, anything it turned out not to owe (paused days, a free quiet month) is
+     *    credited; if it wasn't (the month the network switched, or the fee started mid-month), it is billed now;
+     *  - the month ahead: the fee for the days it is due, while the seat is held, the network charges the fee and a card is on file.
+     *
+     * @param  array{type: string, id: int}  $payer
+     * @return list<array<string, mixed>>
+     */
+    private function advanceLines(Seat $seat, CarbonImmutable $start, CarbonImmutable $end, array $payer, string $period): array
+    {
+        $out = [];
+        $group = $seat->group;
+        $through = $seat->usage_billed_through !== null ? CarbonImmutable::parse((string) $seat->usage_billed_through) : null;
+        $owed = $this->line($seat, $start, $end, $payer);
+        if ($through !== null && $through->gte($end->startOfDay())) {
+            [$prepaid, $kept] = self::prepaid($payer, $seat, $period);
+            $due = (int) ($owed['amount_cents'] ?? 0);
+            if ($prepaid > $due) {
+                $credit = (int) round(($prepaid - $due) * $kept); // after any multi-city discount on what was paid
+                PricingRules::addCredit($payer['type'], $payer['id'], $credit, "usage-adjust:{$seat->id}:{$period}");
+                $why = ($owed['free_reason'] ?? null) === 'quiet_month' ? 'no accepted referral that month, so it’s free' : 'days your team was paused or the city was inactive';
+                $out[] = ['type' => 'seat_adjustment', 'seat_id' => $seat->id, 'group_id' => $seat->group_id, 'days' => 0, 'free_reason' => null, 'amount_cents' => 0,
+                    'description' => "{$seat->territory_name} · {$group->name} · ".$start->format('M Y').": {$why}. \$".number_format($credit / 100, 2).' credited to your account and used below.'];
+            }
+        } elseif ($owed !== null) {
+            $out[] = $owed; // not paid ahead: billed now for the month just ended
+        }
+        // The month ahead.
+        $coming = $end->addDay()->startOfDay();
+        $comingEnd = $coming->endOfMonth();
+        if ($seat->status === 'inactive' || $seat->inactive_at !== null || $seat->fee_starts_on === null || ! UsageFee::settings($group)['on'] || ! UsageFee::hasCard($seat)
+            || ($seat->annual_paid_until !== null && $seat->annual_paid_until->gte($comingEnd->startOfDay())) || ($through !== null && $through->gte($comingEnd->startOfDay()))) {
+            return $out;
+        }
+        $starts = CarbonImmutable::parse($seat->fee_starts_on)->startOfDay();
+        if ($starts->gt($comingEnd)) {
+            return $out; // the fee starts later
+        }
+        $from = $starts->gt($coming) ? $starts : $coming;
+        $days = (int) $from->diffInDays($comingEnd->startOfDay()) + 1;
+        $out[] = ['type' => 'seat', 'seat_id' => $seat->id, 'group_id' => $seat->group_id, 'days' => $days, 'free_reason' => null, 'advance_for' => $coming->format('Y-m'),
+            'description' => "{$seat->territory_name} · {$group->name} · Platform Usage Fee · ".$coming->format('M Y').' (in advance)'.($days < $coming->daysInMonth ? " ({$days} days)" : ''),
+            'amount_cents' => (int) round(UsageFee::monthly($seat) * 100 * $days / $coming->daysInMonth)];
+
+        return $out;
+    }
+
+    /**
+     * What was charged in advance for a seat's month, from the payer's invoices, and the share of it kept after that
+     * invoice's multi-city discount for the network (1.0 when there was none).
+     *
+     * @param  array{type: string, id: int}  $payer
+     * @return array{0: int, 1: float}
+     */
+    private static function prepaid(array $payer, Seat $seat, string $period): array
+    {
+        $cents = 0;
+        $kept = 1.0;
+        foreach (DB::table('invoices')->where(['owner_type' => $payer['type'], 'owner_id' => $payer['id']])->where('lines', 'like', '%"advance_for":"'.$period.'"%')->get(['lines']) as $inv) {
+            $lines = (array) json_decode((string) $inv->lines, true);
+            $mine = array_filter($lines, fn ($l) => ($l['advance_for'] ?? null) === $period && (int) ($l['seat_id'] ?? 0) === $seat->id);
+            if ($mine === []) {
+                continue;
+            }
+            $cents += (int) array_sum(array_column($mine, 'amount_cents'));
+            $base = array_sum(array_map(fn ($l) => (int) ($l['amount_cents'] ?? 0), array_filter($lines, fn ($l) => isset($l['seat_id']) && empty($l['annual']) && (int) ($l['group_id'] ?? 0) === $seat->group_id && (int) ($l['amount_cents'] ?? 0) > 0)));
+            $off = -array_sum(array_map(fn ($l) => (int) ($l['amount_cents'] ?? 0), array_filter($lines, fn ($l) => ($l['type'] ?? null) === 'discount' && (int) ($l['group_id'] ?? 0) === $seat->group_id)));
+            $kept = $base > 0 ? max(0.0, 1 - $off / $base) : 1.0;
+        }
+
+        return [$cents, $kept];
     }
 
     /** Whether the seat's team accepted at least one referral for this city in the month. */

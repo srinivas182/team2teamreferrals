@@ -155,6 +155,62 @@ final class ContentPack
     }
 
     /**
+     * Replace one exact passage in a published page (each change is a new version, so it can be rolled back) and in
+     * a help article, only where the old passage is still there word for word. Returns what changed.
+     *
+     * @param  array<string, string>  $swaps  old => new
+     * @return list<string>
+     */
+    public static function replacePassages(string $pageSlug, ?string $postSlug, array $swaps, ?User $by = null): array
+    {
+        $done = [];
+        $page = DB::table('cms_pages')->where('slug', $pageSlug)->first();
+        $version = $page !== null ? DB::table('cms_page_versions')->where('id', $page->published_version_id ?? $page->draft_version_id)->first() : null;
+        if ($page !== null && $version !== null) {
+            $blocks = (array) json_decode((string) $version->blocks, true);
+            $new = [];
+            foreach (self::swap($blocks, $swaps) as $b) {
+                if (is_array($b)) {
+                    $new[] = array_combine(array_map('strval', array_keys($b)), array_values($b));
+                }
+            }
+            if (json_encode($new) !== json_encode(array_values($blocks))) {
+                $old = (array) json_decode((string) $version->seo, true);
+                $seo = ['title' => (string) ($old['title'] ?? ''), 'description' => (string) ($old['description'] ?? ''), 'image' => (string) ($old['image'] ?? ''), 'noindex' => (bool) ($old['noindex'] ?? false)];
+                Pages::save($page, ['title' => (string) $version->title, 'slug' => $pageSlug, 'template' => (string) $page->template, 'answer_summary' => (string) $version->answer_summary, 'seo' => $seo, 'blocks' => $new], $by);
+                if ($page->status === 'published') {
+                    Pages::publish(DB::table('cms_pages')->where('id', $page->id)->firstOrFail(), null, $by);
+                }
+                $done[] = $pageSlug;
+            }
+        }
+        $post = $postSlug !== null ? DB::table('posts')->where('slug', $postSlug)->first() : null;
+        if ($post !== null) {
+            $body = str_replace(array_keys($swaps), array_values($swaps), (string) $post->body);
+            if ($body !== $post->body) {
+                DB::table('posts')->where('id', $post->id)->update(['body' => Blocks::purify($body), 'updated_at' => now()]);
+                $done[] = 'blog/'.$postSlug;
+            }
+        }
+
+        return $done;
+    }
+
+    /**
+     * @param  array<mixed>  $node
+     * @param  array<string, string>  $swaps
+     * @return array<mixed>
+     */
+    private static function swap(array $node, array $swaps): array
+    {
+        foreach ($node as $k => $v) {
+            $node[$k] = is_array($v) ? self::swap($v, $swaps) : (is_string($v) ? str_replace(array_keys($swaps), array_values($swaps), $v) : $v);
+        }
+
+        return $node;
+    }
+
+    /**
      * Put one page back to the default copy if it still shows retired fee wording, keeping its SEO settings.
      *
      * @param  list<array<string, mixed>>  $blocks

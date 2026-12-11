@@ -28,6 +28,7 @@ export const feeRuleText = (p: {
     usage_fee?: boolean;
     fee_start?: string;
     quiet_free?: boolean;
+    billing?: string;
 }) => {
     if (p.usage_fee === false) return 'Free to use: this network has no Platform Usage Fee.';
     const closed = p.fee_start !== 'accepted';
@@ -35,5 +36,5 @@ export const feeRuleText = (p: {
         (p.extension_days ?? 30) > 0
             ? ` No ${closed ? 'closed referral' : 'lead'} in that time? You get ${p.extension_days ?? 30} more free days.`
             : '';
-    return `Free to join, no card needed. Your first ${p.free_days ?? 60} days are free, and you pay nothing until ${closed ? 'your first closed referral' : 'you accept your first lead'} in your city.${ext} After that the Platform Usage Fee is a flat $${p.seat_price} a month per city, billed on the 1st: the same however many deals you close, and never a share of any commission or referral fee.${p.quiet_free ? ' Any month with no accepted referral in your city is free.' : ''}`;
+    return `Free to join, no card needed. Your first ${p.free_days ?? 60} days are free, and you pay nothing until ${closed ? 'your first closed referral' : 'you accept your first lead'} in your city.${ext} After that the Platform Usage Fee is a flat $${p.seat_price} a month per city, billed on the 1st${p.billing === 'arrears' ? '' : ' for the month ahead'}: the same however many deals you close, and never a share of any commission or referral fee.${p.quiet_free ? ` Any month with no accepted referral in your city is free${p.billing === 'arrears' ? '.' : ' (credited on your next invoice).'}` : ''}`;
 };

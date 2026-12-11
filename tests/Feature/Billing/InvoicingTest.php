@@ -192,3 +192,67 @@ it('reactivates at once when the payer presses Pay now', function () {
     expect($this->seat->fresh()->status)->toBe('active');
     $this->actingAs(User::factory()->create())->post('/app/billing/team/invoices/'.($this->inv)()->id.'/pay')->assertNotFound(); // a stranger gets a team of their own, which has no such invoice
 });
+
+it('bills the Platform Usage Fee on the 1st for the month ahead, never a day twice, and credits a free quiet month on the next invoice', function () {
+    plainFee($this->g, ['billing' => 'advance', 'quiet_free' => true]); // $25 a month
+    $this->seat->refresh();
+    // Run on Jan 1 (for December): the fee starts Jan 1, so January is billed now, in advance.
+    $this->travelTo('2027-01-01 03:00:00');
+    expect(app(Invoicing::class)->run('2026-12'))->toBe(1);
+    $inv = ($this->inv)();
+    $lines = json_decode($inv->lines, true);
+    expect((int) $inv->total_cents)->toBe(2500)->and($lines[0]['advance_for'])->toBe('2027-01')->and($lines[0]['description'])->toContain('Jan 2027 (in advance)')
+        ->and($this->seat->fresh()->usage_billed_through)->toStartWith('2027-01-31')->and(collect($this->charges)->sum('amount'))->toBe(2500);
+    // Running again changes nothing.
+    expect(app(Invoicing::class)->run('2026-12'))->toBe(0);
+    // January had an accepted referral: February billed in full, nothing credited.
+    DB::table('referrals')->insert(['ulid' => strtolower((string) Str::ulid()), 'group_id' => $this->g->id, 'seat_id' => $this->seat->id, 'sender_team_id' => $this->teamA->id, 'sender_user_id' => $this->teamA->leader_id,
+        'receiver_team_id' => $this->teamA->id, 'routed_to' => 'holder', 'status' => 'accepted', 'accepted_at' => '2027-01-12 10:00:00', 'client_name' => 'C', 'answers' => '{}', 'consent_at' => '2027-01-12',
+        'consent_method' => 'sender_attested', 'consent_text' => 'x', 'respond_by' => '2027-01-13', 'created_at' => '2027-01-12', 'updated_at' => '2027-01-12']);
+    $this->travelTo('2027-02-01 03:00:00');
+    app(Invoicing::class)->run('2027-01');
+    expect((int) ($this->inv)()->total_cents)->toBe(2500)->and(json_decode(($this->inv)()->lines, true)[0]['advance_for'])->toBe('2027-02');
+    // February was quiet (no accepted referral): March's invoice credits February in full.
+    $this->travelTo('2027-03-01 03:00:00');
+    app(Invoicing::class)->run('2027-02');
+    $mar = ($this->inv)();
+    $lines = collect(json_decode($mar->lines, true));
+    expect($lines->firstWhere('type', 'seat_adjustment')['description'])->toContain('Feb 2027: no accepted referral that month')
+        ->and($lines->firstWhere('type', 'account_credit')['amount_cents'])->toBe(-2500)->and((int) $mar->total_cents)->toBe(0);
+    expect((int) DB::table('billing_credits')->where('reason', "usage-adjust:{$this->seat->id}:2027-02")->value('amount_cents'))->toBe(2500);
+});
+
+it('bills the month just ended first when a network switches to billing in advance, so no day goes unbilled or is billed twice', function () {
+    // December arrears: nothing (fee starts Jan 1). January billed in arrears on Feb 1, as before.
+    $this->travelTo('2027-02-01 03:00:00');
+    app(Invoicing::class)->run('2027-01');
+    expect((int) ($this->inv)()->total_cents)->toBe(2500);
+    // The network switches: March 1 bills February (not yet billed) and March in advance.
+    plainFee($this->g, ['billing' => 'advance']);
+    $this->travelTo('2027-03-01 03:00:00');
+    app(Invoicing::class)->run('2027-02');
+    $lines = collect(json_decode(($this->inv)()->lines, true));
+    expect($lines->pluck('description')->implode(' | '))->toContain('Feb 2027')->toContain('Mar 2027 (in advance)')
+        ->and((int) ($this->inv)()->total_cents)->toBe(5000);
+    // April 1: only April.
+    $this->travelTo('2027-04-01 03:00:00');
+    app(Invoicing::class)->run('2027-03');
+    expect((int) ($this->inv)()->total_cents)->toBe(2500)->and(json_decode(($this->inv)()->lines, true)[0]['advance_for'])->toBe('2027-04');
+});
+
+it('credits paused days of a prepaid month, and starts a mid-month fee by the day', function () {
+    plainFee($this->g, ['billing' => 'advance']);
+    $this->seat->forceFill(['trial_ends_at' => '2027-01-16 00:00:00', 'fee_starts_on' => '2027-01-16'])->save();
+    $this->travelTo('2027-01-01 03:00:00');
+    app(Invoicing::class)->run('2026-12');
+    $jan = ($this->inv)();
+    expect(json_decode($jan->lines, true)[0]['description'])->toContain('(16 days)')->and((int) $jan->total_cents)->toBe((int) round(2500 * 16 / 31));
+    // Paused for too few referrals from Jan 22 to Jan 29 (7 days).
+    DB::table('seat_events')->insert([['seat_id' => $this->seat->id, 'team_id' => $this->teamA->id, 'event' => 'referral_paused', 'meta' => null, 'actor_id' => null, 'created_at' => '2027-01-22 00:00:00'],
+        ['seat_id' => $this->seat->id, 'team_id' => $this->teamA->id, 'event' => 'referral_resumed', 'meta' => null, 'actor_id' => null, 'created_at' => '2027-01-29 00:00:00']]);
+    $this->travelTo('2027-02-01 03:00:00');
+    app(Invoicing::class)->run('2027-01');
+    $credit = (int) round(2500 * 16 / 31) - (int) round(2500 * 9 / 31);
+    expect((int) DB::table('billing_credits')->where('reason', "usage-adjust:{$this->seat->id}:2027-01")->value('amount_cents'))->toBe($credit)
+        ->and((int) ($this->inv)()->total_cents)->toBe(2500 - $credit);
+});

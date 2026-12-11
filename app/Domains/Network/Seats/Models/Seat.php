@@ -23,6 +23,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $payer
  * @property string $billing_cycle
  * @property ?\Illuminate\Support\Carbon $annual_paid_until
+ * @property ?string $usage_billed_through
  * @property ?\Illuminate\Support\Carbon $below_since
  * @property ?\Illuminate\Support\Carbon $trial_ends_at
  * @property ?\Illuminate\Support\Carbon $fee_lead_at

@@ -19,7 +19,7 @@ use Illuminate\Support\Facades\DB;
  *  - Nothing is charged until the team accepts its first lead in that city, and never during its free days (default 60).
  *    A team with no accepted lead by the end of its free days gets an extension (default 30 days): a lead accepted
  *    during it starts the fee when it ends. After that it stays free until the first accepted lead.
- *  - From then on the fee is flat every month (billed monthly in arrears, by the day for a part month), whatever
+ *  - From then on the fee is flat every month (billed on the 1st for the month ahead, by the day for a part month), whatever
  *    happens with referrals. Yearly, multi-city and founding prices still apply.
  *
  * A card is asked for when the first lead arrives. Once the fee has started, a city with no card on file gets the
@@ -41,7 +41,7 @@ use Illuminate\Support\Facades\DB;
  */
 final class UsageFee
 {
-    public const DEFAULTS = ['usage_fee' => true, 'fee' => 149, 'founding' => 149, 'free_days' => 60, 'extension_days' => 30, 'fee_start' => 'closed'];
+    public const DEFAULTS = ['usage_fee' => true, 'fee' => 149, 'founding' => 149, 'free_days' => 60, 'extension_days' => 30, 'fee_start' => 'closed', 'billing' => 'advance'];
 
     public const STARTS = ['accepted' => 'First accepted lead', 'closed' => 'First closed referral'];
 
@@ -146,7 +146,7 @@ final class UsageFee
     /**
      * A group's fee settings, with defaults for anything not set (and an older monthly trial read as days).
      *
-     * @return array{on: bool, fee: int, founding: int, free_days: int, extension_days: int, start: string, quiet_free: bool, licensed: bool}
+     * @return array{on: bool, fee: int, founding: int, free_days: int, extension_days: int, start: string, quiet_free: bool, licensed: bool, advance: bool}
      */
     public static function settings(Group $group): array
     {
@@ -158,7 +158,9 @@ final class UsageFee
             'founding' => (int) ($p['founding_price'] ?? self::DEFAULTS['founding']), 'free_days' => max(0, $free),
             'extension_days' => max(0, (int) ($p['extension_days'] ?? self::DEFAULTS['extension_days'])),
             'start' => ($p['fee_start'] ?? self::DEFAULTS['fee_start']) === 'accepted' ? 'accepted' : 'closed',
-            'quiet_free' => (bool) ($p['quiet_free'] ?? ! $licensed), 'licensed' => $licensed];
+            'quiet_free' => (bool) ($p['quiet_free'] ?? ! $licensed), 'licensed' => $licensed,
+            // Billed on the 1st for the month ahead (the default), or for the month just ended.
+            'advance' => ($p['billing'] ?? self::DEFAULTS['billing']) !== 'arrears'];
     }
 
     /** Real estate (brokers approve teams), mortgage, insurance and other restricted industries. */
@@ -177,11 +179,12 @@ final class UsageFee
 
         $closed = $s['start'] === 'closed';
         $ext = $s['extension_days'] > 0 ? ' No '.($closed ? 'closed referral' : 'lead')." in that time? You get {$s['extension_days']} more free days." : '';
-        $quiet = $s['quiet_free'] ? ' Any month with no accepted referral in your city is free.' : '';
+        $quiet = $s['quiet_free'] ? ' Any month with no accepted referral in your city is free'.($s['advance'] ? ' (credited on your next invoice).' : '.') : '';
+        $ahead = $s['advance'] ? ' for the month ahead' : '';
 
         // Wording: a flat subscription for the city that starts later, never a payment for a deal.
         return "Free to join, no card needed. Your first {$s['free_days']} days are free, and you pay nothing until ".($closed ? 'your first closed referral' : 'you accept your first lead')
-            ." in your city.{$ext} After that the Platform Usage Fee is a flat \${$s['fee']} a month per city, billed on the 1st: the same however many deals you close, and never a share of any commission or referral fee.{$quiet}";
+            ." in your city.{$ext} After that the Platform Usage Fee is a flat \${$s['fee']} a month per city, billed on the 1st{$ahead}: the same however many deals you close, and never a share of any commission or referral fee.{$quiet}";
     }
 
     /** Teams holding a seat in the group. */
