@@ -58,6 +58,7 @@ const messages: Record<string, string> = {
     'broker-saved': 'Saved. We’ll email your broker once your seat is approved.',
     'broker-approved': 'Thank you. The team is approved and can start using Team to Team Referrals.',
     'broker-declined': 'Thank you. We’ve told the team you declined.',
+    'routing-saved': 'Routing saved. New referrals follow these rules first.',
     'member-profile-saved': 'Profile card saved. It shows in “Meet the team” on your public profile.',
     'w9-saved': 'W-9 saved. It’s shared only with the teams and brokerages that pay you referral fees.',
     'form-uploaded': 'Referral form uploaded. Teams waiting to send referrals have been told they can send now.',

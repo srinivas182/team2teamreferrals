@@ -254,7 +254,7 @@ final class ReferralController
             'notRealReasons' => \App\Domains\Referrals\NotRealClients::REASONS,
             // For a member looking at a waiting referral: how the team shares it.
             'acceptNote' => $isReceiver && $referral->status === 'sent' && $team !== null && ! Visibility::seesAll($team, $user)
-                ? (\App\Domains\Referrals\LeadSharing::mode($team) === 'turns' && $referral->offered_user_id === $user->id && $referral->offered_until !== null
+                ? ($referral->offered_user_id === $user->id && $referral->offered_until !== null
                     ? 'It’s your turn on this '.$referral->group->industry->terms()['client'].' until '.$referral->offered_until->timezone($user->timezone)->format('g:i a').'. After that it goes to the next person.'
                     : 'The first person in your team to accept gets this '.$referral->group->industry->terms()['client'].'.')
                 : null,

@@ -47,6 +47,8 @@ final class TeamController
             'roles' => Team::ROLES,
             'quickReplies' => \App\Domains\Referrals\Conversations::quickReplies($team),
             'sharing' => ['mode' => \App\Domains\Referrals\LeadSharing::mode($team), 'minutes' => DB::table('teams')->where('id', $team->id)->value('member_accept_minutes')],
+            'routing' => \App\Domains\Referrals\LeadSharing::routing($team),
+            'routingOptions' => \App\Domains\Referrals\LeadSharing::options($team),
             'showDealValue' => (bool) DB::table('teams')->where('id', $team->id)->value('show_deal_value'),
             'socialOk' => (bool) DB::table('teams')->where('id', $team->id)->value('social_ok'),
             'specialties' => json_decode((string) DB::table('teams')->where('id', $team->id)->value('specialties'), true) ?: [],
@@ -238,6 +240,48 @@ final class TeamController
         DB::table('teams')->where('id', $team->id)->update(['lead_sharing' => $d['mode'], 'member_accept_minutes' => $d['minutes'] ?? null, 'updated_at' => now()]);
 
         return back()->with('status', 'sharing-saved');
+    }
+
+    /** Routing rules (by city or by type, to a member first) and the fallback member. Leader only. */
+    public function routing(Request $request): RedirectResponse
+    {
+        [$team, $user] = $this->teamFor($request, ['leader']);
+        $d = $request->validate([
+            'rules' => ['present', 'array', 'max:30'],
+            'rules.*.member' => ['required', 'string'],
+            'rules.*.seats' => ['present', 'array'], 'rules.*.seats.*' => ['integer'],
+            'rules.*.types' => ['present', 'array'], 'rules.*.types.*' => ['string', 'max:200'],
+            'fallback' => ['nullable', 'string'],
+        ]);
+        $members = User::query()->whereIn('id', DB::table('team_members')->where('team_id', $team->id)->pluck('user_id'))->get()->keyBy('ulid');
+        $opts = \App\Domains\Referrals\LeadSharing::options($team);
+        $seatIds = array_column($opts['areas'], 'id');
+        $typeIds = collect($opts['types'])->flatMap(fn ($f) => array_map(fn ($o) => $f['key'].'='.$o, $f['options']))->all();
+        $rows = [];
+        foreach (array_values((array) $d['rules']) as $i => $r) {
+            $m = $members->get((string) $r['member']);
+            $seats = array_values(array_intersect(array_map('intval', (array) $r['seats']), $seatIds));
+            $types = array_values(array_intersect(array_map('strval', (array) $r['types']), $typeIds));
+            if ($m === null) {
+                throw ValidationException::withMessages(["rules.{$i}.member" => 'Choose someone in your team.']);
+            }
+            if ($seats === [] && $types === []) {
+                throw ValidationException::withMessages(["rules.{$i}.seats" => 'Choose at least one city or one type for this rule.']);
+            }
+            $rows[] = ['team_id' => $team->id, 'user_id' => $m->id, 'seat_ids' => json_encode($seats), 'types' => json_encode($types), 'position' => $i, 'created_at' => now(), 'updated_at' => now()];
+        }
+        $fallback = $d['fallback'] !== null ? $members->get((string) $d['fallback']) : null;
+        if ($d['fallback'] !== null && $fallback === null) {
+            throw ValidationException::withMessages(['fallback' => 'Choose someone in your team.']);
+        }
+        DB::transaction(function () use ($team, $rows, $fallback): void {
+            DB::table('team_routes')->where('team_id', $team->id)->delete();
+            DB::table('team_routes')->insert($rows);
+            DB::table('teams')->where('id', $team->id)->update(['fallback_user_id' => $fallback?->id, 'updated_at' => now()]);
+        });
+        activity('team')->causedBy($user)->performedOn($team)->event('routing-saved')->withProperties(['rules' => count($rows), 'fallback' => $fallback?->id])->log('Changed how referrals are routed');
+
+        return back()->with('status', 'routing-saved');
     }
 
     /**

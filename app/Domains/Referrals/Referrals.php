@@ -394,15 +394,57 @@ final class Referrals
         // Who hears depends on how the team shares referrals (LeadSharing). Each person's one-tap link is their own.
         $team = $ref->receiver;
         $ref->forceFill(['offered_user_id' => null, 'offered_until' => null])->save();
-        $people = match (LeadSharing::mode($team)) {
-            'leader' => LeadSharing::leadersAndAssistants($team),
-            'turns' => collect([LeadSharing::next($team, $team->turn_last_user_id)])->filter(),
-            default => $team->members()->get()->push($team->leader)->unique('id'),
-        };
-        if (LeadSharing::mode($team) === 'turns' && ($first = $people->first()) !== null) {
-            $this->offerTurn($ref, $team, $first);
+        // A routing rule (by city or by type) sends it to one member first.
+        if (($to = LeadSharing::routeFor($ref, $team)) !== null) {
+            $this->offerTurn($ref, $team, $to, 'rule');
 
             return;
+        }
+        $this->shareAsUsual($ref, $team);
+    }
+
+    /**
+     * A routed (or fallback) offer ran out with nobody accepting: the fallback member next, if there is one who hasn't
+     * had it; otherwise it's shared the team's usual way.
+     */
+    public function offerRanOut(Referral $ref, Team $team): void
+    {
+        $had = self::hadOffer($ref, $team);
+        $fallback = LeadSharing::fallback($team);
+        if ($fallback !== null && ! in_array($fallback->id, $had, true)) {
+            $this->offerTurn($ref, $team, $fallback, 'fallback');
+
+            return;
+        }
+        $ref->forceFill(['offered_user_id' => null, 'offered_until' => null])->save();
+        DB::table('referral_reminders')->insertOrIgnore(['referral_id' => $ref->id, 'kind' => 'opened', 'cycle' => (string) $team->id, 'sent_at' => now()]);
+        $this->shareAsUsual($ref, $team, $had);
+    }
+
+    /** @return list<int> who has already been offered this referral in this team */
+    public static function hadOffer(Referral $ref, Team $team): array
+    {
+        return array_values(DB::table('referral_reminders')->where(['referral_id' => $ref->id, 'kind' => 'turn'])->where('cycle', 'like', $team->id.':%')
+            ->pluck('cycle')->map(fn ($c) => (int) explode(':', (string) $c)[1])->all());
+    }
+
+    /** @param  list<int>  $skip  people already offered it (taking turns skips them) */
+    private function shareAsUsual(Referral $ref, Team $team, array $skip = []): void
+    {
+        $people = match (LeadSharing::mode($team)) {
+            'leader' => LeadSharing::leadersAndAssistants($team),
+            'turns' => collect([LeadSharing::next($team, $team->turn_last_user_id, $skip)])->filter(),
+            default => $team->members()->get()->push($team->leader)->unique('id'),
+        };
+        if (LeadSharing::mode($team) === 'turns') {
+            if (($first = $people->first()) !== null) {
+                $this->offerTurn($ref, $team, $first);
+
+                return;
+            }
+            $people = $team->members()->get()->push($team->leader)->unique('id'); // everyone has had it: open to all
+        } elseif (LeadSharing::mode($team) === 'everyone') {
+            $people = $people->reject(fn (User $u) => in_array($u->id, $skip, true) && $u->id !== $team->leader_id); // they've already been told
         }
         foreach ($people as $person) {
             $this->tellPerson($ref, $person);
@@ -410,13 +452,15 @@ final class Referrals
     }
 
     /** Take turns: offer the referral to one person for the members' time, and remember whose turn it was. */
-    public function offerTurn(Referral $ref, Team $team, User $person): void
+    public function offerTurn(Referral $ref, Team $team, User $person, ?string $why = null): void
     {
         $until = now()->addMinutes(LeadSharing::memberMinutes($team, $ref->group));
         $ref->forceFill(['offered_user_id' => $person->id, 'offered_until' => $until->lt($ref->respond_by) ? $until : $ref->respond_by])->save();
-        DB::table('teams')->where('id', $team->id)->update(['turn_last_user_id' => $person->id]);
+        if ($why === null) {
+            DB::table('teams')->where('id', $team->id)->update(['turn_last_user_id' => $person->id]); // a rule or the fallback doesn't use up a turn
+        }
         DB::table('referral_reminders')->insertOrIgnore(['referral_id' => $ref->id, 'kind' => 'turn', 'cycle' => $team->id.':'.$person->id, 'sent_at' => now()]);
-        $this->event($ref, 'offered', $team, null, ['to' => $person->name]);
+        $this->event($ref, 'offered', $team, null, ['to' => $person->name] + ($why !== null ? ['why' => $why] : []));
         $this->tellPerson($ref, $person);
     }
 

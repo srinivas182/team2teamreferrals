@@ -304,3 +304,75 @@ it('puts the website logo at the top of every email', function () {
     expect($html)->toContain('/brand/email-logo.png')->toContain('alt="'.config('app.name'));
     expect(file_exists(public_path('brand/email-logo.png')))->toBeTrue();
 });
+
+it('routes by city and by type to a member first, then the fallback, then shares it the usual way', function () {
+    $g = Group::where('slug', 'solar-installers-network')->firstOrFail();
+    $a = ($this->seat)($g, 'Sender Solar', 2);
+    $b = ($this->seat)($g, 'Holder Solar', 3);
+    app(Seats::class)->approve(app(Seats::class)->apply($g, $b, $this->cities[4], 'L', null), null); // Holder also covers Fort Worth
+    $priya = ($this->member)($b);
+    $sam = ($this->member)($b);
+    $lee = ($this->member)($b);
+    DB::table('teams')->where('id', $b->id)->update(['member_accept_minutes' => 60]);
+    $opts = App\Domains\Referrals\LeadSharing::options($b);
+    $houston = collect($opts['areas'])->first(fn ($x) => str_contains($x['name'], 'Houston'))['id'];
+    $type = collect($opts['types'])->first(fn ($t) => count($t['options']) > 1);
+    expect($opts['areas'])->toHaveCount(2)->and($type)->not->toBeNull();
+    // Only the leader sets it; each rule needs a city or a type; members must be in the team.
+    $this->actingAs($priya)->post('/app/team/routing', ['rules' => [], 'fallback' => null])->assertForbidden();
+    $this->post('/logout');
+    $this->actingAs($b->leader)->post('/app/team/routing', ['rules' => [['member' => $priya->ulid, 'seats' => [], 'types' => []]], 'fallback' => null])->assertSessionHasErrors('rules.0.seats');
+    $this->post('/app/team/routing', ['rules' => [['member' => User::factory()->create()->ulid, 'seats' => [$houston], 'types' => []]], 'fallback' => null])->assertSessionHasErrors('rules.0.member');
+    $this->post('/app/team/routing', ['rules' => [
+        ['member' => $priya->ulid, 'seats' => [$houston], 'types' => []],
+        ['member' => $sam->ulid, 'seats' => [], 'types' => [$type['key'].'='.$type['options'][1]]],
+    ], 'fallback' => $lee->ulid])->assertSessionHas('status', 'routing-saved');
+    $this->get('/app/team')->assertInertia(fn ($p) => $p->has('routing.rules', 2)->where('routing.fallback', $lee->ulid));
+    $this->post('/logout');
+    $send = fn (int $city, array $over = []) => app(Referrals::class)->send($a->leader, $g, $this->cities[$city], ($this->answers)($g, ['client_phone' => '+1435555'.random_int(1000, 9999), ...$over]), true, null, true)['referral'];
+    $waiting = fn (User $u) => Notification::sent($u, App\Domains\Messaging\InAppNotification::class)->filter(fn ($n) => $n->type === 'referral.waiting')->count();
+
+    // By city: Houston goes to Priya first; Sam can't see or take it; the leader still can.
+    $one = $send(3);
+    expect($one->fresh()->offered_user_id)->toBe($priya->id)->and($waiting($priya))->toBe(1)->and($waiting($sam))->toBe(0);
+    $this->actingAs($sam)->get("/app/referrals/{$one->ulid}")->assertNotFound();
+    $this->actingAs($priya)->get("/app/referrals/{$one->ulid}")->assertInertia(fn ($p) => $p->where('acceptNote', fn ($n) => str_contains($n, 'your turn')));
+    // By type: a Fort Worth referral of the chosen type goes to Sam.
+    $two = $send(4, [$type['key'] => $type['options'][1]]);
+    expect($two->fresh()->offered_user_id)->toBe($sam->id);
+    // No rule matches: shared the usual way (open to everyone).
+    $three = $send(4);
+    expect($three->fresh()->offered_user_id)->toBeNull();
+
+    // Priya's time runs out: the fallback (Lee), then open to everyone, with the leader told once members' time is up.
+    $this->travel(61)->minutes();
+    app(App\Domains\Referrals\Pipeline::class)->tick();
+    expect($one->fresh()->offered_user_id)->toBe($lee->id);
+    $this->actingAs($priya)->post("/app/referrals/{$one->ulid}/accept")->assertForbidden();
+    $this->travel(61)->minutes();
+    app(App\Domains\Referrals\Pipeline::class)->tick();
+    expect($one->fresh()->offered_user_id)->toBeNull()->and($waiting($sam))->toBeGreaterThanOrEqual(1);
+    $this->actingAs($sam)->post("/app/referrals/{$one->ulid}/accept")->assertRedirect();
+    expect($one->fresh()->receiver_user_id)->toBe($sam->id);
+    // The leader can always take a routed one.
+    $this->actingAs($b->leader)->post("/app/referrals/{$two->ulid}/accept")->assertRedirect();
+});
+
+it('offers the fallback after everyone has had a turn, before opening it to all', function () {
+    $g = Group::where('slug', 'solar-installers-network')->firstOrFail();
+    $a = ($this->seat)($g, 'Sender Solar', 2);
+    $b = ($this->seat)($g, 'Holder Solar', 3);
+    $priya = ($this->member)($b);
+    $asst = ($this->member)($b, 'assistant'); // assistants aren't in the rotation
+    DB::table('teams')->where('id', $b->id)->update(['lead_sharing' => 'turns', 'member_accept_minutes' => 60, 'fallback_user_id' => $asst->id]);
+    $one = app(Referrals::class)->send($a->leader, $g, $this->cities[3], ($this->answers)($g), true, null, true)['referral'];
+    expect($one->fresh()->offered_user_id)->toBe($b->leader_id);
+    foreach ([$priya->id, $asst->id] as $next) {
+        $this->travel(61)->minutes();
+        app(App\Domains\Referrals\Pipeline::class)->tick();
+        expect($one->fresh()->offered_user_id)->toBe($next);
+    }
+    $this->travel(61)->minutes();
+    app(App\Domains\Referrals\Pipeline::class)->tick();
+    expect($one->fresh()->offered_user_id)->toBeNull();
+});

@@ -181,16 +181,29 @@ final class Pipeline
                 continue;
             }
             $mode = LeadSharing::mode($team);
+            // Offered to one member by a routing rule (or as the fallback): when their time runs out, the fallback, then the usual way.
+            if ($mode !== 'turns' && $ref->offered_user_id !== null) {
+                if ($ref->offered_until !== null && now()->gte($ref->offered_until)) {
+                    app(Referrals::class)->offerRanOut($ref, $team);
+                }
+
+                continue;
+            }
             if ($mode === 'turns') {
                 if ($ref->offered_user_id === null || $ref->offered_until === null || now()->lt($ref->offered_until)) {
                     continue;
                 }
-                $had = DB::table('referral_reminders')->where(['referral_id' => $ref->id, 'kind' => 'turn'])->where('cycle', 'like', $team->id.':%')
-                    ->pluck('cycle')->map(fn ($c) => (int) explode(':', (string) $c)[1])->all();
-                $had = array_values($had);
+                $had = Referrals::hadOffer($ref, $team);
                 $next = LeadSharing::next($team, $ref->offered_user_id, $had);
                 if ($next !== null) {
                     app(Referrals::class)->offerTurn($ref, $team, $next);
+
+                    continue;
+                }
+                // Everyone has had a turn: the fallback member, if set, before it opens to all.
+                $fallback = LeadSharing::fallback($team);
+                if ($fallback !== null && ! in_array($fallback->id, $had, true)) {
+                    app(Referrals::class)->offerTurn($ref, $team, $fallback, 'fallback');
 
                     continue;
                 }
@@ -198,6 +211,11 @@ final class Pipeline
                 $this->tellLeaderUnclaimed($ref);
             } elseif ($mode === 'everyone') {
                 $start = $ref->respond_by->copy()->subHours((int) $ref->group->rule('accept_hours'));
+                // After a routed offer, members' time counts from when it opened to everyone.
+                $opened = DB::table('referral_reminders')->where(['referral_id' => $ref->id, 'kind' => 'opened'])->value('sent_at');
+                if ($opened !== null) {
+                    $start = \Carbon\CarbonImmutable::parse((string) $opened);
+                }
                 if (now()->gte($start->addMinutes(LeadSharing::memberMinutes($team, $ref->group)))) {
                     $this->tellLeaderUnclaimed($ref);
                 }
