@@ -4,6 +4,12 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 
 ## [Unreleased]
 
+### Routing rules for incoming referrals
+1. **By city:** a team with more than one city can send referrals for chosen cities to one member first.
+2. **By type:** send referrals with a chosen answer on the referral form (for example buying or selling) to one member first.
+3. **Fallback person:** gets a referral nobody accepted on their offer (a routed one, or after everyone has had a turn), before it's shared the usual way.
+4. Works with every sharing mode (open to everyone, take turns, leader assigns). The routed person has the members' time to accept; the leader and assistants can always accept or assign. Set on the Team page (leader only).
+
 ### Richer team profiles: intro video, Meet the team, social links, Google reviews
 1. **Intro video:** paste a YouTube, Vimeo or Loom link on the Team page; it plays at the top of the public profile (YouTube in privacy mode).
 2. **Meet the team:** each member gets a profile card (title, short bio, photo, show or hide). The leader or an assistant edits any card; each member can edit their own.

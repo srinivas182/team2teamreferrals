@@ -123,6 +123,7 @@ Route::middleware(['web', 'noindex:always', 'auth', EnsureAccountIsActive::class
     Route::post('app/team/google/search', [App\Domains\Network\Teams\TeamController::class, 'googleSearch'])->middleware('throttle:20,10')->name('team.google.search');
     Route::post('app/team/members/{member}/profile', [App\Domains\Network\Teams\TeamController::class, 'memberProfile'])->middleware('throttle:30,10')->name('team.member.profile');
     Route::post('app/team/sharing', [App\Domains\Network\Teams\TeamController::class, 'sharing'])->name('team.sharing');
+    Route::post('app/team/routing', [App\Domains\Network\Teams\TeamController::class, 'routing'])->name('team.routing');
     Route::post('app/team/invites', [App\Domains\Network\Teams\TeamController::class, 'invite'])->middleware('throttle:20,60')->name('team.invite');
     Route::delete('app/team/invites/{invite}', [App\Domains\Network\Teams\TeamController::class, 'revokeInvite'])->whereNumber('invite')->name('team.invite.revoke');
     Route::delete('app/team/members/{member}', [App\Domains\Network\Teams\TeamController::class, 'removeMember'])->name('team.member.remove');

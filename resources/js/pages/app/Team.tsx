@@ -22,6 +22,8 @@ type Props = {
     socialOk?: boolean;
     quickReplies?: string[];
     sharing?: { mode: 'everyone' | 'turns' | 'leader'; minutes: number | null };
+    routing?: Routing;
+    routingOptions?: { areas: { id: number; name: string }[]; types: { key: string; label: string; options: string[] }[] };
     team: {
         id: string;
         name: string;
@@ -77,6 +79,8 @@ export default function Team({
     socialOk = true,
     quickReplies = [],
     sharing = { mode: 'everyone', minutes: null },
+    routing = { rules: [], fallback: null },
+    routingOptions = { areas: [], types: [] },
     introVideo = null,
     google = { placeId: null, ready: false },
     team,
@@ -375,6 +379,7 @@ export default function Team({
                 )}
                 {canEdit && <GoogleCard google={google} teamName={team.name} />}
                 <LeadSharingCard sharing={sharing} canManage={canManage} />
+                {members.length > 1 && <RoutingCard routing={routing} options={routingOptions} members={members} canManage={canManage} />}
                 {canEdit && (
                     <Card id="quick-replies" className="mt-6 max-w-5xl space-y-3 p-6">
                         <h2 className="font-semibold">Quick replies</h2>
@@ -528,6 +533,134 @@ function MemberCard({ member, onDone }: { member: Member; onDone: () => void }) 
                 Save card
             </Button>
         </div>
+    );
+}
+
+type Routing = { rules: { member: string; seats: number[]; types: string[] }[]; fallback: string | null };
+
+/**
+ * Routing rules on top of the sharing mode: referrals for chosen cities, or of a chosen type, go to one member first;
+ * the fallback member gets anything nobody accepted on their offer. Leader only.
+ */
+function RoutingCard({
+    routing,
+    options,
+    members,
+    canManage,
+}: {
+    routing: Routing;
+    options: NonNullable<Props['routingOptions']>;
+    members: Member[];
+    canManage: boolean;
+}) {
+    const f = useForm<Routing>(routing);
+    const errors = f.errors as Record<string, string>;
+    const setRule = (i: number, patch: Partial<Routing['rules'][number]>) =>
+        f.setData(
+            'rules',
+            f.data.rules.map((r, j) => (j === i ? { ...r, ...patch } : r)),
+        );
+    const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
+    return (
+        <Card id="routing" className="mt-6 max-w-5xl space-y-4 p-6">
+            <div>
+                <h2 className="font-semibold">Routing rules</h2>
+                <p className="text-sm text-muted">
+                    Send referrals for a city, or of a type, to one person first. They have the members’ time above to accept; then the fallback
+                    person gets it, then it’s shared the usual way. You and assistants can always accept or assign.
+                </p>
+            </div>
+            <fieldset disabled={!canManage} className="space-y-3">
+                {f.data.rules.map((r, i) => (
+                    <div key={i} className="space-y-3 rounded-lg border border-line p-4 text-sm" data-testid="routing-rule">
+                        <div className="flex flex-wrap items-end gap-3">
+                            <Field label="Send to" error={errors[`rules.${i}.member`]}>
+                                <Select value={r.member} onChange={(e) => setRule(i, { member: e.target.value })}>
+                                    {members.map((m) => (
+                                        <option key={m.id} value={m.id}>
+                                            {m.name}
+                                        </option>
+                                    ))}
+                                </Select>
+                            </Field>
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() =>
+                                    f.setData(
+                                        'rules',
+                                        f.data.rules.filter((_, j) => j !== i),
+                                    )
+                                }
+                            >
+                                Remove rule
+                            </Button>
+                        </div>
+                        {options.areas.length > 1 && (
+                            <div>
+                                <p className="font-medium">When the client is in</p>
+                                <div className="mt-1 flex flex-wrap gap-3">
+                                    {options.areas.map((a) => (
+                                        <label key={a.id} className="flex items-center gap-1.5">
+                                            <input
+                                                type="checkbox"
+                                                checked={r.seats.includes(a.id)}
+                                                onChange={() => setRule(i, { seats: toggle(r.seats, a.id) })}
+                                            />
+                                            {a.name}
+                                        </label>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+                        {options.types.map((t) => (
+                            <div key={t.key}>
+                                <p className="font-medium">{t.label}</p>
+                                <div className="mt-1 flex flex-wrap gap-3">
+                                    {t.options.map((o) => (
+                                        <label key={o} className="flex items-center gap-1.5">
+                                            <input
+                                                type="checkbox"
+                                                checked={r.types.includes(`${t.key}=${o}`)}
+                                                onChange={() => setRule(i, { types: toggle(r.types, `${t.key}=${o}`) })}
+                                            />
+                                            {o}
+                                        </label>
+                                    ))}
+                                </div>
+                            </div>
+                        ))}
+                        {errors[`rules.${i}.seats`] && <p className="text-danger">{errors[`rules.${i}.seats`]}</p>}
+                    </div>
+                ))}
+                <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => f.setData('rules', [...f.data.rules, { member: members[0]?.id ?? '', seats: [], types: [] }])}
+                >
+                    Add a rule
+                </Button>
+                <Field
+                    label="Fallback person"
+                    hint="Gets a referral nobody accepted on their offer, before it’s shared the usual way."
+                    error={errors.fallback}
+                >
+                    <Select value={f.data.fallback ?? ''} onChange={(e) => f.setData('fallback', e.target.value || null)}>
+                        <option value="">No fallback</option>
+                        {members.map((m) => (
+                            <option key={m.id} value={m.id}>
+                                {m.name}
+                            </option>
+                        ))}
+                    </Select>
+                </Field>
+            </fieldset>
+            {canManage && (
+                <Button onClick={() => f.post('/app/team/routing', { preserveScroll: true })} loading={f.processing}>
+                    Save routing
+                </Button>
+            )}
+        </Card>
     );
 }
 

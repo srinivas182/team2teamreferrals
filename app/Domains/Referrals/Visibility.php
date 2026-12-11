@@ -32,9 +32,9 @@ final class Visibility
         $all = self::seesAll($team, $user);
         $mode = LeadSharing::mode($team);
         $offers = fn ($m) => match ($mode) {
-            'leader' => $m->whereRaw('1 = 0'),
-            'turns' => $m->where("{$p}status", 'sent')->where(fn ($o) => $o->whereNull("{$p}offered_user_id")->orWhere("{$p}offered_user_id", $user->id)),
-            default => $m->where("{$p}status", 'sent'),
+            // Leader assigns: only what a routing rule (or the fallback) offers this member.
+            'leader' => $m->where("{$p}status", 'sent')->where("{$p}offered_user_id", $user->id),
+            default => $m->where("{$p}status", 'sent')->where(fn ($o) => $o->whereNull("{$p}offered_user_id")->orWhere("{$p}offered_user_id", $user->id)),
         };
         $sent = fn ($w) => $w->where("{$p}sender_team_id", $team->id)->when(! $all, fn ($w) => $w->where("{$p}sender_user_id", $user->id));
         $received = fn ($w) => $w->where("{$p}receiver_team_id", $team->id)
