@@ -354,7 +354,7 @@ final class Invoicing
     {
         $cents = 0;
         $kept = 1.0;
-        foreach (DB::table('invoices')->where(['owner_type' => $payer['type'], 'owner_id' => $payer['id']])->where('lines', 'like', '%"advance_for":"'.$period.'"%')->get(['lines']) as $inv) {
+        foreach (DB::table('invoices')->where(['owner_type' => $payer['type'], 'owner_id' => $payer['id']])->where('lines', 'like', '%advance_for%')->where('created_at', '>=', CarbonImmutable::parse($period.'-01')->subMonths(2))->get(['lines']) as $inv) {
             $lines = (array) json_decode((string) $inv->lines, true);
             $mine = array_filter($lines, fn ($l) => ($l['advance_for'] ?? null) === $period && (int) ($l['seat_id'] ?? 0) === $seat->id);
             if ($mine === []) {
