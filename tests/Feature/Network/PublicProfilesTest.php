@@ -116,3 +116,73 @@ it('gives the team its link, counts, email signature, printable card and a show/
     $this->post('/app/share/public', ['public' => false])->assertSessionHas('status', 'profile-hidden');
     expect($this->team->fresh()->profile_public)->toBeFalse();
 });
+
+it('lets the team add an intro video, social links and a “Meet the team” card per member, all shown on the public page', function () {
+    $leader = $this->team->leader;
+    $mate = User::factory()->create(['first_name' => 'Maya', 'last_name' => 'Lopez']);
+    DB::table('team_members')->insert(['team_id' => $this->team->id, 'user_id' => $mate->id, 'role' => 'member', 'created_at' => now(), 'updated_at' => now()]);
+    $this->actingAs($leader)->post('/app/team', ['name' => 'Hurricane Sun', 'intro_video' => 'https://example.com/video'])->assertSessionHasErrors('intro_video');
+    $this->post('/app/team', ['name' => 'Hurricane Sun', 'intro_video' => 'https://youtu.be/dQw4w9WgXcQ', 'social' => ['linkedin' => 'https://www.linkedin.com/company/hurricane-sun', 'tiktok' => 'https://www.tiktok.com/@hsun']])
+        ->assertSessionHas('status', 'team-saved');
+    // A one-tap setting doesn't wipe the social links.
+    $this->post('/app/team', ['name' => 'Hurricane Sun', 'social_ok' => true]);
+    expect($this->team->fresh()->social)->toHaveKeys(['linkedin', 'tiktok']);
+    // The leader edits Maya's card; Maya can edit her own; a stranger can't.
+    $this->post("/app/team/members/{$mate->ulid}/profile", ['title' => 'Solar design lead', 'bio' => 'Designs every system we install.', 'photo' => Illuminate\Http\UploadedFile::fake()->image('maya.jpg')])
+        ->assertSessionHas('status', 'member-profile-saved');
+    $this->post('/logout');
+    $this->actingAs($mate)->post("/app/team/members/{$leader->ulid}/profile", ['title' => 'Boss'])->assertForbidden();
+    $this->post("/app/team/members/{$mate->ulid}/profile", ['title' => 'Solar design lead', 'bio' => 'Designs every system we install.'])->assertSessionHas('status', 'member-profile-saved');
+    $this->post('/logout');
+    $this->get($this->url)->assertOk()->assertInertia(fn ($p) => $p->component('TeamPublic')
+        ->where('video.embed', 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?rel=0')
+        ->where('social.linkedin', 'https://www.linkedin.com/company/hurricane-sun')
+        ->has('people', 2)->where('people.1.name', 'Maya Lopez')->where('people.1.title', 'Solar design lead')->whereNot('people.1.photo', null)
+        ->where('google', null));
+    // The CSP lets the video players load.
+    expect($this->get($this->url)->headers->get('Content-Security-Policy'))->toContain('frame-src https://www.youtube-nocookie.com');
+    // Hidden from the profile when she prefers.
+    $this->actingAs($mate)->post("/app/team/members/{$mate->ulid}/profile", ['title' => 'Solar design lead', 'on_profile' => false]);
+    $this->post('/logout');
+    $this->get($this->url)->assertInertia(fn ($p) => $p->where('people', []));
+});
+
+it('accepts YouTube, Vimeo and Loom links only', function () {
+    $v = App\Domains\Network\Profiles\IntroVideo::class;
+    expect($v::embed('https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=3')['provider'])->toBe('youtube')
+        ->and($v::embed('https://www.youtube.com/shorts/dQw4w9WgXcQ')['embed'])->toContain('youtube-nocookie.com/embed/dQw4w9WgXcQ')
+        ->and($v::embed('https://vimeo.com/76979871')['embed'])->toBe('https://player.vimeo.com/video/76979871?dnt=1')
+        ->and($v::embed('https://www.loom.com/share/0281766fa2d04bb788eaf19e65135184')['provider'])->toBe('loom')
+        ->and($v::embed('https://evil.example/watch?v=dQw4w9WgXcQ'))->toBeNull()
+        ->and($v::embed(''))->toBeNull();
+});
+
+it('shows the team’s Google rating and reviews, found by name, refreshed daily, and links to Google without a key', function () {
+    $leader = $this->team->leader;
+    // No key yet: the Place ID can be pasted, and the profile links to the reviews on Google.
+    $this->actingAs($leader)->get('/app/team')->assertInertia(fn ($p) => $p->where('google.ready', false));
+    $this->post('/app/team', ['name' => 'Hurricane Sun', 'google_place_id' => 'bad id!'])->assertSessionHasErrors('google_place_id');
+    $this->post('/app/team', ['name' => 'Hurricane Sun', 'google_place_id' => 'ChIJN1t_tDeuEmsRUsoyG83frY4']);
+    $this->post('/logout');
+    $this->get($this->url)->assertInertia(fn ($p) => $p->where('google.url', 'https://www.google.com/maps/place/?q=place_id:ChIJN1t_tDeuEmsRUsoyG83frY4')->where('google.rating', null));
+    // With the key (Admin → Integrations, stored encrypted): search, pick, and the reviews are fetched.
+    app(App\Domains\Platform\Settings\Settings::class)->set(App\Domains\Network\Profiles\GoogleReviews::KEY, 'test-key', true);
+    Illuminate\Support\Facades\Http::fake([
+        'places.googleapis.com/v1/places:searchText' => Illuminate\Support\Facades\Http::response(['places' => [['id' => 'ChIJabcdefghijklmnop', 'displayName' => ['text' => 'Hurricane Sun Solar'], 'formattedAddress' => '1 Main St, Hurricane, UT']]]),
+        'places.googleapis.com/v1/places/*' => Illuminate\Support\Facades\Http::response(['id' => 'ChIJabcdefghijklmnop', 'displayName' => ['text' => 'Hurricane Sun Solar'], 'rating' => 4.86, 'userRatingCount' => 112,
+            'googleMapsUri' => 'https://maps.google.com/?cid=123', 'reviews' => [['rating' => 5, 'text' => ['text' => 'Great install, on time.'], 'relativePublishTimeDescription' => '2 weeks ago',
+                'authorAttribution' => ['displayName' => 'Sam K', 'uri' => 'https://www.google.com/maps/contrib/1']]]]),
+    ]);
+    $this->actingAs($leader)->postJson('/app/team/google/search', ['q' => 'Hurricane Sun Hurricane UT'])->assertOk()->assertJsonPath('places.0.id', 'ChIJabcdefghijklmnop');
+    $this->post('/app/team', ['name' => 'Hurricane Sun', 'google_place_id' => 'ChIJabcdefghijklmnop']);
+    Illuminate\Support\Facades\Http::assertSent(fn ($r) => $r->hasHeader('X-Goog-Api-Key', 'test-key') && str_contains($r->url(), 'places/ChIJabcdefghijklmnop'));
+    $this->post('/logout');
+    $this->get($this->url)->assertInertia(fn ($p) => $p->where('google.rating', 4.9)->where('google.count', 112)->where('google.url', 'https://maps.google.com/?cid=123')
+        ->where('google.reviews.0.author', 'Sam K')->where('google.reviews.0.stars', 5));
+    // Daily refresh: only profiles whose reviews are a day old.
+    $this->travel(21)->hours();
+    Artisan::call('t2t:profiles:google-reviews');
+    expect(Artisan::output())->toContain('1 team profiles refreshed');
+    Artisan::call('t2t:profiles:google-reviews');
+    expect(Artisan::output())->toContain('0 team profiles refreshed');
+});

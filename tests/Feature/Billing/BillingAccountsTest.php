@@ -115,6 +115,6 @@ it('tells the company admin and the city leader for company-paid seats', functio
 it('allows Stripe in the security policy on billing pages only', function () {
     $billing = $this->actingAs($this->team->leader)->get('/app/billing')->headers->get('Content-Security-Policy');
     $other = $this->get('/app')->headers->get('Content-Security-Policy');
-    expect($billing)->toContain('https://js.stripe.com')->toContain('frame-src https://js.stripe.com')
+    expect($billing)->toContain('https://js.stripe.com')->toContain('https://js.stripe.com https://hooks.stripe.com')
         ->and($other)->not->toContain('stripe');
 });

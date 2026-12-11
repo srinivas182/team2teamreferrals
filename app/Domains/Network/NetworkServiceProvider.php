@@ -30,6 +30,7 @@ final class NetworkServiceProvider extends ServiceProvider
             $s->command('t2t:referrals:ask')->monthlyOn(3, '15:10')->onOneServer();
             $s->command('t2t:referrals:minimum')->dailyAt('08:20')->onOneServer();
             $s->command('t2t:performance')->dailyAt('08:00')->onOneServer();
+            $s->command('t2t:profiles:google-reviews')->dailyAt('04:40')->onOneServer();
         });
         // Public directory pages follow their data: a seat, team or group change refreshes the cached pages.
         Seats\Models\Seat::saved(fn (Seats\Models\Seat $s) => \Illuminate\Support\Facades\DB::afterCommit(fn () => Directory\DirectoryUrls::seatChanged((int) $s->id)));
@@ -68,7 +69,7 @@ final class NetworkServiceProvider extends ServiceProvider
         }
         $this->loadRoutesFrom(__DIR__.'/routes.php');
         if ($this->app->runningInConsole()) {
-            $this->commands([ImportLocations::class, ImportMetros::class, Industries\Catalogue\SyncCatalogue::class, Groups\ApplyScheduledChanges::class, Seats\RunSeatLifecycle::class, Licenses\SendLicenseReminders::class, Onboarding\SendOnboardingNudges::class, Training\SendTrainingReminders::class, \App\Domains\Referrals\ExpireReferrals::class, \App\Domains\Referrals\AskForReferrals::class, \App\Domains\Referrals\CheckReferralMinimum::class, \App\Domains\Referrals\Performance\PerformanceJobs::class, Teams\SendTeamReports::class, Brokers\BrokerTick::class]);
+            $this->commands([ImportLocations::class, ImportMetros::class, Industries\Catalogue\SyncCatalogue::class, Groups\ApplyScheduledChanges::class, Seats\RunSeatLifecycle::class, Licenses\SendLicenseReminders::class, Onboarding\SendOnboardingNudges::class, Training\SendTrainingReminders::class, \App\Domains\Referrals\ExpireReferrals::class, \App\Domains\Referrals\AskForReferrals::class, \App\Domains\Referrals\CheckReferralMinimum::class, \App\Domains\Referrals\Performance\PerformanceJobs::class, Teams\SendTeamReports::class, Brokers\BrokerTick::class, Profiles\RefreshGoogleReviews::class]);
         }
     }
 }

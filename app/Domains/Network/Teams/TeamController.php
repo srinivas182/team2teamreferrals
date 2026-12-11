@@ -7,6 +7,7 @@ namespace App\Domains\Network\Teams;
 use App\Domains\Identity\Models\User;
 use App\Domains\Network\Seats\Models\Team;
 use App\Domains\Seo\SeoData;
+use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -34,7 +35,11 @@ final class TeamController
             'role' => $role,
             'canEdit' => in_array($role, ['leader', 'assistant'], true),
             'canManage' => $role === 'leader',
-            'members' => $team->members()->orderBy('first_name')->get()->map(fn (User $m) => ['id' => $m->ulid, 'name' => $m->name, 'email' => $m->email, 'role' => (string) $m->getRelationValue('pivot')->role,
+            'introVideo' => $team->intro_video,
+            'google' => ['placeId' => $team->google_place_id, 'ready' => app(\App\Domains\Network\Profiles\GoogleReviews::class)->ready()] + (\App\Domains\Network\Profiles\GoogleReviews::forProfile($team) ?? []),
+            'members' => $team->members()->withPivot(['profile_title', 'profile_bio', 'profile_photo', 'on_profile'])->orderBy('first_name')->get()->map(fn (User $m) => ['id' => $m->ulid, 'name' => $m->name, 'email' => $m->email, 'role' => (string) $m->getRelationValue('pivot')->role,
+                'title' => $m->getRelationValue('pivot')->profile_title, 'bio' => $m->getRelationValue('pivot')->profile_bio, 'onProfile' => (bool) $m->getRelationValue('pivot')->on_profile,
+                'photo' => $m->getRelationValue('pivot')->profile_photo ? Storage::disk('public')->url((string) $m->getRelationValue('pivot')->profile_photo) : null,
                 'trained' => collect(app(\App\Domains\Network\Training\Training::class)->industriesFor($user))->every(fn ($i) => app(\App\Domains\Network\Training\Training::class)->passed($m, $i))]),
             'teamTrained' => app(\App\Domains\Network\Training\Training::class)->teamTrained($team),
             'invites' => $role === 'leader' ? DB::table('team_invites')->where(['team_id' => $team->id, 'status' => 'pending'])->where('expires_at', '>', now())->get(['id', 'email', 'role', 'expires_at'])
@@ -66,6 +71,12 @@ final class TeamController
             'founded_year' => ['nullable', 'integer', 'min:1900', 'max:'.date('Y')],
             'social' => ['nullable', 'array'],
             'social.*' => ['nullable', 'url', 'max:255'],
+            'intro_video' => ['sometimes', 'nullable', 'url', 'max:255', function (string $attr, mixed $v, Closure $fail): void {
+                if ($v !== null && \App\Domains\Network\Profiles\IntroVideo::embed((string) $v) === null) {
+                    $fail('Paste a YouTube, Vimeo or Loom link to your video.');
+                }
+            }],
+            'google_place_id' => ['sometimes', 'nullable', 'string', 'regex:/^[A-Za-z0-9_-]{10,255}$/'],
             'logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
             'show_deal_value' => ['sometimes', 'boolean'],
             'social_ok' => ['sometimes', 'boolean'],
@@ -89,12 +100,56 @@ final class TeamController
         if ($request->hasFile('logo')) {
             $team->logo_path = $request->file('logo')?->store('teams', 'public') ?: $team->logo_path;
         }
-        $social = array_filter(array_intersect_key((array) ($data['social'] ?? []), array_flip(['linkedin', 'facebook', 'instagram', 'youtube', 'x'])));
-        unset($data['logo'], $data['social']);
-        $team->fill([...$data, 'social' => $social ?: null])->save();
+        // The social links only change when the form sends them (the one-tap toggles post just the name and one setting).
+        if (array_key_exists('social', $data)) {
+            $data['social'] = array_filter(array_intersect_key((array) $data['social'], array_flip(['linkedin', 'facebook', 'instagram', 'youtube', 'x', 'tiktok']))) ?: null;
+        }
+        unset($data['logo']);
+        $placeChanged = array_key_exists('google_place_id', $data) && $data['google_place_id'] !== $team->google_place_id;
+        $team->fill($data)->save();
+        if ($placeChanged) {
+            DB::table('teams')->where('id', $team->id)->update(['google_reviews' => null, 'google_reviews_at' => null]);
+            app(\App\Domains\Network\Profiles\GoogleReviews::class)->refresh($team->fresh() ?? $team);
+        }
         activity('team')->causedBy($request->user())->performedOn($team)->event('team-updated')->log("Updated team profile {$team->name}");
 
         return back()->with('status', 'team-saved');
+    }
+
+    /** Find the team's Google Business Profile by name and town (needs the Google Places key in Admin → Integrations). */
+    public function googleSearch(Request $request): \Illuminate\Http\JsonResponse
+    {
+        $this->teamFor($request, ['leader', 'assistant']);
+        $q = (string) $request->validate(['q' => ['required', 'string', 'min:3', 'max:120']])['q'];
+
+        return response()->json(['places' => app(\App\Domains\Network\Profiles\GoogleReviews::class)->search($q)]);
+    }
+
+    /** A member's card in "Meet the team": by the leader or an assistant, or the member themselves. */
+    public function memberProfile(Request $request, User $member): RedirectResponse
+    {
+        $user = $this->user($request);
+        $team = Team::of($user) ?? abort(403);
+        abort_unless($team->roleOf($member) !== null && ($member->id === $user->id || in_array($team->roleOf($user), ['leader', 'assistant'], true)), 403);
+        $d = $request->validate(['title' => ['nullable', 'string', 'max:80'], 'bio' => ['nullable', 'string', 'max:600'], 'on_profile' => ['sometimes', 'boolean'],
+            'photo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'], 'remove_photo' => ['sometimes', 'boolean']]);
+        $row = ['profile_title' => $d['title'] ?? null, 'profile_bio' => $d['bio'] ?? null, 'updated_at' => now()];
+        if (array_key_exists('on_profile', $d)) {
+            $row['on_profile'] = (bool) $d['on_profile'];
+        }
+        $old = DB::table('team_members')->where(['team_id' => $team->id, 'user_id' => $member->id])->value('profile_photo');
+        if ($request->hasFile('photo')) {
+            $row['profile_photo'] = $request->file('photo')?->store('team-people', 'public');
+        } elseif (! empty($d['remove_photo'])) {
+            $row['profile_photo'] = null;
+        }
+        if (array_key_exists('profile_photo', $row) && is_string($old) && $old !== '') {
+            Storage::disk('public')->delete($old);
+        }
+        DB::table('team_members')->where(['team_id' => $team->id, 'user_id' => $member->id])->update($row);
+        activity('team')->causedBy($user)->performedOn($team)->event('member-profile')->withProperties(['member' => $member->id])->log("Updated {$member->name}’s profile card");
+
+        return back()->with('status', 'member-profile-saved');
     }
 
     public function invite(Request $request): RedirectResponse

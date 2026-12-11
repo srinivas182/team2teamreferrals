@@ -1,5 +1,5 @@
 import { router, useForm } from '@inertiajs/react';
-import { BadgeCheck, Globe, Phone } from 'lucide-react';
+import { BadgeCheck, ExternalLink, Globe, Link2, Phone, Star } from 'lucide-react';
 import {
     Credentials,
     Ratings,
@@ -33,6 +33,15 @@ type Props = {
     };
     cities: string[];
     groups: string[];
+    video?: { provider: string; embed: string; url: string } | null;
+    social?: Record<string, string>;
+    people?: { name: string; role: string; title: string | null; bio: string | null; photo: string | null }[];
+    google?: {
+        url: string;
+        rating: number | null;
+        count: number;
+        reviews: { author: string; authorUrl: string; stars: number; text: string; when: string }[];
+    } | null;
     licenses: string[];
     serviceScore: number | null;
     record: {
@@ -67,6 +76,10 @@ export default function TeamPublic({
     team,
     cities,
     groups,
+    video = null,
+    social = {},
+    people = [],
+    google = null,
     licenses,
     serviceScore,
     record,
@@ -164,14 +177,71 @@ export default function TeamPublic({
                                 <Globe className="size-4" aria-hidden /> Website
                             </a>
                         )}
+                        {Object.entries(social).map(([k, url]) => (
+                            <a
+                                key={k}
+                                href={url}
+                                rel="noopener noreferrer me"
+                                target="_blank"
+                                className="inline-flex h-10 items-center gap-2 rounded-md border border-line bg-surface px-4 text-sm font-semibold hover:border-primary"
+                            >
+                                <Link2 className="size-4" aria-hidden /> {SOCIAL[k] ?? k}
+                            </a>
+                        ))}
                     </div>
                 </div>
             </section>
             <section className="mx-auto max-w-4xl px-5 py-10 sm:px-8">
+                {video && (
+                    <div className="mb-8 overflow-hidden rounded-xl border border-line bg-black shadow-sm" data-testid="intro-video">
+                        <div className="relative aspect-video">
+                            <iframe
+                                src={video.embed}
+                                title={`${team.name}: intro video`}
+                                className="absolute inset-0 size-full"
+                                loading="lazy"
+                                allow="accelerometer; encrypted-media; fullscreen; picture-in-picture"
+                                allowFullScreen
+                                referrerPolicy="strict-origin-when-cross-origin"
+                            />
+                        </div>
+                    </div>
+                )}
                 <TrackRecord trust={record.trust} rating={record.rating} ratings={record.ratings} closed={record.closed} />
                 <RecordFacts response={response} lastYear={lastYear} foundedYear={team.foundedYear} />
                 <Credentials items={credentials} />
                 <Ratings reviews={reviews} />
+                {google && <GoogleReviewsBlock google={google} />}
+                {people.length > 0 && (
+                    <div className="mt-10" data-testid="meet-the-team">
+                        <h2 className="font-display text-2xl font-bold">Meet the team</h2>
+                        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                            {people.map((p) => (
+                                <Card key={p.name} className="flex gap-4 p-4">
+                                    {p.photo ? (
+                                        <img src={p.photo} alt={p.name} className="size-16 shrink-0 rounded-full object-cover" loading="lazy" />
+                                    ) : (
+                                        <span
+                                            className="inline-flex size-16 shrink-0 items-center justify-center rounded-full bg-cobalt-50 font-display text-lg font-bold text-primary dark:bg-cobalt-500/10"
+                                            aria-hidden
+                                        >
+                                            {p.name
+                                                .split(/\s+/)
+                                                .slice(0, 2)
+                                                .map((w) => w[0])
+                                                .join('')}
+                                        </span>
+                                    )}
+                                    <div className="min-w-0">
+                                        <h3 className="font-semibold">{p.name}</h3>
+                                        <p className="text-sm text-muted">{p.title || p.role}</p>
+                                        {p.bio && <p className="mt-2 text-sm">{p.bio}</p>}
+                                    </div>
+                                </Card>
+                            ))}
+                        </div>
+                    </div>
+                )}
                 {record.thanks.map((t) => (
                     <blockquote key={t.note} className="mt-4 rounded-md bg-bg p-4 text-sm">
                         “{t.note}” <span className="text-muted">· {t.from}</span>
@@ -257,5 +327,66 @@ export default function TeamPublic({
                 </Card>
             </section>
         </PublicLayout>
+    );
+}
+
+const SOCIAL: Record<string, string> = {
+    linkedin: 'LinkedIn',
+    facebook: 'Facebook',
+    instagram: 'Instagram',
+    youtube: 'YouTube',
+    tiktok: 'TikTok',
+    x: 'X',
+};
+
+/** The team's Google rating and a few recent reviews, with Google's attribution and a link to all of them. */
+function GoogleReviewsBlock({ google }: { google: NonNullable<Props['google']> }) {
+    return (
+        <div className="mt-10" data-testid="google-reviews">
+            <div className="flex flex-wrap items-baseline gap-3">
+                <h2 className="font-display text-2xl font-bold">Reviews on Google</h2>
+                {google.rating !== null && (
+                    <span className="inline-flex items-center gap-1 text-sm">
+                        <Star className="size-4 fill-warning text-warning" aria-hidden />
+                        <strong>{google.rating}</strong> <span className="text-muted">from {google.count} reviews</span>
+                    </span>
+                )}
+                <a
+                    href={google.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="ml-auto inline-flex items-center gap-1 text-sm font-medium text-primary"
+                >
+                    See all on Google <ExternalLink className="size-3.5" aria-hidden />
+                </a>
+            </div>
+            {google.reviews.length > 0 && (
+                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                    {google.reviews.map((r, i) => (
+                        <Card key={i} className="p-4 text-sm">
+                            <div className="flex items-center gap-2">
+                                <span aria-label={`${r.stars} out of 5 stars`} className="text-warning">
+                                    {'★'.repeat(r.stars)}
+                                    <span className="text-line">{'★'.repeat(5 - r.stars)}</span>
+                                </span>
+                                <span className="text-muted">{r.when}</span>
+                            </div>
+                            {r.text && <p className="mt-2 line-clamp-6">{r.text}</p>}
+                            <p className="mt-2 text-xs text-muted">
+                                {r.authorUrl ? (
+                                    <a href={r.authorUrl} target="_blank" rel="noopener noreferrer nofollow" className="hover:underline">
+                                        {r.author}
+                                    </a>
+                                ) : (
+                                    r.author
+                                )}{' '}
+                                · on Google
+                            </p>
+                        </Card>
+                    ))}
+                </div>
+            )}
+            <p className="mt-2 text-xs text-muted">Reviews from Google. Team to Team doesn’t check or edit them.</p>
+        </div>
     );
 }

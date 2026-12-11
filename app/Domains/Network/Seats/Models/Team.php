@@ -23,6 +23,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property ?string $logo_path
  * @property ?string $bio
  * @property ?string $website
+ * @property ?string $intro_video
+ * @property ?string $google_place_id
  * @property ?string $phone
  * @property ?array<string, string> $social
  * @property ?string $service_area
@@ -56,7 +58,7 @@ final class Team extends Model
 
     public const ROLES = ['leader' => 'Leader', 'member' => 'Member', 'assistant' => 'Assistant'];
 
-    protected $fillable = ['name', 'leader_id', 'company_id', 'logo_path', 'bio', 'website', 'phone', 'social', 'service_area', 'founded_year'];
+    protected $fillable = ['name', 'leader_id', 'company_id', 'logo_path', 'bio', 'website', 'phone', 'social', 'service_area', 'founded_year', 'intro_video', 'google_place_id'];
 
     protected $attributes = ['company_id' => null, 'logo_path' => null, 'bio' => null, 'website' => null, 'phone' => null, 'social' => null, 'service_area' => null, 'founded_year' => null];
 
