@@ -19,6 +19,7 @@ final class BrokerTick extends Command
         $brokers->tick($seats);
         $agreements->remindBrokers();
         $forms->remind();
+        app(\App\Domains\Referrals\Tax\TaxForms::class)->tick(); // January: yearly referral form check, then year-end fee summaries
 
         return self::SUCCESS;
     }

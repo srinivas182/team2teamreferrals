@@ -307,6 +307,12 @@ Route::middleware(['web', 'noindex:always', 'auth', EnsureAccountIsActive::class
     Route::post('app/referrals/{referral}/fee', [App\Domains\Referrals\Http\FeeController::class, 'propose'])->name('referrals.fee.propose');
     Route::post('app/referrals/{referral}/fee/accept', [App\Domains\Referrals\Http\FeeController::class, 'accept'])->name('referrals.fee.accept');
     Route::post('app/group/{group}/fee', [App\Domains\Referrals\Http\FeeController::class, 'groupDefault'])->name('group.fee');
+    // W-9s for the side that's paid referral fees, and the paying side's year summary.
+    Route::get('app/tax-form', [App\Domains\Referrals\Http\TaxFormController::class, 'show'])->name('tax-form');
+    Route::post('app/tax-form', [App\Domains\Referrals\Http\TaxFormController::class, 'fill'])->middleware('throttle:10,60')->name('tax-form.fill');
+    Route::post('app/tax-form/{owner}/upload', [App\Domains\Referrals\Http\TaxFormController::class, 'upload'])->whereIn('owner', ['team', 'brokerage'])->middleware('throttle:10,60')->name('tax-form.upload');
+    Route::get('app/tax-forms/{form}.pdf', [App\Domains\Referrals\Http\TaxFormController::class, 'file'])->whereNumber('form')->middleware('throttle:60,10')->name('tax-form.file');
+    Route::get('app/earnings/paid-{year}.csv', [App\Domains\Referrals\Http\TaxFormController::class, 'yearCsv'])->where('year', '20[0-9]{2}')->name('earnings.paid-year');
 });
 
 // Dispute centre (group owners and admins), and fee disputes by the paying team.
@@ -449,6 +455,8 @@ Route::middleware(['web', 'noindex:always', 'auth', EnsureAccountIsActive::class
     Route::get('fees/{fee}/statement.pdf', [App\Domains\Network\Brokers\BrokerOfficeController::class, 'feeStatement'])->whereNumber('fee')->name('broker.office.fee-statement');
     Route::post('form', [App\Domains\Network\Brokers\BrokerOfficeController::class, 'upload'])->middleware('throttle:10,60')->name('broker.office.form');
     Route::get('forms/{form}.pdf', [App\Domains\Network\Brokers\BrokerOfficeController::class, 'formFile'])->whereNumber('form')->name('broker.office.form-file');
+    Route::post('tax-form', [App\Domains\Referrals\Http\TaxFormController::class, 'brokerFill'])->middleware('throttle:10,60')->name('broker.office.tax-fill');
+    Route::post('tax-form/upload', [App\Domains\Referrals\Http\TaxFormController::class, 'brokerUpload'])->middleware('throttle:10,60')->name('broker.office.tax-upload');
 });
 Route::middleware(['web', 'noindex:always', 'throttle:30,10'])->group(function (): void {
     // A broker countersigning a referral agreement (or rejecting it, or giving a revised form), from the email link.

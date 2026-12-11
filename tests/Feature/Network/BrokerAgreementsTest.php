@@ -374,3 +374,51 @@ it('uses the standard test agreement only while the network has it on, and a bro
     $this->g->forceFill(['rules' => [...$this->g->fresh()->rules, 'standard_agreement' => false]])->save();
     expect(BrokerageForms::forTeamIn($this->receiver, $this->g->fresh()))->toBeNull();
 });
+
+it('collects the referring brokerage’s W-9 in real estate, from the broker or the team owner, and shows it to the paying broker', function () {
+    app(App\Domains\Referrals\Fees::class)->setGroupDefault($this->g, $this->admin, 'percent', 25, 10);
+    $r = ($this->send)($this->cities[3]);
+    $this->actingAs($this->receiver->leader)->post("/app/referrals/{$r->ulid}/accept", ['agreement_name' => 'Chris Delgado', 'agreement_consent' => true])->assertSessionHasNoErrors();
+    // Fees go brokerage to brokerage: the referring broker is asked for the brokerage's W-9, and its team owner is told.
+    Mail::assertQueued(BrokerNoticeMail::class, fn ($m) => $m->hasTo('chris@redrock.example') && str_contains($m->heading, 'W-9') && str_contains($m->link, 'tab=tax'));
+    Notification::assertSentTo($this->sender->leader, InAppNotification::class, fn ($n) => str_contains($n->title, 'your brokerage’s W-9'));
+    $chris = User::query()->where('email', 'chris@redrock.example')->firstOrFail();
+    $ana = User::query()->where('email', 'ana@bayou.example')->firstOrFail();
+    $a = ($this->ag)($r);
+    app(App\Domains\Referrals\BrokerAgreements::class)->brokerApproves(app(App\Domains\Referrals\BrokerAgreements::class)->forBroker((int) $a->id, $ana), 'Ana Ruiz', '1.1.1.1', 'x');
+    app(App\Domains\Referrals\BrokerAgreements::class)->brokerApproves(app(App\Domains\Referrals\BrokerAgreements::class)->forBroker((int) $a->id, $chris), 'Chris Dunn', '1.1.1.1', 'x');
+    app(App\Domains\Referrals\Pipeline::class)->move($r->fresh(), $this->receiver->leader, 'won', null, ['closing_date' => now()->toDateString(), 'closing_value' => 400000, 'earnings' => 12000]);
+    app(App\Domains\Referrals\Closing::class)->confirm($r->fresh(), $this->sender->leader);
+    // The paying broker sees there's no W-9 yet.
+    $this->post('/logout');
+    $this->actingAs($ana)->get('/broker/office')->assertInertia(fn ($p) => $p->where('fees.0.direction', 'pay')->where('fees.0.w9', 0));
+    // The referring broker fills it in from the broker office.
+    $this->post('/logout');
+    $this->actingAs($chris)->get('/broker/office?tab=tax')->assertInertia(fn ($p) => $p->where('tax.form', null));
+    $this->post('/broker/office/tax-form', ['legal_name' => 'Red Rock Realty LLC', 'tax_class' => 'llc_p', 'tin_type' => 'ein', 'tin' => '98-7654321', 'address' => '9 Main', 'city' => 'St George',
+        'state' => 'UT', 'zip' => '84770', 'signed_name' => 'Chris Dunn', 'certify' => true])->assertRedirect('/broker/office?tab=tax');
+    $w9 = DB::table('tax_forms')->where(['owner_type' => 'brokerage', 'status' => 'active'])->firstOrFail();
+    $this->get('/app/tax-form')->assertStatus(200);
+    $this->post('/logout');
+    $this->actingAs($ana)->get('/broker/office')->assertInertia(fn ($p) => $p->where('fees.0.w9', (int) $w9->id));
+    $this->get("/app/tax-forms/{$w9->id}.pdf")->assertOk();
+    // The referring team owner sees the brokerage's W-9 and can upload a replacement; the paying team owner can open it.
+    $this->post('/logout');
+    $this->actingAs($this->sender->leader)->get('/app/tax-form')->assertInertia(fn ($p) => $p->where('brokerage.name', 'Red Rock Realty')->where('brokerage.form.tin', '**-***4321'));
+    $this->post('/app/tax-form/brokerage/upload', ['legal_name' => 'Red Rock Realty LLC', 'file' => pdfFile('rr-w9.pdf')])->assertSessionHas('status', 'w9-saved');
+    $this->post('/logout');
+    $new = DB::table('tax_forms')->where(['owner_type' => 'brokerage', 'status' => 'active'])->value('id');
+    $this->actingAs($this->receiver->leader)->get("/app/tax-forms/{$new}.pdf")->assertOk();
+});
+
+it('asks real estate teams and their brokers each January whether their referral form is up to date, once', function () {
+    $this->travelTo((now()->year + 1).'-01-02 10:05:00');
+    Mail::fake();
+    Notification::fake();
+    Artisan::call('t2t:brokers:tick');
+    Artisan::call('t2t:brokers:tick');
+    Mail::assertQueued(BrokerNoticeMail::class, fn ($m) => $m->hasTo('ana@bayou.example') && str_contains($m->heading, 'referral form up to date') && str_contains($m->link, 'tab=form'));
+    expect(Mail::queued(BrokerNoticeMail::class, fn ($m) => $m->hasTo('ana@bayou.example') && str_contains($m->heading, 'up to date'))->count())->toBe(1);
+    Notification::assertSentToTimes($this->receiver->leader, InAppNotification::class, 1);
+    Notification::assertSentTo($this->sender->leader, InAppNotification::class, fn ($n) => str_contains($n->title, 'referral form up to date') && str_contains((string) $n->url, '/app/brokerage'));
+});

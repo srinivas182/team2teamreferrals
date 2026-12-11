@@ -7,6 +7,7 @@ import { Badge, type BadgeTone } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Field, Input } from '@/components/ui/field';
+import { W9Panel, type W9Summary } from '@/components/tax/W9Panel';
 import { PublicLayout } from '@/layouts/PublicLayout';
 import { statusMessage } from '@/lib/status';
 import type { Seo } from '@/types/seo';
@@ -46,6 +47,7 @@ type Fee = {
     amount: number;
     status: string;
     due: string | null;
+    w9: number | null;
 };
 type Props = {
     brokerage: { name: string; broker: string; license: string; state: string };
@@ -65,6 +67,7 @@ type Props = {
         toPay: number;
         byTeam: { team: string; sent: number; received: number; expected: number }[];
     };
+    tax: { form: W9Summary; classes: Record<string, string> };
     seo: Seo;
 };
 
@@ -76,6 +79,7 @@ const tabs = [
     ['signed', 'Signed agreements'],
     ['fees', 'Referral fees'],
     ['form', 'Referral form'],
+    ['tax', 'W-9'],
 ] as const;
 
 const teamStatus: Record<string, [string, BadgeTone]> = {
@@ -250,6 +254,18 @@ export default function Office(p: Props) {
                         </div>
                     )}
                     {tab === 'form' && <FormTab form={p.form} history={p.formHistory} waiting={p.waiting} />}
+                    {tab === 'tax' && (
+                        <W9Panel
+                            title={`${p.brokerage.name}’s W-9`}
+                            intro="Referral fees are paid brokerage to brokerage, so brokerages that pay you need your W-9 (your EIN, or your SSN as a sole proprietor). Add it once; it’s shared only with brokerages that pay you, and every view is logged."
+                            form={p.tax.form}
+                            classes={p.tax.classes}
+                            fillUrl="/broker/office/tax-form"
+                            uploadUrl="/broker/office/tax-form/upload"
+                            canAct
+                            defaultName={p.brokerage.name}
+                        />
+                    )}
                 </div>
             </div>
         </PublicLayout>
@@ -496,6 +512,14 @@ function FeeList({ fees }: { fees: Fee[] }) {
                                 Statement
                             </a>
                         )}
+                        {x.direction === 'pay' &&
+                            (x.w9 ? (
+                                <a href={`/app/tax-forms/${x.w9}.pdf`} target="_blank" rel="noreferrer" className="text-primary hover:underline">
+                                    Payee W-9
+                                </a>
+                            ) : (
+                                <span className="text-xs text-muted">No W-9 from {x.payee} yet</span>
+                            ))}
                         {x.direction === 'pay' && x.status === 'due' && paying !== x.id && (
                             <Button size="sm" variant="secondary" onClick={() => setPaying(x.id)}>
                                 Mark paid

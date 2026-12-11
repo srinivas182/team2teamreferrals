@@ -134,6 +134,7 @@ final class Fees
         $money = '$'.number_format($amount / 100, 2);
         $this->notifier->send($ref->receiver->leader, 'referral.message', ['headline' => "Referral fee due: {$money} to {$ref->sender->name}", 'body' => "For {$ref->client_name} ({$this->due($row)}). Pay them directly, then mark it paid on the Earnings page."], url('/app/earnings'), $ref->group->industry, $ref->group_id);
         $this->notifier->send($ref->sender->leader, 'referral.message', ['headline' => "Referral fee: {$money} from {$ref->receiver->name}", 'body' => "For {$ref->client_name} ({$this->due($row)}). The statement is on the Earnings page."], url('/app/earnings'), $ref->group->industry, $ref->group_id);
+        app(Tax\TaxForms::class)->ask($ref, 'fee'); // no W-9 yet: ask again now the fee is due
     }
 
     public function markPaid(int $feeId, User $user, ?string $reference): void

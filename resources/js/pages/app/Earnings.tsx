@@ -23,6 +23,7 @@ type Fee = {
     due: string;
     status: string;
     reference: string | null;
+    w9: number | null;
 };
 type Split = { label: string; received: number; expected: number };
 type Dash = { expected: number; receivedYtd: number; receivedAll: number; overdue: number; inProgress: number; byGroup: Split[]; byPartner: Split[] };
@@ -32,6 +33,8 @@ type Props = {
     fees: Fee[];
     totals: { toPay: number; toReceive: number; receivedThisYear: number };
     canAct: boolean;
+    w9Missing?: boolean;
+    paidYears?: number[];
     defaultFee?: Habits['defaultFee'];
     status?: string;
     seo: Seo;
@@ -40,7 +43,18 @@ type Props = {
 const usd = (n: number) => n.toLocaleString(undefined, { style: 'currency', currency: 'USD' });
 
 /** Referral fees between teams (paid directly; Team to Team never holds the money). */
-export default function Earnings({ dashboard: d, giveGet, fees, totals, canAct, defaultFee = null, status, seo }: Props) {
+export default function Earnings({
+    dashboard: d,
+    giveGet,
+    fees,
+    totals,
+    canAct,
+    w9Missing = false,
+    paidYears = [],
+    defaultFee = null,
+    status,
+    seo,
+}: Props) {
     const { auth } = usePage<SharedProps>().props;
     const [refs, setRefs] = useState<Record<number, string>>({});
     const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7));
@@ -50,6 +64,14 @@ export default function Earnings({ dashboard: d, giveGet, fees, totals, canAct, 
             {status && (
                 <Alert tone="success" className="mb-4 max-w-5xl">
                     {statusMessage(status)}
+                </Alert>
+            )}
+            {w9Missing && (
+                <Alert tone="info" className="mb-4 max-w-5xl">
+                    You’re owed referral fees: add your W-9 so the paying side isn’t held up.{' '}
+                    <a href="/app/tax-form" className="font-medium underline">
+                        Add your W-9
+                    </a>
                 </Alert>
             )}
             <div className="mb-4 grid max-w-5xl gap-4 sm:grid-cols-3 lg:grid-cols-5">
@@ -149,6 +171,19 @@ export default function Earnings({ dashboard: d, giveGet, fees, totals, canAct, 
                                         <a href={`/app/earnings/${f.id}/statement.pdf`} className="text-muted hover:text-ink" aria-label="Statement">
                                             <FileText className="size-4" />
                                         </a>
+                                        {!f.incoming &&
+                                            (f.w9 ? (
+                                                <a
+                                                    href={`/app/tax-forms/${f.w9}.pdf`}
+                                                    target="_blank"
+                                                    rel="noreferrer"
+                                                    className="text-xs font-medium text-primary"
+                                                >
+                                                    W-9
+                                                </a>
+                                            ) : (
+                                                <span className="text-xs text-muted">No W-9 yet</span>
+                                            ))}
                                         {canAct && !f.incoming && f.status === 'due' && (
                                             <>
                                                 <Input
@@ -208,6 +243,14 @@ export default function Earnings({ dashboard: d, giveGet, fees, totals, canAct, 
                 </a>
                 <a className="font-medium text-primary" href={`/app/earnings/${month.slice(0, 4)}.pdf`}>
                     {month.slice(0, 4)} PDF summary
+                </a>
+                {paidYears.map((y) => (
+                    <a key={y} className="font-medium text-primary" href={`/app/earnings/paid-${y}.csv`}>
+                        {y} fees paid by payee (1099)
+                    </a>
+                ))}
+                <a className="font-medium text-primary" href="/app/tax-form">
+                    Your W-9
                 </a>
                 <Input type="month" aria-label="Month" className="h-9 w-44" value={month} onChange={(e) => setMonth(e.target.value)} />
                 <Button variant="secondary" size="sm" asChild>

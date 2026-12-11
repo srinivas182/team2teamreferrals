@@ -66,10 +66,11 @@ final class BrokerOfficeController
             'signed' => $agreements->where('status', 'signed')->map(fn ($a) => $this->agreementRow($a, $byRef->get($a->referral_id), $date))->values(),
             'fees' => DB::table('referral_fees as f')->join('referrals as r', 'r.id', '=', 'f.referral_id')->join('teams as p', 'p.id', '=', 'f.payer_team_id')->join('teams as e', 'e.id', '=', 'f.payee_team_id')
                 ->where(fn ($q) => $q->whereIn('f.payer_team_id', $teamIds)->orWhereIn('f.payee_team_id', $teamIds))->latest('f.id')->limit(200)
-                ->get(['f.id', 'f.statement_path', 'f.paid_reference', 'f.amount_cents', 'f.status', 'f.due_on', 'f.payer_team_id', 'r.ulid', 'r.client_name', 'p.name as payer', 'e.name as payee'])
-                ->map(fn ($f) => ['id' => (int) $f->id, 'statement' => $f->statement_path !== null, 'reference' => $f->paid_reference, 'ref' => (string) $f->ulid, 'client' => Referral::shorten((string) $f->client_name), 'payer' => (string) $f->payer, 'payee' => (string) $f->payee,
+                ->get(['f.id', 'f.statement_path', 'f.paid_reference', 'f.amount_cents', 'f.status', 'f.due_on', 'f.payer_team_id', 'f.referral_id', 'r.ulid', 'r.client_name', 'p.name as payer', 'e.name as payee'])
+                ->map(fn ($f) => ['w9' => in_array((int) $f->payer_team_id, $teamIds, true) ? self::payeeW9((int) $f->referral_id) : null, 'id' => (int) $f->id, 'statement' => $f->statement_path !== null, 'reference' => $f->paid_reference, 'ref' => (string) $f->ulid, 'client' => Referral::shorten((string) $f->client_name), 'payer' => (string) $f->payer, 'payee' => (string) $f->payee,
                     'direction' => in_array((int) $f->payer_team_id, $teamIds, true) ? 'pay' : 'receive', 'amount' => (int) $f->amount_cents, 'status' => (string) $f->status, 'due' => $date($f->due_on)])->values(),
             'earnings' => self::earnings(array_values($teamIds), $rows),
+            'tax' => ['form' => \App\Domains\Referrals\Tax\TaxForms::summary(\App\Domains\Referrals\Tax\TaxForms::current('brokerage', (int) $b->id)), 'classes' => \App\Domains\Referrals\Tax\TaxForms::CLASSES],
             'seo' => SeoData::private('Broker office')->toArray(),
         ]);
     }
@@ -200,6 +201,15 @@ final class BrokerOfficeController
         return ['id' => (int) $a->id, 'client' => $r?->shortClientName() ?? '', 'city' => (string) $r?->seat?->territory_name, 'from' => (string) $r?->sender?->name, 'to' => (string) $r?->receiver?->name,
             'status' => (string) $a->status, 'date' => $date($a->updated_at), 'signedPdf' => $a->pdf_path !== null ? '/broker/office/agreements/'.$a->id.'/signed.pdf' : null,
             'formPdf' => '/broker/office/agreements/'.$a->id.'/form.pdf'];
+    }
+
+    /** The payee's W-9 for a fee this brokerage pays: its id, or 0 when there's none yet. */
+    private static function payeeW9(int $referralId): int
+    {
+        $ref = Referral::query()->find($referralId);
+        $p = $ref !== null ? \App\Domains\Referrals\Tax\TaxForms::payeeOf($ref) : null;
+
+        return $p === null ? 0 : (int) (\App\Domains\Referrals\Tax\TaxForms::current($p['type'], $p['id'])->id ?? 0);
     }
 
     private function brokerage(Request $request): stdClass
