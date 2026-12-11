@@ -51,6 +51,10 @@ final class ProfileController
             'team' => ['name' => $team->name, 'slug' => $team->slug, 'bio' => $team->bio, 'website' => $team->website, 'phone' => $team->phone, 'serviceArea' => $team->service_area,
                 'foundedYear' => $team->founded_year, 'specialties' => json_decode((string) DB::table('teams')->where('id', $team->id)->value('specialties'), true) ?: [], 'languages' => json_decode((string) DB::table('teams')->where('id', $team->id)->value('languages'), true) ?: [], 'logo' => $team->logo_path ? Storage::disk('public')->url($team->logo_path) : null],
             'cities' => $cities, 'groups' => $groups,
+            'video' => IntroVideo::embed($team->intro_video),
+            'social' => $social = array_filter(array_intersect_key((array) ($team->social ?? []), array_flip(['linkedin', 'facebook', 'instagram', 'youtube', 'x', 'tiktok']))),
+            'people' => self::people($team),
+            'google' => GoogleReviews::forProfile($team),
             'licenses' => DB::table('team_licenses')->join('states', 'states.id', '=', 'team_licenses.state_id')->where(['team_id' => $team->id, 'status' => 'verified'])->pluck('states.code')->unique()->values(),
             'serviceScore' => $score, 'record' => $record,
             'response' => ProfileRecord::response($team), 'lastYear' => ProfileRecord::lastYear($team), 'reviews' => $reviews = ProfileRecord::reviews($team),
@@ -64,7 +68,7 @@ final class ProfileController
                 image: \App\Domains\Seo\PageImage::path(['eyebrow' => (string) $groups->first(), 'title' => $team->name, 'line' => 'Verified member serving '.$cities->take(2)->implode(', ').($cities->count() > 2 ? ' and more' : ''),
                     'badge' => $record['rating'] !== null ? 'Rated '.$record['rating'].' / 5 by '.$record['ratings'] : 'Verified on Team to Team']),
                 schema: [['@context' => 'https://schema.org', '@type' => 'LocalBusiness', 'name' => $team->name, 'url' => url($path), 'description' => $team->bio ?: $desc,
-                    'areaServed' => $cities->all(), 'telephone' => $team->phone, 'sameAs' => $team->website ? [$team->website] : []]
+                    'areaServed' => $cities->all(), 'telephone' => $team->phone, 'sameAs' => array_values(array_filter([$team->website, ...array_values($social)]))]
                     + ($record['rating'] !== null ? ['aggregateRating' => ['@type' => 'AggregateRating', 'ratingValue' => $record['rating'], 'ratingCount' => $record['ratings']],
                         // A few of the reviews behind the stars, each from a verified referral.
                         'review' => array_map(fn ($r) => array_filter(['@type' => 'Review', 'reviewRating' => ['@type' => 'Rating', 'ratingValue' => $r['stars'], 'bestRating' => 5],
@@ -72,6 +76,26 @@ final class ProfileController
                             'reviewBody' => $r['comment'], 'datePublished' => $r['date']]), array_slice(array_values(array_filter($reviews['items'], fn ($r) => $r['comment'] !== null)), 0, 5))] : []),
                     Schema::breadcrumbs([['Home', '/'], [$team->name, $path]])]))->toArray(),
         ]);
+    }
+
+    /**
+     * "Meet the team": the members who chose to be shown, leader first, with their title, photo and short bio.
+     *
+     * @return list<array{name: string, role: string, title: ?string, bio: ?string, photo: ?string}>
+     */
+    private static function people(Team $team): array
+    {
+        $rows = DB::table('team_members as m')->join('users as u', 'u.id', '=', 'm.user_id')->where(['m.team_id' => $team->id, 'm.on_profile' => true])
+            ->orderByRaw("case m.role when 'leader' then 0 when 'assistant' then 2 else 1 end")->orderBy('u.first_name')
+            ->get(['u.first_name', 'u.last_name', 'm.role', 'm.profile_title', 'm.profile_bio', 'm.profile_photo']);
+        // A team of one with nothing added has nothing to meet.
+        if ($rows->count() < 2 && $rows->every(fn ($r) => $r->profile_title === null && $r->profile_bio === null && $r->profile_photo === null)) {
+            return [];
+        }
+
+        return array_values($rows->map(fn ($r) => ['name' => trim($r->first_name.' '.$r->last_name), 'role' => (string) (Team::ROLES[$r->role] ?? $r->role),
+            'title' => $r->profile_title !== null ? (string) $r->profile_title : null, 'bio' => $r->profile_bio !== null ? (string) $r->profile_bio : null,
+            'photo' => $r->profile_photo ? Storage::disk('public')->url((string) $r->profile_photo) : null])->all());
     }
 
     public function qr(string $slug): \Illuminate\Http\Response

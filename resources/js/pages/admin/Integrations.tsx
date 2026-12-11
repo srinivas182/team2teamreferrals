@@ -25,12 +25,13 @@ type Props = {
     fub: { system: string | null; key: string | null };
     calendars: Cal[];
     zapierInvite: string | null;
+    googlePlaces?: { key: string | null; teams: number };
     status?: string;
     seo: Seo;
 };
 
 /** Admin → Integrations: switch each CRM on or off, the Follow Up Boss registration, and how syncing is going. */
-export default function AdminIntegrations({ providers, fub, calendars, zapierInvite, status, seo }: Props) {
+export default function AdminIntegrations({ providers, fub, calendars, zapierInvite, googlePlaces = { key: null, teams: 0 }, status, seo }: Props) {
     const f = useForm({
         enabled: Object.fromEntries(providers.map((p) => [p.key, p.enabled])) as Record<string, boolean>,
         fub_system: fub.system ?? '',
@@ -40,6 +41,7 @@ export default function AdminIntegrations({ providers, fub, calendars, zapierInv
             { enabled: boolean; client_id: string; client_secret: string }
         >,
         zapier_invite: zapierInvite ?? '',
+        google_places_key: '',
     });
     type CalForm = { enabled: boolean; client_id: string; client_secret: string };
     const cal = (key: string): CalForm => f.data.calendar[key] ?? { enabled: false, client_id: '', client_secret: '' };
@@ -162,6 +164,28 @@ export default function AdminIntegrations({ providers, fub, calendars, zapierInv
                         />
                     </Field>
                 </Card>
+                <Card className="space-y-3 p-5">
+                    <h2 className="font-semibold">
+                        Google reviews on team profiles <span className="text-sm font-normal text-muted">· {googlePlaces.teams} teams linked</span>
+                    </h2>
+                    <p className="text-sm text-muted">
+                        Teams link their Google Business Profile on their Team page; their Google rating and recent reviews then show on their public
+                        profile, refreshed daily. Create an API key in Google Cloud with the Places API (New) switched on, restrict it to that API,
+                        and paste it here. Without a key, profiles still link to the team’s reviews on Google.
+                    </p>
+                    <Field
+                        label="Google Places API key"
+                        hint={googlePlaces.key ? `Saved: ${googlePlaces.key}. Leave blank to keep it.` : 'Stored encrypted.'}
+                        error={f.errors.google_places_key}
+                    >
+                        <Input
+                            type="password"
+                            autoComplete="off"
+                            value={f.data.google_places_key}
+                            onChange={(e) => f.setData('google_places_key', e.target.value)}
+                        />
+                    </Field>
+                </Card>
                 <Button
                     loading={f.processing}
                     onClick={() =>
@@ -171,6 +195,7 @@ export default function AdminIntegrations({ providers, fub, calendars, zapierInv
                                 f.setData((d) => ({
                                     ...d,
                                     fub_system_key: '',
+                                    google_places_key: '',
                                     calendar: Object.fromEntries(Object.entries(d.calendar).map(([k, v]) => [k, { ...v, client_secret: '' }])),
                                 })),
                         })

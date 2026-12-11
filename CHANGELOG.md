@@ -4,6 +4,12 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 
 ## [Unreleased]
 
+### Richer team profiles: intro video, Meet the team, social links, Google reviews
+1. **Intro video:** paste a YouTube, Vimeo or Loom link on the Team page; it plays at the top of the public profile (YouTube in privacy mode).
+2. **Meet the team:** each member gets a profile card (title, short bio, photo, show or hide). The leader or an assistant edits any card; each member can edit their own.
+3. **Social links:** LinkedIn, Facebook, Instagram, YouTube, TikTok and X now show on the public profile and in its search data. Fixed: the one-tap settings on the Team page no longer clear the social links.
+4. **Google reviews:** link the team's Google Business Profile (find it by name and town, or paste its Place ID). The Google rating, review count and up to five recent reviews show on the profile with Google's attribution and a link to all reviews; refreshed daily. Needs a Google Places API key in Admin → Integrations (stored encrypted); without it the profile still links to the reviews on Google.
+
 ### W-9s for referral fees, year-end summaries, a yearly form check, and a test agreement
 1. **Who gives the W-9:** in real estate the referring brokerage (fees go brokerage to brokerage: its EIN, or the owner's SSN for a sole proprietor); in other industries the referring team (its EIN, or the owner's SSN).
 2. **Easy to give:** **More → Tax form (W-9)** for team owners, and a **W-9** tab in the broker office. Fill in a substitute W-9 here (signed electronically under the IRS certification) or upload a signed PDF. In real estate a team owner can upload the brokerage's W-9 too.

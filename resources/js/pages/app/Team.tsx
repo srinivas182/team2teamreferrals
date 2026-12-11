@@ -1,5 +1,6 @@
 import { Link, router, useForm, usePage } from '@inertiajs/react';
-import { Trash2, UserPlus } from 'lucide-react';
+import { Search, Star, Trash2, UserPlus } from 'lucide-react';
+import { useState } from 'react';
 import { SeoHead } from '@/components/seo/SeoHead';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -35,7 +36,9 @@ type Props = {
     role: string;
     canEdit: boolean;
     canManage: boolean;
-    members: { id: string; name: string; email: string; role: string; trained: boolean }[];
+    members: Member[];
+    introVideo?: string | null;
+    google?: { placeId: string | null; ready: boolean; url?: string; rating?: number | null; count?: number };
     teamTrained: boolean;
     invites: { id: number; email: string; role: string; expires: string }[];
     roles: Record<string, string>;
@@ -43,7 +46,27 @@ type Props = {
     seo: Seo;
 };
 
-const socials = ['linkedin', 'facebook', 'instagram', 'youtube', 'x'] as const;
+type Member = {
+    id: string;
+    name: string;
+    email: string;
+    role: string;
+    trained: boolean;
+    title?: string | null;
+    bio?: string | null;
+    photo?: string | null;
+    onProfile?: boolean;
+};
+
+const socials = ['linkedin', 'facebook', 'instagram', 'youtube', 'tiktok', 'x'] as const;
+const socialLabel: Record<string, string> = {
+    linkedin: 'LinkedIn',
+    facebook: 'Facebook',
+    instagram: 'Instagram',
+    youtube: 'YouTube',
+    tiktok: 'TikTok',
+    x: 'X',
+};
 
 export default function Team({
     specialties = [],
@@ -54,6 +77,8 @@ export default function Team({
     socialOk = true,
     quickReplies = [],
     sharing = { mode: 'everyone', minutes: null },
+    introVideo = null,
+    google = { placeId: null, ready: false },
     team,
     canEdit,
     canManage,
@@ -73,6 +98,7 @@ export default function Team({
         service_area: string;
         founded_year: string;
         social: Record<string, string>;
+        intro_video: string;
         logo: File | null;
     }>({
         name: team.name,
@@ -82,9 +108,11 @@ export default function Team({
         service_area: team.serviceArea ?? '',
         founded_year: team.foundedYear ? String(team.foundedYear) : '',
         social: { ...team.social },
+        intro_video: introVideo ?? '',
         logo: null,
     });
     const invite = useForm({ email: '', role: 'member' });
+    const [editing, setEditing] = useState<string | null>(null);
     const e = form.errors as Record<string, string>;
     return (
         <PortalLayout title="Team" user={{ name: auth.user?.name ?? '', team: team.name }}>
@@ -141,9 +169,22 @@ export default function Team({
                                 />
                             </Field>
                         </div>
+                        <Field
+                            label="Intro video"
+                            hint="A YouTube, Vimeo or Loom link. It plays on your public profile; a 1–2 minute hello works best."
+                            error={e.intro_video}
+                        >
+                            <Input
+                                type="url"
+                                placeholder="https://www.youtube.com/watch?v=…"
+                                value={form.data.intro_video}
+                                onChange={(ev) => form.setData('intro_video', ev.target.value)}
+                            />
+                        </Field>
+                        <p className="text-sm font-medium">Social links (shown on your public profile)</p>
                         <div className="grid gap-3 sm:grid-cols-2">
                             {socials.map((k) => (
-                                <Field key={k} label={k === 'x' ? 'X' : k[0]!.toUpperCase() + k.slice(1)} error={e[`social.${k}`]}>
+                                <Field key={k} label={socialLabel[k] ?? k} error={e[`social.${k}`]}>
                                     <Input
                                         type="url"
                                         placeholder="https://"
@@ -184,9 +225,33 @@ export default function Team({
                         <ul className="mt-3 divide-y divide-line">
                             {members.map((m) => (
                                 <li key={m.id} className="flex items-center gap-3 py-3 text-sm">
+                                    {m.photo ? (
+                                        <img src={m.photo} alt="" className="size-9 rounded-full object-cover" />
+                                    ) : (
+                                        <span
+                                            className="inline-flex size-9 items-center justify-center rounded-full bg-bg text-xs font-semibold text-muted"
+                                            aria-hidden
+                                        >
+                                            {m.name
+                                                .split(/\s+/)
+                                                .slice(0, 2)
+                                                .map((w) => w[0])
+                                                .join('')}
+                                        </span>
+                                    )}
                                     <div className="min-w-0 flex-1">
                                         <div className="font-medium">{m.name}</div>
-                                        <div className="truncate text-muted">{m.email}</div>
+                                        <div className="truncate text-muted">{m.title || m.email}</div>
+                                        {(canEdit || m.email === auth.user?.email) && (
+                                            <button
+                                                type="button"
+                                                className="text-xs font-medium text-primary hover:underline"
+                                                onClick={() => setEditing(editing === m.id ? null : m.id)}
+                                            >
+                                                {editing === m.id ? 'Close' : 'Edit profile card'}
+                                            </button>
+                                        )}
+                                        {editing === m.id && <MemberCard member={m} onDone={() => setEditing(null)} />}
                                     </div>
                                     <Badge tone={m.role === 'leader' ? 'sender' : 'neutral'}>{roles[m.role]}</Badge>
                                     {m.trained ? (
@@ -308,6 +373,7 @@ export default function Team({
                         </label>
                     </Card>
                 )}
+                {canEdit && <GoogleCard google={google} teamName={team.name} />}
                 <LeadSharingCard sharing={sharing} canManage={canManage} />
                 {canEdit && (
                     <Card id="quick-replies" className="mt-6 max-w-5xl space-y-3 p-6">
@@ -419,6 +485,138 @@ function LeadSharingCard({ sharing, canManage }: { sharing: { mode: string; minu
                 <Button onClick={() => form.post('/app/team/sharing', { preserveScroll: true })} loading={form.processing}>
                     Save
                 </Button>
+            )}
+        </Card>
+    );
+}
+
+/** One member's card in "Meet the team" on the public profile: title, short bio, photo, and whether to show it. */
+function MemberCard({ member, onDone }: { member: Member; onDone: () => void }) {
+    const f = useForm<{ title: string; bio: string; on_profile: boolean; photo: File | null; remove_photo: boolean }>({
+        title: member.title ?? '',
+        bio: member.bio ?? '',
+        on_profile: member.onProfile ?? true,
+        photo: null,
+        remove_photo: false,
+    });
+    return (
+        <div className="mt-2 space-y-2 rounded-lg border border-line p-3">
+            <Field label="Title" hint="e.g. Buyer’s agent, Listing specialist" error={f.errors.title}>
+                <Input value={f.data.title} maxLength={80} onChange={(e) => f.setData('title', e.target.value)} />
+            </Field>
+            <Field label="Short bio" error={f.errors.bio}>
+                <Textarea rows={3} maxLength={600} value={f.data.bio} onChange={(e) => f.setData('bio', e.target.value)} />
+            </Field>
+            <Field label="Photo" hint="Square, JPG, PNG or WebP, up to 2 MB." error={f.errors.photo}>
+                <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => f.setData('photo', e.target.files?.[0] ?? null)} />
+            </Field>
+            {member.photo && (
+                <label className="flex items-center gap-2 text-xs">
+                    <input type="checkbox" checked={f.data.remove_photo} onChange={(e) => f.setData('remove_photo', e.target.checked)} /> Remove the
+                    photo
+                </label>
+            )}
+            <label className="flex items-center gap-2 text-xs">
+                <input type="checkbox" checked={f.data.on_profile} onChange={(e) => f.setData('on_profile', e.target.checked)} /> Show in “Meet the
+                team” on our public profile
+            </label>
+            <Button
+                size="sm"
+                loading={f.processing}
+                onClick={() => f.post(`/app/team/members/${member.id}/profile`, { forceFormData: true, preserveScroll: true, onSuccess: onDone })}
+            >
+                Save card
+            </Button>
+        </div>
+    );
+}
+
+type Place = { id: string; name: string; address: string };
+
+/** Link the team's Google Business Profile so its rating and recent reviews show on the public profile. */
+function GoogleCard({ google, teamName }: { google: NonNullable<Props['google']>; teamName: string }) {
+    const [q, setQ] = useState(teamName);
+    const [places, setPlaces] = useState<Place[] | null>(null);
+    const [busy, setBusy] = useState(false);
+    const [manual, setManual] = useState(google.placeId ?? '');
+    const save = (placeId: string | null) => router.post('/app/team', { name: teamName, google_place_id: placeId }, { preserveScroll: true });
+    const search = async () => {
+        setBusy(true);
+        try {
+            const token = decodeURIComponent(document.cookie.match(/XSRF-TOKEN=([^;]+)/)?.[1] ?? '');
+            const r = await fetch('/app/team/google/search', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-XSRF-TOKEN': token },
+                body: JSON.stringify({ q }),
+            });
+            setPlaces(r.ok ? ((await r.json()) as { places: Place[] }).places : []);
+        } finally {
+            setBusy(false);
+        }
+    };
+    return (
+        <Card id="google" className="mt-6 max-w-5xl space-y-3 p-6">
+            <h2 className="font-semibold">Google reviews</h2>
+            <p className="text-sm text-muted">
+                Link your Google Business Profile and your Google rating and recent reviews show on your public profile (refreshed daily), with a link
+                to all your reviews on Google.
+            </p>
+            {google.placeId ? (
+                <div className="flex flex-wrap items-center gap-3 rounded-lg border border-line p-3 text-sm">
+                    <Star className="size-4 text-warning" aria-hidden />
+                    <span className="flex-1">
+                        Linked
+                        {google.rating ? ` · ${google.rating} ★ from ${google.count} Google reviews` : ''}
+                        {google.url && (
+                            <>
+                                {' · '}
+                                <a href={google.url} target="_blank" rel="noopener noreferrer" className="font-medium text-primary">
+                                    See on Google
+                                </a>
+                            </>
+                        )}
+                    </span>
+                    <Button variant="ghost" size="sm" onClick={() => save(null)}>
+                        Unlink
+                    </Button>
+                </div>
+            ) : null}
+            {google.ready ? (
+                <div className="space-y-2">
+                    <div className="flex gap-2">
+                        <Input
+                            aria-label="Business name and town"
+                            value={q}
+                            onChange={(e) => setQ(e.target.value)}
+                            placeholder="Business name and town"
+                        />
+                        <Button variant="secondary" loading={busy} onClick={search}>
+                            <Search /> Find
+                        </Button>
+                    </div>
+                    {places && places.length === 0 && (
+                        <p className="text-sm text-muted">Nothing found. Try your business name exactly as on Google, plus your town.</p>
+                    )}
+                    {places?.map((p) => (
+                        <div key={p.id} className="flex items-center gap-3 rounded-lg border border-line p-3 text-sm">
+                            <span className="flex-1">
+                                <span className="font-medium">{p.name}</span> <span className="text-muted">· {p.address}</span>
+                            </span>
+                            <Button size="sm" onClick={() => save(p.id)}>
+                                This is us
+                            </Button>
+                        </div>
+                    ))}
+                </div>
+            ) : (
+                <div className="flex flex-wrap items-end gap-2">
+                    <Field label="Google Place ID" hint="Find it with Google’s Place ID Finder (search “Place ID finder”), then paste it here.">
+                        <Input value={manual} onChange={(e) => setManual(e.target.value)} placeholder="ChIJ…" />
+                    </Field>
+                    <Button variant="secondary" onClick={() => save(manual.trim() || null)}>
+                        Save
+                    </Button>
+                </div>
             )}
         </Card>
     );

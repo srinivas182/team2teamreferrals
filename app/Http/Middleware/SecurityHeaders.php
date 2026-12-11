@@ -23,19 +23,20 @@ final class SecurityHeaders
         $dev = app()->environment('local') ? ' http://localhost:5173 ws://localhost:5173 http://127.0.0.1:5173 ws://127.0.0.1:5173' : '';
         // Stripe's secure card form loads only on the billing pages (and the partner account), keeping the rest of the site's policy tight.
         $stripe = $request->is('app/billing*', 'app/company/billing*', 'partner-portal*');
-        $csp = implode('; ', array_filter([
+        $csp = implode('; ', [
             "default-src 'self'",
             "script-src 'self' 'nonce-{$nonce}'".($stripe ? ' https://js.stripe.com' : '').$dev,
             "style-src 'self' 'unsafe-inline'".$dev,
             "img-src 'self' data: blob:".($stripe ? ' https://*.stripe.com' : ''),
             "font-src 'self' data:",
             "connect-src 'self'".($stripe ? ' https://api.stripe.com' : '').$dev,
-            $stripe ? 'frame-src https://js.stripe.com https://hooks.stripe.com' : null,
+            // Team intro videos (YouTube's privacy mode, Vimeo, Loom) play on public profiles; Stripe's card form only on billing pages.
+            'frame-src https://www.youtube-nocookie.com https://player.vimeo.com https://www.loom.com'.($stripe ? ' https://js.stripe.com https://hooks.stripe.com' : ''),
             "frame-ancestors 'none'",
             "base-uri 'self'",
             "form-action 'self'",
             "object-src 'none'",
-        ]));
+        ]);
 
         $headers = [
             'Content-Security-Policy' => $csp,
