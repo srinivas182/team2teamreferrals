@@ -371,7 +371,8 @@ it('uses the standard test agreement only while the network has it on, and a bro
     expect(BrokerageForms::forTeamIn($this->receiver, $this->g->fresh())->file_name)->toBe('bayou.pdf');
     // Testing off again: a team without a form is back to notify-and-save.
     DB::table('brokerage_forms')->where('source', '!=', 'platform')->delete();
-    $this->g->forceFill(['rules' => [...$this->g->fresh()->rules, 'standard_agreement' => false]])->save();
+    $g = $this->g->fresh();
+    $g->forceFill(['rules' => [...$g->rules, 'standard_agreement' => false]])->save();
     expect(BrokerageForms::forTeamIn($this->receiver, $this->g->fresh()))->toBeNull();
 });
 
