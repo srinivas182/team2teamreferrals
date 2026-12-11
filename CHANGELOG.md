@@ -4,6 +4,10 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 
 ## [Unreleased]
 
+### Only live networks can be claimed; a button for the launch reset
+1. **Join new groups** (`/app/groups`) now lists only networks staff have switched live; draft networks no longer show.
+2. **Actions → Server task:** run the launch reset from GitHub without SSH. "launch-reset-preview" shows what would be cleared; "launch-reset" backs up the database on the server first, then clears all member, team, referral, billing and demo data (staff accounts, industries, networks, places, pages and settings stay). It only runs when the site's domain is typed in "confirm".
+
 ### The fee now starts after a city's first closed referral (all networks, real estate included)
 1. **Default everywhere:** a city's Platform Usage Fee starts on the 1st of the month after its first closed referral (and never in its free days). From then on it is the same flat monthly amount, billed on the 1st, however many deals close. Admins can still switch a network to "first accepted lead".
 2. **Existing cities:** a city whose fee started on an accepted lead but that hasn't closed a referral yet goes back to free until it does; a city that already closed one keeps (or gets) a start date. Invoices already issued stay.

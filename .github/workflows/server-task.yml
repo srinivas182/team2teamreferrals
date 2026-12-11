@@ -1,0 +1,68 @@
+# One-off server tasks run by hand (Actions → Server task → Run workflow), so nobody needs to SSH in.
+#
+#   launch-reset-preview  shows what the launch reset would clear; changes nothing
+#   launch-reset          backs up the database on the server, then clears all member, team, referral, billing and
+#                         demo data (staff accounts, industries, networks, places, pages and settings stay).
+#                         Type the site's domain in "confirm"; anything else stops it.
+#
+# Uses the same environment secrets as the deploy (SSH_PRIVATE_KEY, SSH_KNOWN_HOSTS) and server variables.
+name: Server task
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Which server
+        type: choice
+        options: [production, staging]
+        default: production
+      task:
+        description: What to run
+        type: choice
+        options: [launch-reset-preview, launch-reset]
+        default: launch-reset-preview
+      confirm:
+        description: For launch-reset, type the site's domain (e.g. teamtoteamreferrals.com)
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: server-task-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  task:
+    name: ${{ inputs.task }} on ${{ inputs.environment }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: ${{ inputs.environment }}
+    env:
+      HOST: ${{ inputs.environment == 'production' && (vars.PRODUCTION_SSH_USER || 'deploy') || (vars.STAGING_SSH_USER || 'deploy') }}@${{ inputs.environment == 'production' && vars.PRODUCTION_HOST || vars.STAGING_HOST }}
+      PORT: ${{ inputs.environment == 'production' && (vars.PRODUCTION_SSH_PORT || '22') || (vars.STAGING_SSH_PORT || '22') }}
+    steps:
+      - name: SSH access
+        env:
+          KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          KNOWN: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          [ -n "$KEY" ] && [ -n "$KNOWN" ] || { echo "::error::The SSH secrets are missing for this environment."; exit 1; }
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts
+          printf 'Host *\n  Port %s\n  ServerAliveInterval 30\n  ConnectTimeout 20\n' "$PORT" > ~/.ssh/config
+          ssh "$HOST" true
+      - name: Preview the launch reset
+        if: inputs.task == 'launch-reset-preview'
+        run: ssh "$HOST" /srv/t2t/bin/reset-for-launch.sh
+      - name: Launch reset (database backup first)
+        if: inputs.task == 'launch-reset'
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          [ -n "$CONFIRM" ] || { echo "::error::Type the site's domain in 'confirm'."; exit 1; }
+          # The script backs up the database, then asks for the domain; a wrong one stops it with nothing changed.
+          printf '%s\n' "$CONFIRM" | ssh "$HOST" /srv/t2t/bin/reset-for-launch.sh --go
