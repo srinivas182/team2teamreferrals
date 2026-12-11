@@ -20,6 +20,7 @@ type Pricing = {
     free_days: number;
     extension_days: number;
     fee_start: 'accepted' | 'closed';
+    billing?: 'advance' | 'arrears';
     quiet_free: boolean;
     annual_months_free: number;
     discounts: Record<string, number>;
@@ -302,6 +303,16 @@ export default function GroupShow({
                             <Select value={p.fee_start} onChange={(e) => setP('fee_start', e.target.value)} className="max-w-72">
                                 <option value="closed">First closed referral</option>
                                 <option value="accepted">First accepted lead</option>
+                            </Select>
+                        </Field>
+                        <Field
+                            label="Billed on the 1st for"
+                            hint="The month ahead (the default): paused days and free quiet months are credited on the next invoice. Or the month just ended."
+                            error={errs(pricing, 'billing')}
+                        >
+                            <Select value={p.billing ?? 'advance'} onChange={(e) => setP('billing', e.target.value)} className="max-w-72">
+                                <option value="advance">The month ahead (in advance)</option>
+                                <option value="arrears">The month just ended</option>
                             </Select>
                         </Field>
                         <label className="flex items-start gap-2 text-sm">

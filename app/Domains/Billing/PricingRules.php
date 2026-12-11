@@ -57,7 +57,7 @@ final class PricingRules
             }
             if ($pct > 0) {
                 $sum = array_sum(array_column($groupLines, 'amount_cents'));
-                $lines[] = ['type' => 'discount', 'description' => "Multi-city discount: {$pct}% for {$held} seats in ".DB::table('groups')->where('id', $groupId)->value('name'), 'amount_cents' => -(int) round($sum * $pct / 100), 'free_reason' => null];
+                $lines[] = ['type' => 'discount', 'group_id' => $groupId, 'description' => "Multi-city discount: {$pct}% for {$held} seats in ".DB::table('groups')->where('id', $groupId)->value('name'), 'amount_cents' => -(int) round($sum * $pct / 100), 'free_reason' => null];
             }
         }
         // A coupon, for its remaining months.

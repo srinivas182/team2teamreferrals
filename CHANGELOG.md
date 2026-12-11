@@ -4,6 +4,13 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 
 ## [Unreleased]
 
+### The Platform Usage Fee is billed in advance
+1. **On the 1st, for the month ahead** (by the day for a part month), instead of for the month just ended. Every network switches; admins can set a network back to "the month just ended" (Admin → network → Pricing).
+2. **Credits, not surprises:** days a team was paused for sending too few referrals, or a free quiet month where the network offers it, are credited on the next invoice, after any multi-city discount.
+3. **No day billed twice or missed:** a seat remembers the last day it's paid for. The first run after a network switches bills the month just ended and the month ahead together.
+4. Premium, API plan and private networks are still billed for the month just ended.
+5. **Wording:** the fee rule, claim card, billing page, fee status, help article and Terms say "billed on the 1st for the month ahead". The published Terms also now say the fee starts after the first closed referral (they still said first accepted referral); only an unedited Terms page is changed, as a new version that can be rolled back.
+
 ### Routing rules for incoming referrals
 1. **By city:** a team with more than one city can send referrals for chosen cities to one member first.
 2. **By type:** send referrals with a chosen answer on the referral form (for example buying or selling) to one member first.

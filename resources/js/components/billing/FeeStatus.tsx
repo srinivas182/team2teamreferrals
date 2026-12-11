@@ -43,10 +43,10 @@ export function feeMessage(s: FeeSeat): { title: string; detail: string; free: b
                       ? '$0 until your first lead'
                       : '$0 until your first closed referral',
                 detail: s.extended
-                    ? `More free days, until ${s.freeUntil}. After that it stays free until ${first} here. Then a flat ${money(s.fee)} a month, billed on the 1st.`
+                    ? `More free days, until ${s.freeUntil}. After that it stays free until ${first} here. Then a flat ${money(s.fee)} a month, billed on the 1st for the month ahead.`
                     : s.freeUntil
-                      ? `Free until at least ${s.freeUntil}, and after that until ${first} here. Then a flat ${money(s.fee)} a month, billed on the 1st.`
-                      : `You pay nothing until ${first} here. Then a flat ${money(s.fee)} a month, billed on the 1st.`,
+                      ? `Free until at least ${s.freeUntil}, and after that until ${first} here. Then a flat ${money(s.fee)} a month, billed on the 1st for the month ahead.`
+                      : `You pay nothing until ${first} here. Then a flat ${money(s.fee)} a month, billed on the 1st for the month ahead.`,
                 free: true,
             };
         }
@@ -56,13 +56,17 @@ export function feeMessage(s: FeeSeat): { title: string; detail: string; free: b
                 detail:
                     s.start === 'accepted'
                         ? `You got your first lead here on ${s.leadOn}. Nothing to pay until then.`
-                        : `Your first closed referral here was on ${s.leadOn}. Nothing to pay until then; after that a flat ${money(s.fee)} a month, billed on the 1st.`,
+                        : `Your first closed referral here was on ${s.leadOn}. Nothing to pay until then; after that a flat ${money(s.fee)} a month, billed on the 1st for the month ahead.`,
                 free: true,
             };
         case 'annual':
             return { title: 'Yearly plan', detail: 'Your Platform Usage Fee is paid for the year.', free: false };
         default:
-            return { title: `${money(s.fee)} a month`, detail: `Since ${s.startsOn}, a flat amount billed on the 1st of each month.`, free: false };
+            return {
+                title: `${money(s.fee)} a month`,
+                detail: `Since ${s.startsOn}, a flat amount billed on the 1st of each month for the month ahead.`,
+                free: false,
+            };
     }
 }
 

@@ -15,6 +15,7 @@ export type ClaimBilling = {
     extensionDays: number;
     start?: 'accepted' | 'closed';
     quietFree?: boolean;
+    advance?: boolean;
 };
 
 /**
@@ -35,8 +36,12 @@ export function ClaimCard({ billing }: { billing: ClaimBilling }) {
                         `No ${billing.start === 'accepted' ? 'lead' : 'closed referral'} in your free days? You get ${days(billing.extensionDays)} more.`,
                     ]
                   : []),
-              `Then ${money(billing.price)} a month per ${billing.unit}${billing.founding < billing.price ? ` (founding members ${money(billing.founding)}, locked)` : ''}. A flat fee billed on the 1st, the same however many deals you close, never a share of your commission.`,
-              ...(billing.quietFree ? [`Any month with no accepted referral in your ${billing.unit} is free.`] : []),
+              `Then ${money(billing.price)} a month per ${billing.unit}${billing.founding < billing.price ? ` (founding members ${money(billing.founding)}, locked)` : ''}. A flat fee billed on the 1st${billing.advance === false ? '' : ' for the month ahead'}, the same however many deals you close, never a share of your commission.`,
+              ...(billing.quietFree
+                  ? [
+                        `Any month with no accepted referral in your ${billing.unit} is free${billing.advance === false ? '' : ' (credited on your next invoice)'}.`,
+                    ]
+                  : []),
           ]
         : ['Free to join. No card needed.', 'This network has no Platform Usage Fee.'];
     return (

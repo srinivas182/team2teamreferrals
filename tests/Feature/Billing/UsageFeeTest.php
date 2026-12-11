@@ -34,7 +34,8 @@ beforeEach(function () {
     $this->travelTo('2027-03-01 08:00:00');
     $this->g = Group::where('slug', 'solar-installers-network')->firstOrFail();
     // These tests describe a network whose fee starts on the first accepted lead (the closed-referral default is tested below).
-    $this->g->forceFill(['pricing' => [...$this->g->pricing, 'fee_start' => 'accepted']])->save();
+    // These tests are about when the fee starts; billing for the month just ended keeps their amounts simple (billing in advance is tested in InvoicingTest).
+    $this->g->forceFill(['pricing' => [...$this->g->pricing, 'fee_start' => 'accepted', 'billing' => 'arrears']])->save();
     $this->cities = City::where('is_enabled', true)->orderBy('id')->get(); // 1 Hurricane, 2 Austin, 3 Houston
     $this->team = tap(Team::forLeader(User::factory()->create()))->update(['name' => 'Hurricane Sun']);
     $this->other = tap(Team::forLeader(User::factory()->create()))->update(['name' => 'Austin Solar']);
@@ -121,7 +122,7 @@ it('lets a super admin set the fee, founding price, free days and small-group nu
     $values = ['usage_fee' => true, 'seat_price' => 97, 'founding_price' => 79, 'free_days' => 30, 'extension_days' => 15, 'annual_months_free' => 2, 'discounts' => ['2' => 0, '5' => 0, '20' => 0]];
     $this->actingAs($admin)->put('/admin/groups/solar-installers-network/pricing', ['when' => 'now', 'values' => [...$values, 'founding_price' => 120]])->assertSessionHasErrors('founding_price');
     $this->put('/admin/groups/solar-installers-network/pricing', ['when' => 'now', 'values' => $values])->assertSessionHas('status', 'group-saved');
-    expect(UsageFee::settings($this->g->fresh()))->toBe(['on' => true, 'fee' => 97, 'founding' => 79, 'free_days' => 30, 'extension_days' => 15, 'start' => 'accepted', 'quiet_free' => true, 'licensed' => false])
+    expect(UsageFee::settings($this->g->fresh()))->toBe(['on' => true, 'fee' => 97, 'founding' => 79, 'free_days' => 30, 'extension_days' => 15, 'start' => 'accepted', 'quiet_free' => true, 'licensed' => false, 'advance' => false])
         ->and(UsageFee::text($this->g->fresh()))->toBe('Free to join, no card needed. Your first 30 days are free, and you pay nothing until you accept your first lead in your city. No lead in that time? You get 15 more free days. After that the Platform Usage Fee is a flat $97 a month per city, billed on the 1st: the same however many deals you close, and never a share of any commission or referral fee. Any month with no accepted referral in your city is free.');
     $this->get('/admin/groups/solar-installers-network')->assertInertia(fn ($p) => $p->where('group.pricing.seat_price', 97)->where('group.pricing.usage_fee', true)->missing('group.pricing.trial_months'));
     // A new team in the group gets the group's free days.
@@ -134,7 +135,7 @@ it('lets a super admin set the fee, founding price, free days and small-group nu
 
 it('reads an older monthly trial as 30 days a month, and starts the fee after the first closed referral by default', function () {
     $this->g->forceFill(['pricing' => ['seat_price' => 25, 'trial_months' => 2]])->save();
-    expect(UsageFee::settings($this->g->fresh()))->toBe(['on' => true, 'fee' => 25, 'founding' => 149, 'free_days' => 60, 'extension_days' => 30, 'start' => 'closed', 'quiet_free' => true, 'licensed' => false]);
+    expect(UsageFee::settings($this->g->fresh()))->toBe(['on' => true, 'fee' => 25, 'founding' => 149, 'free_days' => 60, 'extension_days' => 30, 'start' => 'closed', 'quiet_free' => true, 'licensed' => false, 'advance' => true]);
 });
 
 it('shows each city’s fee status on the dashboard and the Billing page', function () {
