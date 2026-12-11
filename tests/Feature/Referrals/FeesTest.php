@@ -162,3 +162,55 @@ it('never creates fees in restricted industries', function () {
     expect(DB::table('referral_fees')->count())->toBe(0);
     $this->actingAs($a->leader)->get("/app/referrals/{$r->ulid}")->assertInertia(fn ($p) => $p->where('fee', null));
 });
+
+it('asks the referring team for its W-9 ahead of time, keeps the TIN encrypted, and shows it only to the paying side', function () {
+    [$r, $a, $b, $g] = deal($this, 'solar-installers-network');
+    $this->actingAs($this->owner)->post('/app/group/solar-installers-network/fee', ['type' => 'percent', 'value' => 30, 'due_days' => 10]);
+    // Accepting a referral with a fee asks the referring team for its W-9 in advance.
+    app(Referrals::class)->accept($r->fresh(), $b->leader);
+    Notification::assertSentTo($a->leader, InAppNotification::class, fn ($n) => str_contains($n->title, 'W-9') && str_contains((string) $n->url, '/app/tax-form'));
+    $this->actingAs($a->leader)->get('/app/tax-form')->assertOk()->assertInertia(fn ($p) => $p->component('app/TaxForm')->where('teamForm', null)->where('brokerage', null)->where('canAct', true));
+    // Fill in: validation, then a signed substitute W-9.
+    $w9 = ['legal_name' => 'Sender Co LLC', 'tax_class' => 'llc_s', 'tin_type' => 'ein', 'tin' => '12-3456789', 'address' => '1 Main St', 'city' => 'Austin', 'state' => 'TX', 'zip' => '78701', 'signed_name' => 'Jordan Hale'];
+    $this->post('/app/tax-form', [...$w9, 'tin' => '12-34'])->assertSessionHasErrors(['tin', 'certify']);
+    $this->post('/app/tax-form', [...$w9, 'certify' => true])->assertSessionHas('status', 'w9-saved');
+    $row = DB::table('tax_forms')->first();
+    expect($row->owner_type)->toBe('team')->and((int) $row->owner_id)->toBe($a->id)->and($row->tin)->not->toContain('3456789')->and($row->tin_last4)->toBe('6789')
+        ->and(Illuminate\Support\Facades\Crypt::decryptString($row->tin))->toBe('123456789')
+        ->and(Storage::disk('private')->get($row->file_path))->not->toStartWith('%PDF');
+    $this->get('/app/tax-form')->assertInertia(fn ($p) => $p->where('teamForm.tin', '**-***6789')->where('teamForm.legalName', 'Sender Co LLC'));
+    expect($this->get("/app/tax-forms/{$row->id}.pdf")->assertOk()->headers->get('Content-Type'))->toBe('application/pdf');
+    // The paying team sees it once a fee exists; anyone else gets nothing.
+    $this->post('/logout');
+    $this->actingAs($b->leader)->get("/app/tax-forms/{$row->id}.pdf")->assertNotFound();
+    closeWon($r, $b, $a);
+    $fee = DB::table('referral_fees')->first();
+    $this->get('/app/earnings')->assertInertia(fn ($p) => $p->where('fees.0.w9', (int) $row->id));
+    $this->get("/app/tax-forms/{$row->id}.pdf")->assertOk();
+    expect(DB::table('activity_log')->where('event', 'w9-opened')->count())->toBe(2);
+    $this->post('/logout');
+    $this->actingAs(User::factory()->create())->get("/app/tax-forms/{$row->id}.pdf")->assertNotFound();
+    // A new W-9 replaces the old one.
+    $this->post('/logout');
+    $this->actingAs($a->leader)->post('/app/tax-form/team/upload', ['legal_name' => 'Sender Co LLC', 'file' => pdfFile('w9.pdf')])->assertSessionHas('status', 'w9-saved');
+    expect(DB::table('tax_forms')->where('status', 'active')->count())->toBe(1)->and(DB::table('tax_forms')->where('status', 'active')->value('source'))->toBe('upload');
+    // Year end: the payer gets a summary by payee, the payee what it was paid; each once.
+    $this->post('/logout');
+    $this->actingAs($b->leader)->post("/app/earnings/{$fee->id}/paid", ['reference' => 'ACH 1']);
+    $year = (int) now()->year;
+    $this->travelTo(($year + 1).'-01-05 10:05:00');
+    Notification::fake();
+    Artisan::call('t2t:brokers:tick');
+    Artisan::call('t2t:brokers:tick');
+    Notification::assertSentToTimes($b->leader, InAppNotification::class, 1);
+    Notification::assertSentTo($b->leader, InAppNotification::class, fn ($n) => str_contains($n->title, "Your {$year} referral fees paid") && str_contains($n->body, 'Sender Co: $1,500.00, W-9 on file.') && str_contains($n->body, '1099-NEC'));
+    Notification::assertSentTo($a->leader, InAppNotification::class, fn ($n) => str_contains($n->title, "Your {$year} referral fees received: \$1,500.00"));
+    $this->actingAs($b->leader)->get('/app/earnings')->assertInertia(fn ($p) => $p->where('paidYears', [$year]));
+    $csv = $this->get("/app/earnings/paid-{$year}.csv")->assertOk()->getContent();
+    expect($csv)->toContain('"Sender Co",Team,"Sender Co LLC",,,1,1500.00,No')->not->toContain('123456789');
+});
+
+it('uses the 2026 1099 threshold of $2,000', function () {
+    expect(App\Domains\Referrals\Tax\TaxForms::thresholdCents(2025))->toBe(60000)->and(App\Domains\Referrals\Tax\TaxForms::thresholdCents(2026))->toBe(200000)
+        ->and(App\Domains\Referrals\Tax\TaxForms::thresholdNote(2026))->toContain('$2,000');
+});

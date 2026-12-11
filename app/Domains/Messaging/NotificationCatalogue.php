@@ -35,6 +35,8 @@ final class NotificationCatalogue
             'title' => '{team} declined {client}', 'body' => '{team} declined the {referral_term}. It has moved to the backup {pro} in {city}.', 'sms' => ''],
         'referral.agreement' => ['group' => 'Referrals', 'label' => 'Referral agreements', 'description' => 'When an agreement is ready to sign and when both sides have signed.', 'channels' => ['mail', 'database', 'push'], 'urgent' => false, 'locked' => false,
             'title' => '{headline}', 'body' => '{body}', 'sms' => ''],
+        'referral.tax' => ['group' => 'Referrals', 'label' => 'Tax forms (W-9)', 'description' => 'When you need a W-9 on file to be paid a referral fee, and your year-end fee summary.', 'channels' => ['mail', 'database', 'push'], 'urgent' => false, 'locked' => false,
+            'title' => '{headline}', 'body' => '{body}', 'sms' => ''],
         'referral.message' => ['group' => 'Referrals', 'label' => 'Messages on a referral', 'description' => 'When the other team sends you a message about a referral.', 'channels' => ['mail', 'database', 'push'], 'urgent' => false, 'locked' => false,
             'title' => '{headline}', 'body' => '{body}', 'sms' => ''],
         'referral.nurture' => ['group' => 'Referrals', 'label' => 'Future lead check-ins', 'description' => 'A monthly prompt for each long-term lead you’re nurturing.', 'channels' => ['mail', 'database', 'push'], 'urgent' => false, 'locked' => false,

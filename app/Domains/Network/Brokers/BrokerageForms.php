@@ -9,6 +9,7 @@ use App\Domains\Messaging\Notifier;
 use App\Domains\Network\Groups\Models\Group;
 use App\Domains\Network\Locations\Models\City;
 use App\Domains\Network\Seats\Models\Team;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -44,6 +45,40 @@ final class BrokerageForms
         $b = Brokerages::forTeam($team);
 
         return $b !== null ? self::current((int) $b->id) : null;
+    }
+
+    /**
+     * The form referrals into this team are signed on in this network: its brokerage's, or, while the network is
+     * testing with the standard agreement switched on (group rule `standard_agreement`), the platform's standard
+     * test agreement. A brokerage's own form always wins.
+     */
+    public static function forTeamIn(Team $team, Group $group): ?stdClass
+    {
+        return self::forTeam($team) ?? (self::standardOn($group) ? self::standard() : null);
+    }
+
+    public static function standardOn(Group $group): bool
+    {
+        return (bool) ($group->rules['standard_agreement'] ?? false);
+    }
+
+    public const STANDARD_EMAIL = 'standard-agreement@teamtoteamreferrals.invalid';
+
+    /** The platform's standard test agreement: a PDF made once and kept as its own brokerage's form. */
+    public static function standard(): stdClass
+    {
+        $id = DB::table('brokerages')->where('broker_email', self::STANDARD_EMAIL)->value('id');
+        if ($id === null) {
+            $id = DB::table('brokerages')->insertGetId(['name' => 'Team to Team standard referral agreement (testing)', 'broker_name' => 'Team to Team Referrals',
+                'broker_email' => self::STANDARD_EMAIL, 'broker_license' => null, 'license_state' => null, 'created_at' => now(), 'updated_at' => now()]);
+        }
+        $form = self::current((int) $id);
+        if ($form !== null) {
+            return $form;
+        }
+        $pdf = Pdf::loadView('pdf.standard-agreement', ['date' => now()->toFormattedDateString()])->setPaper('letter')->output();
+
+        return app(self::class)->storeBytes((int) $id, $pdf, 'Standard referral agreement (testing).pdf', 'platform', null);
     }
 
     /** @return list<string> */

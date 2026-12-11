@@ -248,7 +248,7 @@ it('lets no member see or change another team’s records through any member rou
     $shared = ['app/events/{event}', 'app/events/{event}.ics', 'app/events/{event}/qr.svg', 'app/groups/{group}/apply', 'app/training/{industry}', 'app/training/{industry}/refresher',
         'app/dashboard/kpi/{kpi}', 'app/dashboard/kpi/{kpi}/export.csv', 'app/owner/{page?}', 'app/calendar/{provider}/callback', 'app/tours/{tour}/done', 'app/partners/{slug}/share',
         // These act only on the caller's own records: their training progress, their own yearly statement and their own billing.
-        'app/training/{industry}/lessons/{index}', 'app/training/{industry}/quiz', 'app/training/{industry}/certificate.pdf', 'app/earnings/{year}.pdf',
+        'app/training/{industry}/lessons/{index}', 'app/training/{industry}/quiz', 'app/training/{industry}/certificate.pdf', 'app/earnings/{year}.pdf', 'app/earnings/paid-{year}.csv',
         'app/billing/{type}/setup-intent', 'app/billing/{type}/card', 'app/billing/{type}/coupon'];
 
     $leaks = [];

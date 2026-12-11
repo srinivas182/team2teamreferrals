@@ -4,6 +4,16 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 
 ## [Unreleased]
 
+### W-9s for referral fees, year-end summaries, a yearly form check, and a test agreement
+1. **Who gives the W-9:** in real estate the referring brokerage (fees go brokerage to brokerage: its EIN, or the owner's SSN for a sole proprietor); in other industries the referring team (its EIN, or the owner's SSN).
+2. **Easy to give:** **More → Tax form (W-9)** for team owners, and a **W-9** tab in the broker office. Fill in a substitute W-9 here (signed electronically under the IRS certification) or upload a signed PDF. In real estate a team owner can upload the brokerage's W-9 too.
+3. **Kept safe:** the TIN and the PDF are encrypted; screens show only the last 4 digits. Only the owner and the teams or brokers who pay it fees can open it, and every opening is logged.
+4. **Asked well in advance:** when a referral that carries a fee is accepted, the referring team (and in real estate its broker, by email) is asked to add the W-9. It's asked again when the fee falls due, at most once a week, and never once a W-9 is on file. Earnings shows a reminder until it's there.
+5. **Paying side:** Earnings and the broker office show each payee's W-9 (or "No W-9 yet") beside fees to pay.
+6. **Year-end summary (from 5 January):** each paying team gets last year's fees by payee, with W-9 status and whether the 1099-NEC threshold was reached ($2,000 for 2026 payments; $600 before); real estate brokers get it by email. Payees get what they were paid. A CSV by payee is on Earnings for the accountant. Team to Team doesn't pay fees or file 1099s.
+7. **Yearly referral form check (from 2 January):** real estate team owners and their brokers are asked whether their brokerage's referral agreement is still current, and to upload an updated one if it changed. Referrals already signed keep their version.
+8. **Testing switch (admin → network → Rules, real estate):** "Use the standard referral agreement" lets referrals go to a team whose brokerage hasn't uploaded a form, signed on a clearly labelled standard test agreement. A brokerage's own form always wins. Turn it off after testing; referrals to teams without a form are then saved until the form is uploaded, as before.
+
 ### Only live networks can be claimed; a button for the launch reset
 1. **Join new groups** (`/app/groups`) now lists only networks staff have switched live; draft networks no longer show.
 2. **Actions → Server task:** run the launch reset from GitHub without SSH. "launch-reset-preview" shows what would be cleared; "launch-reset" backs up the database on the server first, then clears all member, team, referral, billing and demo data (staff accounts, industries, networks, places, pages and settings stay). It only runs when the site's domain is typed in "confirm".

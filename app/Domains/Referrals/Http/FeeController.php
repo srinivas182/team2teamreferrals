@@ -36,7 +36,7 @@ final class FeeController
             'fees' => $rows->map(fn ($f) => ['id' => (int) $f->id, 'referral' => (string) $f->ulid, 'client' => (string) $f->client_name, 'incoming' => (int) $f->payee_team_id === $team->id,
                 'other' => (int) $f->payee_team_id === $team->id ? (string) $f->payer : (string) $f->payee, 'amount' => $f->amount_cents / 100,
                 'basis' => $f->basis_cents !== null ? $f->basis_cents / 100 : null, 'due' => (string) $f->due_on, 'status' => (string) $f->status,
-                'reference' => $f->paid_reference]),
+                'reference' => $f->paid_reference, 'w9' => (int) $f->payer_team_id === $team->id ? self::payeeW9((int) $f->referral_id) : null]),
             'totals' => [
                 'toPay' => $sum($rows->where('payer_team_id', $team->id)->where('status', 'due')) / 100,
                 'toReceive' => $sum($rows->where('payee_team_id', $team->id)->whereIn('status', ['due', 'paid'])) / 100,
@@ -46,9 +46,29 @@ final class FeeController
             'giveGet' => \App\Domains\Referrals\Credits::giveGet($team),
             'defaultFee' => \App\Domains\Referrals\ReferralHabits::defaultFee($team),
             'canAct' => in_array($team->roleOf($this->user($request)), ['leader', 'assistant'], true),
+            // Paid fees: their W-9 is needed. Shown until it's on file (the brokerage's in real estate).
+            'w9Missing' => $rows->contains(fn ($f) => (int) $f->payee_team_id === $team->id) && self::ownW9Missing($rows->firstWhere('payee_team_id', $team->id)),
+            'paidYears' => $rows->where('payer_team_id', $team->id)->whereNotNull('paid_at')->map(fn ($f) => (int) substr((string) $f->paid_at, 0, 4))->unique()->sortDesc()->values(),
             'status' => session('status'),
             'seo' => SeoData::private('Earnings')->toArray(),
         ]);
+    }
+
+    /** The payee's W-9 for a fee this team pays: its id, or 0 when there's none yet. */
+    private static function payeeW9(int $referralId): int
+    {
+        $ref = Referral::query()->find($referralId);
+        $p = $ref !== null ? \App\Domains\Referrals\Tax\TaxForms::payeeOf($ref) : null;
+
+        return $p === null ? 0 : (int) (\App\Domains\Referrals\Tax\TaxForms::current($p['type'], $p['id'])->id ?? 0);
+    }
+
+    private static function ownW9Missing(?stdClass $fee): bool
+    {
+        $ref = $fee !== null ? Referral::query()->find((int) $fee->referral_id) : null;
+        $p = $ref !== null ? \App\Domains\Referrals\Tax\TaxForms::payeeOf($ref) : null;
+
+        return $p !== null && \App\Domains\Referrals\Tax\TaxForms::current($p['type'], $p['id']) === null;
     }
 
     /**

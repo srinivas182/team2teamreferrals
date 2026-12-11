@@ -215,6 +215,7 @@ final class Referrals
         Events\ReferralChanged::dispatch($ref, 'status');
         $this->event($ref, 'accepted', $ref->receiver, $user);
         app(ReferralAgreements::class)->start($ref);
+        app(Tax\TaxForms::class)->ask($ref, 'accepted'); // a fee may follow: ask the referring side for its W-9 now, not at payday
         $this->notifier->send($ref->sender->leader, 'referral.accepted', ['client' => $ref->client_name, 'city' => $ref->seat->territory_name, 'team' => (string) $ref->receiver?->name], url('/app/referrals/'.$ref->ulid), $ref->group->industry, $ref->group_id);
     }
 

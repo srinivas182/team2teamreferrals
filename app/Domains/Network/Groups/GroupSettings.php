@@ -68,6 +68,7 @@ final class GroupSettings
             'offer_hours' => ['sometimes', 'integer', 'min:24', 'max:168'],
             'min_referrals' => ['sometimes', 'integer', 'min:0', 'max:50'],
             'auto_approve' => ['sometimes', 'boolean'],
+            'standard_agreement' => ['sometimes', 'boolean'],
             'training_required' => ['sometimes', 'boolean'],
             'credit_sent' => ['sometimes', 'integer', 'between:0,10'], 'credit_closed' => ['sometimes', 'integer', 'between:0,20'], 'credit_received' => ['sometimes', 'integer', 'between:-10,0'],
             'min_balance_enabled' => ['sometimes', 'boolean'], 'min_balance' => ['sometimes', 'integer', 'between:-100,0'],
@@ -79,7 +80,8 @@ final class GroupSettings
             'grace_days' => (int) ($v['grace_days'] ?? 7), 'card_grace_days' => (int) ($v['card_grace_days'] ?? 7), 'release_days' => (int) ($v['release_days'] ?? 30), 'min_referrals' => (int) ($v['min_referrals'] ?? 1), 'offer_hours' => (int) ($v['offer_hours'] ?? 72), 'auto_approve' => (bool) ($v['auto_approve'] ?? false),
             'training_required' => (bool) ($v['training_required'] ?? true), 'training_grace_days' => (int) ($v['training_grace_days'] ?? 14), 'training_since' => isset($input['training_since']) && is_string($input['training_since']) ? $input['training_since'] : null,
             'credit_sent' => (int) ($v['credit_sent'] ?? 1), 'credit_closed' => (int) ($v['credit_closed'] ?? 2), 'credit_received' => (int) ($v['credit_received'] ?? -1),
-            'min_balance_enabled' => (bool) ($v['min_balance_enabled'] ?? false), 'min_balance' => (int) ($v['min_balance'] ?? -5)];
+            'min_balance_enabled' => (bool) ($v['min_balance_enabled'] ?? false), 'min_balance' => (int) ($v['min_balance'] ?? -5),
+            'standard_agreement' => (bool) ($v['standard_agreement'] ?? false)];
     }
 
     /**
