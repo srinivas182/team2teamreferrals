@@ -42,7 +42,13 @@ it('walks new members from sign-up to first seat on the portal home', function (
 
 it('lists public networks to join and hides private ones', function () {
     Group::where('slug', 'solar-installers-network')->update(['is_private' => true]);
-    $this->actingAs(User::factory()->create())->get('/app/groups')->assertOk()->assertInertia(fn ($p) => $p->component('app/groups/Index')->has('groups', 45)->where('groups.0.price', 149)->where('groups.0.feeOn', true));
+    // Only networks staff have switched live can be claimed: a draft network isn't offered.
+    Group::query()->where('is_private', false)->orderBy('name')->limit(3)->get()->each->update(['status' => 'live']);
+    $draft = Group::query()->listed()->orderBy('name')->firstOrFail();
+    $draft->update(['status' => 'draft']);
+    $live = Group::query()->listed()->count();
+    $this->actingAs(User::factory()->create())->get('/app/groups')->assertOk()->assertInertia(fn ($p) => $p->component('app/groups/Index')->has('groups', $live)->where('groups.0.price', 149)->where('groups.0.feeOn', true)
+        ->where('groups', fn ($g) => collect($g)->doesntContain('slug', $draft->slug)));
 });
 
 it('previews the team’s public profile', function () {
