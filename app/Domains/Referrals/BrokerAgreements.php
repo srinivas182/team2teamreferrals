@@ -55,7 +55,7 @@ final class BrokerAgreements
     /** The receiving team's brokerage has no referral form yet: the sender can save the referral and ask for it. */
     public static function requireForm(Group $group, ?Team $receiver): void
     {
-        if (self::applies($group) && $receiver !== null && BrokerageForms::forTeam($receiver) === null) {
+        if (self::applies($group) && $receiver !== null && BrokerageForms::forTeamIn($receiver, $group) === null) {
             throw ValidationException::withMessages(['no_form' => "{$receiver->name}’s referral form isn’t in place yet. Notify them and we’ll save your referral."]);
         }
     }
@@ -69,7 +69,7 @@ final class BrokerAgreements
     public function preview(User $sender, Group $group, Seat $seat, Team $receiver, string $client): array
     {
         self::requireForm($group, $receiver);
-        $form = BrokerageForms::forTeam($receiver);
+        $form = BrokerageForms::forTeamIn($receiver, $group);
         assert($form !== null);
         $team = Team::of($sender) ?? Team::forLeader($sender);
         $sections = $this->sections($group, $seat, $team, $receiver, $sender, $client, (string) $form->brokerage_name, (int) $form->version, (string) $form->file_hash, null);
@@ -90,7 +90,7 @@ final class BrokerAgreements
         if (! self::applies($ref->group) || $ref->source === 'consumer' || DB::table('referral_agreements')->where('referral_id', $ref->id)->exists()) {
             return;
         }
-        $form = $ref->receiver !== null ? BrokerageForms::forTeam($ref->receiver) : null;
+        $form = $ref->receiver !== null ? BrokerageForms::forTeamIn($ref->receiver, $ref->group) : null;
         if ($form === null) {
             return;
         }
@@ -181,7 +181,7 @@ final class BrokerAgreements
         if ($a === null || ! in_array($a->status, ['agents', 'rejected', 'no_form'], true)) {
             return;
         }
-        $form = $ref->receiver !== null ? BrokerageForms::forTeam($ref->receiver) : null;
+        $form = $ref->receiver !== null ? BrokerageForms::forTeamIn($ref->receiver, $ref->group) : null;
         if ($form === null) {
             // The new team's brokerage has no form yet: the agreement waits for it, and they're asked for it.
             if ($a->status !== 'no_form') {

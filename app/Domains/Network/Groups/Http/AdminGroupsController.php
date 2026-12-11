@@ -48,6 +48,7 @@ final class AdminGroupsController
                 'pricing' => array_diff_key([...Group::defaultPricing($group->industry), ...$group->pricing], ['trial_months' => true]), 'rules' => [...Group::defaultRules(), ...$group->rules],
                 // Licensed industries: the fee always starts on the first accepted lead.
                 'feeLicensed' => \App\Domains\Billing\UsageFee::licensed($group),
+                'needsBroker' => (bool) $group->industry->needs_broker,
                 'industry' => ['slug' => $group->industry->slug, 'name' => $group->industry->name, 'tier' => $group->industry->tier->value, 'terms' => $group->industry->terms()],
             ],
             'owners' => $group->owners()->orderBy('first_name')->get()->map(fn (User $u) => ['id' => $u->ulid, 'name' => $u->name, 'email' => $u->email]),

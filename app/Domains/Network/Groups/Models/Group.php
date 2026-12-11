@@ -26,7 +26,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property bool $is_sandbox
  * @property ?string $region
  * @property ?int $parent_group_id
- * @property array{accept_hours: int, first_contact_hours: int, update_days: int, challenge_days: int, challenge_threshold: int, company_cap_pct: int, waitlist: string} $rules
+ * @property array{accept_hours: int, first_contact_hours: int, update_days: int, challenge_days: int, challenge_threshold: int, company_cap_pct: int, waitlist: string, standard_agreement?: bool} $rules
  * @property array{usage_fee?: bool, seat_price?: int, founding_price?: int, free_days?: int, trial_months?: int, extension_days?: int, fee_start?: string, quiet_free?: bool, annual_months_free?: int, discounts?: array<int|string, int>} $pricing (older groups may lack the newer keys)
  */
 final class Group extends Model
@@ -79,10 +79,10 @@ final class Group extends Model
         return $this->belongsTo(Industry::class);
     }
 
-    /** @return array{accept_hours: int, first_contact_hours: int, update_days: int, challenge_days: int, challenge_threshold: int, company_cap_pct: int, waitlist: string, grace_days: int, card_grace_days: int, release_days: int, min_referrals: int, offer_hours: int, auto_approve: bool, training_required: bool, training_grace_days: int, training_since: ?string} */
+    /** @return array{accept_hours: int, first_contact_hours: int, update_days: int, challenge_days: int, challenge_threshold: int, company_cap_pct: int, waitlist: string, grace_days: int, card_grace_days: int, release_days: int, min_referrals: int, offer_hours: int, auto_approve: bool, training_required: bool, training_grace_days: int, training_since: ?string, standard_agreement: bool} */
     public static function defaultRules(): array
     {
-        return ['accept_hours' => 24, 'first_contact_hours' => 24, 'update_days' => 7, 'challenge_days' => 60, 'challenge_threshold' => 70, 'company_cap_pct' => 25, 'waitlist' => 'trust', 'grace_days' => 7, 'card_grace_days' => 7, 'release_days' => 30, 'min_referrals' => 1, 'offer_hours' => 72, 'auto_approve' => false, 'training_required' => true, 'training_grace_days' => 14, 'training_since' => null,
+        return ['accept_hours' => 24, 'first_contact_hours' => 24, 'update_days' => 7, 'challenge_days' => 60, 'challenge_threshold' => 70, 'company_cap_pct' => 25, 'waitlist' => 'trust', 'grace_days' => 7, 'card_grace_days' => 7, 'release_days' => 30, 'min_referrals' => 1, 'offer_hours' => 72, 'auto_approve' => false, 'training_required' => true, 'training_grace_days' => 14, 'training_since' => null, 'standard_agreement' => false,
             'credit_sent' => 1, 'credit_closed' => 2, 'credit_received' => -1, 'min_balance_enabled' => false, 'min_balance' => -5];
     }
 

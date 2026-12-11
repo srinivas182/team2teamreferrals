@@ -349,3 +349,28 @@ it('sends the fee statement brokerage to brokerage, and lets the brokers mark it
         ->and(DB::table('referral_fees')->where('id', $fee->id)->value('paid_reference'))->toBe('Wire 88');
     $this->get('/broker/office')->assertInertia(fn ($p) => $p->where('earnings.receivedAll', 300000));
 });
+
+it('uses the standard test agreement only while the network has it on, and a brokerage’s own form always wins', function () {
+    DB::table('brokerage_forms')->delete();
+    $this->actingAs($this->sender->leader)->getJson("/app/send/preview?group={$this->g->slug}&city_id={$this->cities[3]->id}")->assertJsonPath('needsForm', true);
+    // Admin turns testing on.
+    $this->post('/logout');
+    $this->actingAs($this->admin)->put("/admin/groups/{$this->g->slug}/rules", ['when' => 'now', 'values' => [...$this->g->fresh()->rules, 'standard_agreement' => true]])->assertSessionHasNoErrors();
+    expect($this->g->fresh()->rules['standard_agreement'])->toBeTrue();
+    $this->post('/logout');
+    $this->actingAs($this->sender->leader)->getJson("/app/send/preview?group={$this->g->slug}&city_id={$this->cities[3]->id}")->assertJsonPath('needsForm', false);
+    $r = ($this->send)($this->cities[3]);
+    $std = BrokerageForms::standard();
+    expect(($this->ag)($r)->brokerage_form_id)->toBe($std->id)->and($std->source)->toBe('platform')
+        ->and(Storage::disk('private')->get($std->file_path))->toStartWith('%PDF');
+    // Made once.
+    expect(BrokerageForms::standard()->id)->toBe($std->id)->and(DB::table('brokerages')->where('broker_email', BrokerageForms::STANDARD_EMAIL)->count())->toBe(1);
+    // A brokerage's own form wins even with testing on.
+    $this->post('/logout');
+    $this->actingAs($this->receiver->leader)->post('/app/brokerage/form', ['form' => pdfFile('bayou.pdf')])->assertSessionHas('status', 'form-uploaded');
+    expect(BrokerageForms::forTeamIn($this->receiver, $this->g->fresh())->file_name)->toBe('bayou.pdf');
+    // Testing off again: a team without a form is back to notify-and-save.
+    DB::table('brokerage_forms')->where('source', '!=', 'platform')->delete();
+    $this->g->forceFill(['rules' => [...$this->g->fresh()->rules, 'standard_agreement' => false]])->save();
+    expect(BrokerageForms::forTeamIn($this->receiver, $this->g->fresh()))->toBeNull();
+});
