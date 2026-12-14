@@ -4,6 +4,14 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 
 ## [Unreleased]
 
+### Leaderboards: today, this week, this month, this quarter, for your team, your network and all networks
+1. **Three boards:** *My team* (each member's referrals, seen only inside the team, everyone listed), *My network* (teams in one network) and *All networks* (teams across the platform).
+2. **Periods:** today, this week, this month, this quarter and all time, in each viewer's time zone.
+3. **What counts:** accepted referrals sent, so junk referrals don't climb the board; ties go to the most closed. Medals for the top three, ▲▼ moves since last period, "You" highlighted, and how many more referrals move you up.
+4. **Where it shows:** a "Leaderboard · this week" card on every member's dashboard (their place in the team; the team's place in its network and across all networks), a "Top teams this week" card on the admin home, and the full Leaderboards page (Network menu). Network owners see their networks; staff see every network.
+5. **Opt out:** a team leader can take the team off the all-networks board; network and team boards always show.
+6. Restricted (Tier B) industries still rank service quality only, and their referrals never count on the all-networks board. The trust score moves off the board (it stays on profiles, the directory and Performance).
+
 ### The Platform Usage Fee is billed in advance
 1. **On the 1st, for the month ahead** (by the day for a part month), instead of for the month just ended. Every network switches; admins can set a network back to "the month just ended" (Admin → network → Pricing).
 2. **Credits, not surprises:** days a team was paused for sending too few referrals, or a free quiet month where the network offers it, are credited on the next invoice, after any multi-city discount.

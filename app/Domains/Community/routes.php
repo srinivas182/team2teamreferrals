@@ -8,6 +8,7 @@ Route::middleware(['web', 'noindex:always', 'auth', EnsureAccountIsActive::class
     Route::get('app/directory', [App\Domains\Community\Http\RecognitionController::class, 'directory'])->middleware('module:community')->name('directory');
     Route::get('app/badges', [App\Domains\Community\Http\RecognitionController::class, 'badges'])->middleware('module:community')->name('badges');
     Route::get('app/leaderboards', [App\Domains\Community\Http\RecognitionController::class, 'leaderboards'])->middleware('module:community')->name('leaderboards');
+    Route::post('app/leaderboards/platform', [App\Domains\Community\Http\RecognitionController::class, 'platformBoard'])->middleware('module:community')->name('leaderboards.platform');
     Route::get('app/events', [App\Domains\Community\Http\EventController::class, 'index'])->middleware('module:events')->name('events');
     Route::post('app/events/{group}', [App\Domains\Community\Http\EventController::class, 'store'])->middleware('module:events')->name('events.store');
     Route::get('app/events/{event}', [App\Domains\Community\Http\EventController::class, 'show'])->whereNumber('event')->middleware('module:events')->name('events.show');
