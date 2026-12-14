@@ -11,6 +11,7 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 4. **Where it shows:** a "Leaderboard · this week" card on every member's dashboard (their place in the team; the team's place in its network and across all networks), a "Top teams this week" card on the admin home, and the full Leaderboards page (Network menu). Network owners see their networks; staff see every network.
 5. **Opt out:** a team leader can take the team off the all-networks board; network and team boards always show.
 6. Restricted (Tier B) industries still rank service quality only, and their referrals never count on the all-networks board. The trust score moves off the board (it stays on profiles, the directory and Performance).
+7. Security: laminas/laminas-diactoros updated to 3.10.1 (advisory GHSA-j3w3-jvjp-wgcf).
 
 ### The Platform Usage Fee is billed in advance
 1. **On the 1st, for the month ahead** (by the day for a part month), instead of for the month just ended. Every network switches; admins can set a network back to "the month just ended" (Admin → network → Pricing).
