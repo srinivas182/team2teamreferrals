@@ -25,6 +25,8 @@ final class DashboardController
                 'signInsToday' => Activity::query()->where('event', 'signed-in')->whereDate('created_at', today())->count(),
                 'failedToday' => Activity::query()->where('event', 'sign-in-failed')->whereDate('created_at', today())->count(),
             ],
+            // Who's sending the most across the platform this week.
+            'leaders' => fn () => array_slice(\App\Domains\Community\Badges\Board::teams(null, 'week', (string) (request()->user()?->timezone ?: 'America/New_York'), 5), 0, 5),
             'seo' => SeoData::private('Admin')->toArray(),
         ]);
     }

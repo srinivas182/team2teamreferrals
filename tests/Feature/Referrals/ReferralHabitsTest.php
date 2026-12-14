@@ -82,7 +82,7 @@ it('shows a team what it has sent and earned, its place this month, and its refe
 
 it('shows this month’s board live, next to last month’s and all time', function () {
     ($this->deal)();
-    $this->actingAs($this->a->leader)->get('/app/leaderboards')->assertInertia(fn ($p) => $p->where('thisMonth.0.team', 'Red Rock Solar')->where('thisMonth.0.sent', 1));
+    $this->actingAs($this->a->leader)->get('/app/leaderboards?scope=network&period=month')->assertInertia(fn ($p) => $p->where('rows.0.name', 'Red Rock Solar')->where('rows.0.sent', 1));
 });
 
 it('asks every member once a month who they know, with last month’s count and their forwarding address', function () {

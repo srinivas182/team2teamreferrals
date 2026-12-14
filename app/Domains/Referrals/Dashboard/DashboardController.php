@@ -33,6 +33,7 @@ final class DashboardController
             'credits' => Credits::balance($team),
             'views' => $this->views($user, 'team'),
             'maps' => \App\Domains\Network\Directory\NetworkMap::forTeam($team),
+            'leaderboard' => app(\App\Domains\Platform\Modules\Modules::class)->enabled('community') ? \App\Domains\Community\Badges\Board::card($user, $team, (string) ($user->timezone ?: 'America/New_York')) : null,
             'status' => session('status'),
             'seo' => SeoData::private('Dashboard')->toArray(),
         ]);

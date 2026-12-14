@@ -133,10 +133,10 @@ it('recomputes nightly, keeping history, and shows the score on profiles, the di
     expect(Artisan::output())->toMatch('/30\s+2\s+\*\s+\*\s+\*\s+php artisan t2t:trust/');
     $this->actingAs($this->a->leader)->get('/t/'.$this->b->fresh()->slug)->assertInertia(fn ($p) => $p->where('record.trust.score', $score));
     $this->get('/app/directory')->assertInertia(fn ($p) => $p->where('teams', fn ($t) => collect($t)->firstWhere('name', 'Hurricane Sun')['trust'] === $score));
-    $this->get('/app/leaderboards')->assertInertia(fn ($p) => $p->where('allTime', fn ($rows) => collect($rows)->firstWhere('team', 'Hurricane Sun')['trust'] === $score));
+    // Leaderboards rank referrals sent (and service in Tier B); the trust score stays on profiles, the directory and Performance.
     $this->actingAs($this->b->leader)->get('/app/performance')->assertInertia(fn ($p) => $p->where('trust.score', $score)->where('trust.parts.response.label', 'Response speed'));
     $x = ($this->mk)('mortgage-lenders-circle', 0, 'Lakeside Lending');
-    $this->actingAs($x->leader)->get('/app/leaderboards?group=mortgage-lenders-circle')->assertInertia(fn ($p) => $p->where('allTime', fn ($rows) => collect($rows)->every(fn ($r) => ! array_key_exists('trust', (array) $r))));
+    $this->actingAs($x->leader)->get('/app/leaderboards?scope=network&group=mortgage-lenders-circle')->assertInertia(fn ($p) => $p->where('rows', fn ($rows) => collect($rows)->every(fn ($r) => ! array_key_exists('trust', (array) $r))));
 });
 
 it('lets admins preview weights without saving, then save with an audit; members can’t', function () {

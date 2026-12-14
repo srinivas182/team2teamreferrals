@@ -1,5 +1,6 @@
+import { BoardList, type BoardRow } from '@/components/leaderboard/Board';
 import { Link, usePage } from '@inertiajs/react';
-import { ArrowLeftRight, DollarSign, LifeBuoy, ScrollText, Sparkles, Store, UserCog } from 'lucide-react';
+import { ArrowLeftRight, DollarSign, LifeBuoy, ScrollText, Sparkles, Store, Trophy, UserCog } from 'lucide-react';
 import { SeoHead } from '@/components/seo/SeoHead';
 import { Card } from '@/components/ui/card';
 import { Kpi } from '@/components/ui/data';
@@ -20,7 +21,17 @@ const SHORTCUTS: [string, string, string, typeof UserCog, string][] = [
 
 type Stats = { members: number; staff: number; signInsToday: number; failedToday: number };
 
-export default function Dashboard({ stats, launch, seo }: { stats: Stats; launch: { ready: number; total: number } | null; seo: Seo }) {
+export default function Dashboard({
+    stats,
+    launch,
+    leaders = [],
+    seo,
+}: {
+    stats: Stats;
+    launch: { ready: number; total: number } | null;
+    leaders?: BoardRow[];
+    seo: Seo;
+}) {
     const can = usePage<SharedProps>().props.auth.user?.permissions ?? [];
     return (
         <AdminLayout title="Admin">
@@ -56,6 +67,18 @@ export default function Dashboard({ stats, launch, seo }: { stats: Stats; launch
                     />
                 </div>
             </div>
+            <Card className="mt-6 overflow-hidden" data-vr-live>
+                <div className="flex items-center gap-2 border-b border-line px-4 py-3">
+                    <Trophy className="size-5 text-amber-500" aria-hidden />
+                    <h2 className="flex-1 text-sm font-semibold">Top teams this week · all networks</h2>
+                    <Link href="/app/leaderboards?scope=platform&period=week" className="text-sm font-medium text-primary">
+                        Full leaderboard
+                    </Link>
+                </div>
+                <div className="px-3 py-1">
+                    <BoardList rows={leaders} compact empty="No accepted referrals across the platform yet this week." />
+                </div>
+            </Card>
             <div className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                 {SHORTCUTS.filter(([, , , , p]) => can.includes(p)).map(([t, d, h, Icon]) => (
                     <Link key={h} href={h} className="block">

@@ -1,7 +1,8 @@
 import { Link, router, useForm, usePage } from '@inertiajs/react';
-import { Download, Timer } from 'lucide-react';
+import { Download, Timer, Trophy } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { LineChart } from '@/components/charts/LineChart';
+import { BoardList, type BoardRow, type Standing, standingText } from '@/components/leaderboard/Board';
 import { NetworkMap } from '@/components/map/NetworkMap';
 import type { MapData, MapPoint } from '@/components/map/types';
 import { SeoHead } from '@/components/seo/SeoHead';
@@ -11,6 +12,7 @@ import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/field';
 import { PortalLayout } from '@/layouts/PortalLayout';
 import { statusMessage } from '@/lib/status';
+import { cn } from '@/lib/utils';
 import type { SharedProps } from '@/types/auth';
 import type { Seo } from '@/types/seo';
 
@@ -27,6 +29,7 @@ type Props = {
     credits: number;
     views: View[];
     maps: { group: string; src: string; map: MapData; mine: MapPoint[] }[];
+    leaderboard?: LeaderCard | null;
     status?: string;
     seo: Seo;
 };
@@ -66,7 +69,7 @@ function Countdown({ due }: { due: string }) {
 }
 
 /** Portal → Dashboard: your numbers for a period, compared with the one before; every number opens its records. */
-export default function Dashboard({ period, presets, cards, series, actions, credits, views, maps, status, seo }: Props) {
+export default function Dashboard({ period, presets, cards, series, actions, credits, views, maps, leaderboard = null, status, seo }: Props) {
     const { auth } = usePage<SharedProps>().props;
     const [custom, setCustom] = useState({ from: period.from, to: period.to });
     const save = useForm({ name: '', preset: period.preset, from: period.from, to: period.to, default: false });
@@ -160,6 +163,7 @@ export default function Dashboard({ period, presets, cards, series, actions, cre
                         </ul>
                     </Card>
                 )}
+                {leaderboard && <LeaderboardCard data={leaderboard} />}
                 <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-4">
                     {cards.map((c) => (
                         <Link
@@ -250,5 +254,47 @@ export default function Dashboard({ period, presets, cards, series, actions, cre
                 </Card>
             </div>
         </PortalLayout>
+    );
+}
+
+type LeaderCard = {
+    members: { top: BoardRow[]; me: Standing } | null;
+    network: { name: string; slug: string; top: BoardRow[]; me: Standing } | null;
+    platform: Standing;
+};
+
+/** This week's leaderboard at a glance: your place in your team, and your team's place in its network and overall. */
+function LeaderboardCard({ data }: { data: LeaderCard }) {
+    const { auth } = usePage<SharedProps>().props;
+    const myId = data.members?.top.find((r) => r.name === auth.user?.name)?.id;
+    return (
+        <Card className="overflow-hidden" data-testid="leaderboard-card">
+            <div className="flex items-center gap-2 border-b border-line bg-gradient-to-r from-amber-50 to-transparent px-4 py-3 dark:from-amber-500/10">
+                <Trophy className="size-5 text-amber-500" aria-hidden />
+                <h2 className="flex-1 text-sm font-semibold">Leaderboard · this week</h2>
+                <span className="hidden text-xs text-muted sm:inline">
+                    All networks: {data.platform.rank ? `#${data.platform.rank} of ${data.platform.of}` : 'not on the board yet'}
+                </span>
+                <Link href="/app/leaderboards?period=week" className="text-sm font-medium text-primary">
+                    See all
+                </Link>
+            </div>
+            <div className={cn('grid divide-line', data.members && data.network ? 'md:grid-cols-2 md:divide-x' : '')}>
+                {data.members && (
+                    <div className="p-4">
+                        <p className="text-xs font-semibold tracking-wide text-muted uppercase">Your team</p>
+                        <p className="mt-1 text-sm">{standingText(data.members.me, 'You’re')}</p>
+                        <BoardList rows={data.members.top} me={myId} compact empty="" />
+                    </div>
+                )}
+                {data.network && (
+                    <div className="p-4">
+                        <p className="text-xs font-semibold tracking-wide text-muted uppercase">{data.network.name}</p>
+                        <p className="mt-1 text-sm">{standingText(data.network.me, 'Your team is')}</p>
+                        <BoardList rows={data.network.top} compact empty="No accepted referrals in this network yet this week." />
+                    </div>
+                )}
+            </div>
+        </Card>
     );
 }

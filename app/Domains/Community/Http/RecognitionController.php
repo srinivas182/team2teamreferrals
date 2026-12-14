@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace App\Domains\Community\Http;
 
 use App\Domains\Community\Badges\Badges;
+use App\Domains\Community\Badges\Board;
 use App\Domains\Community\Badges\Leaderboards;
 use App\Domains\Community\Directory\Specialties;
 use App\Domains\Identity\Models\User;
 use App\Domains\Network\Groups\Models\Group;
 use App\Domains\Network\Seats\Models\Team;
 use App\Domains\Seo\SeoData;
-use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -56,21 +56,53 @@ final class RecognitionController
         ]);
     }
 
+    /**
+     * Leaderboards: today, this week, this month, this quarter (and all time), for the member's team, a network, or
+     * every network. Staff see every network; network owners their own. See Board.
+     */
     public function leaderboards(Request $request): Response
     {
-        $groups = $this->groups($this->user($request));
+        $user = $this->user($request);
+        $staff = $user->hasRole(\App\Domains\Identity\Authorization\Permissions::SUPER_ADMIN);
+        $team = Team::of($user);
+        $groups = $staff ? Group::query()->with('industry')->orderBy('name')->get() : $this->groups($user);
         $group = $groups->firstWhere('slug', (string) $request->query('group')) ?? $groups->first();
-        $snap = $group ? DB::table('leaderboard_snapshots')->where('group_id', $group->id)->orderByDesc('period')->first() : null;
+        $period = array_key_exists((string) $request->query('period'), Board::PERIODS) ? (string) $request->query('period') : 'week';
+        $scopes = array_keys(array_filter(['team' => $team !== null, 'network' => $group !== null, 'platform' => true]));
+        $scope = in_array((string) $request->query('scope'), $scopes, true) ? (string) $request->query('scope') : $scopes[0];
+        $tz = (string) ($user->timezone ?: 'America/New_York');
+        $serviceOnly = $scope === 'network' && $group !== null && Leaderboards::serviceOnly($group);
+        [$from, $to] = Board::range($period, $tz);
+        $rows = match (true) {
+            $scope === 'team' && $team !== null => Board::members($team, $period, $tz),
+            $serviceOnly => Leaderboards::rows($group, $period === 'all' ? null : $from, $to),
+            default => Board::teams($scope === 'network' ? $group : null, $period, $tz, 1000),
+        };
+        $me = $scope === 'team' ? $user->id : $team?->id;
 
         return Inertia::render('app/Leaderboards', [
+            'scope' => $scope, 'scopes' => array_map(fn ($k) => ['key' => $k, 'label' => Board::SCOPES[$k]], $scopes),
+            'period' => $period, 'periods' => Board::PERIODS,
             'groups' => $groups->map(fn (Group $g) => ['slug' => $g->slug, 'name' => $g->name])->values(),
             'group' => $group ? ['slug' => $group->slug, 'name' => $group->name, 'serviceOnly' => Leaderboards::serviceOnly($group)] : null,
-            'monthly' => $snap ? ['period' => (string) $snap->period, 'rows' => json_decode((string) $snap->rows, true)] : null,
-            'allTime' => $group ? Leaderboards::rows($group, null, CarbonImmutable::now()) : [],
-            // Live: this month so far, so a team can see itself move up as it sends.
-            'thisMonth' => $group ? Leaderboards::rows($group, CarbonImmutable::now()->startOfMonth(), CarbonImmutable::now()) : [],
+            'rows' => array_slice($rows, 0, 50),
+            'me' => $me !== null && ! $serviceOnly ? ['id' => $me, ...Board::standing(Board::asBoard($rows), $me)] : null,
+            'team' => $team ? ['name' => $team->name, 'onPlatform' => (bool) DB::table('teams')->where('id', $team->id)->value('on_platform_board'), 'canEdit' => $team->roleOf($user) === 'leader'] : null,
             'seo' => SeoData::private('Leaderboards')->toArray(),
         ]);
+    }
+
+    /** The team leader chooses whether the team shows on the platform-wide board. */
+    public function platformBoard(Request $request): \Illuminate\Http\RedirectResponse
+    {
+        $user = $this->user($request);
+        $team = Team::of($user);
+        abort_unless($team !== null && $team->roleOf($user) === 'leader', 403);
+        $on = (bool) $request->validate(['on' => ['required', 'boolean']])['on'];
+        DB::table('teams')->where('id', $team->id)->update(['on_platform_board' => $on, 'updated_at' => now()]);
+        activity('team')->causedBy($user)->performedOn($team)->event('platform-board')->withProperties(['on' => $on])->log($on ? 'Shown on the platform leaderboard' : 'Hidden from the platform leaderboard');
+
+        return back();
     }
 
     /** @return \Illuminate\Support\Collection<int, Group> */
