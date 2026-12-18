@@ -115,8 +115,8 @@ final class ReferralController
             // The city's team isn't taking new referrals here right now (inactive in this network, or no card): say so,
             // without the reason, which is private to them.
             'holderInactive' => ($seat = $r['seat'])->referral_paused_at !== null || $seat->card_paused_at !== null ? $seat->primary?->name : null,
-            // Real estate: their brokerage's referral form isn't in place yet, so the sender can save and ask for it.
-            'needsForm' => $team !== null && \App\Domains\Referrals\BrokerAgreements::applies($group) && \App\Domains\Network\Brokers\BrokerageForms::forTeamIn($team, $group) === null,
+            // Real estate referrals never wait for a form any more: without the brokerage's own, the standard agreement is used.
+            'needsForm' => false,
             // No one to receive it here: the best nearby seat holders in this network.
             'matches' => $team === null ? \App\Domains\Referrals\Assist\Matches::nearby($group, (int) $d['city_id'], Team::of($this->user($request))?->id, (int) ($d['radius'] ?? \App\Domains\Referrals\Assist\Matches::MILES)) : [],
             'radius' => (int) ($d['radius'] ?? \App\Domains\Referrals\Assist\Matches::MILES), 'radii' => \App\Domains\Referrals\Assist\Matches::RADII]);
@@ -698,12 +698,9 @@ final class ReferralController
         if ($route['team'] === null) {
             throw \Illuminate\Validation\ValidationException::withMessages(['city_id' => "No verified pro can take referrals in {$route['territory']} yet."]);
         }
-        if (\App\Domains\Network\Brokers\BrokerageForms::forTeamIn($route['team'], $group) !== null) {
-            throw \Illuminate\Validation\ValidationException::withMessages(['agreement' => 'Their referral form is in place now. Read the agreement and send.']);
-        }
-        app(\App\Domains\Network\Brokers\BrokerageForms::class)->request($user, $group, $city, $route['team'], (array) $d['answers'], $d['notes'] ?? null);
-
-        return redirect('/app/drafts')->with('status', "Saved. We’ve asked {$route['team']->name} for their referral form, and we’ll tell you as soon as you can send it.");
+        unset($user);
+        // Every team now has an agreement (its brokerage's form or the standard one), so there's nothing to wait for.
+        throw \Illuminate\Validation\ValidationException::withMessages(['agreement' => 'Their referral agreement is in place. Read it and send.']);
     }
 
     /** Real estate: the agreement the sender reads before sending, for this city's team and this client. */

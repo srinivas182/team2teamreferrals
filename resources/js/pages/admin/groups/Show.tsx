@@ -39,7 +39,6 @@ type Rules = {
     release_days: number;
     offer_hours: number;
     auto_approve: boolean;
-    standard_agreement?: boolean;
     credit_sent: number;
     credit_closed: number;
     credit_received: number;
@@ -451,19 +450,13 @@ export default function GroupShow({
                         </Field>
                     </div>
                     {g.needsBroker && (
-                        <label className="flex items-start gap-2 rounded-md border border-warning/40 bg-warning/5 p-3 text-sm">
-                            <input
-                                type="checkbox"
-                                className="mt-1"
-                                checked={!!rules.data.values.standard_agreement}
-                                onChange={(e) => setR('standard_agreement', e.target.checked)}
-                            />
-                            <span>
-                                <strong>Testing: use the standard referral agreement</strong> when a team’s brokerage has no form of its own (a
-                                brokerage’s own form always wins). Turn this off after testing: then referrals to a team without a form are saved
-                                until its form is uploaded.
-                            </span>
-                        </label>
+                        <p className="rounded-md border border-line bg-bg p-3 text-sm text-muted">
+                            Referral agreements: each team’s brokerage form, or the{' '}
+                            <a href="/referral-agreement.pdf" target="_blank" rel="noreferrer" className="font-medium text-primary">
+                                Team to Team standard agreement
+                            </a>{' '}
+                            when it has none. Referrals never wait for a form.
+                        </p>
                     )}
                     <label className="flex items-center gap-2 text-sm">
                         <input type="checkbox" checked={!!rules.data.values.auto_approve} onChange={(e) => setR('auto_approve', e.target.checked)} />{' '}

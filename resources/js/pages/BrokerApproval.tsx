@@ -136,8 +136,8 @@ export default function BrokerApproval({ token, request: r, terms, agreement, ve
                                 >
                                     {needsForm && (
                                         <Field
-                                            label="Your brokerage’s referral form (PDF, recommended)"
-                                            hint="Referrals to your teams are signed on your own referral form, and they can’t receive referrals until it’s in place. You can also upload or replace it later in your broker office."
+                                            label="Your brokerage’s own referral form (PDF, optional)"
+                                            hint="Without one, referrals to your teams are signed on the Team to Team standard broker-to-broker agreement (you still countersign each one). Upload your own here or later in your broker office and it replaces the standard one for new referrals."
                                             error={sign.errors.form}
                                         >
                                             <Input

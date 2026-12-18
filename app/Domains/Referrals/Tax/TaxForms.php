@@ -357,7 +357,7 @@ final class TaxForms
                 continue;
             }
             $form = \App\Domains\Network\Brokers\BrokerageForms::current((int) $b->id);
-            $now = $form !== null ? "The form on file is {$form->file_name} (version {$form->version})." : 'There’s no referral form on file yet.';
+            $now = $form !== null ? "The form on file is {$form->file_name} (version {$form->version})." : 'Referrals are signed on the Team to Team standard agreement, as you have no form of your own on file.';
             self::mail((string) $b->broker_email, (string) $b->broker_name, "New year: is {$b->name}’s referral form up to date?",
                 ["Referrals to {$rows->pluck('team_name')->implode(', ')} are signed on your brokerage’s referral agreement form. {$now}", 'If your form changed for '.$year.', upload the new version. Referrals already signed keep the version they were signed on.'],
                 'Upload an updated form', url('/broker/office?tab=form'));

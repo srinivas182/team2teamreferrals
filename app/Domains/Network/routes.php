@@ -329,6 +329,8 @@ Route::middleware(['web', 'noindex:always', 'auth', EnsureAccountIsActive::class
 // Public "refer to me" profiles.
 Route::middleware(['web'])->group(function (): void {
     Route::get('t/{slug}', [App\Domains\Network\Profiles\ProfileController::class, 'show'])->where('slug', '[a-z0-9-]+')->middleware('throttle:120,1')->name('profile.public');
+    // The standard broker-to-broker referral agreement, for anyone choosing it (no personal data in it).
+    Route::get('referral-agreement.pdf', [App\Domains\Network\Brokers\BrokerageController::class, 'standardPdf'])->middleware('throttle:60,1')->name('referral-agreement');
     Route::get('join/{code}', [App\Domains\Network\Invites\InviteController::class, 'join'])->where('code', '[a-zA-Z0-9]{8}')->middleware('throttle:60,1')->name('invite.join');
     Route::get('t/{slug}/qr.svg', [App\Domains\Network\Profiles\ProfileController::class, 'qr'])->where('slug', '[a-z0-9-]+')->name('profile.qr');
     Route::post('t/{slug}/refer', [App\Domains\Network\Profiles\ProfileController::class, 'refer'])->where('slug', '[a-z0-9-]+')->middleware('throttle:5,60')->name('profile.refer');
@@ -445,6 +447,7 @@ Route::middleware(['web', 'noindex:always', 'auth', EnsureAccountIsActive::class
     Route::get('app/brokerage', [App\Domains\Network\Brokers\BrokerageController::class, 'show'])->name('brokerage.show');
     Route::post('app/brokerage', [App\Domains\Network\Brokers\BrokerageController::class, 'store'])->middleware('throttle:10,60')->name('brokerage.store');
     Route::post('app/brokerage/form', [App\Domains\Network\Brokers\BrokerageController::class, 'form'])->middleware('throttle:10,60')->name('brokerage.form');
+    Route::post('app/brokerage/standard', [App\Domains\Network\Brokers\BrokerageController::class, 'standard'])->middleware('throttle:10,60')->name('brokerage.standard');
     Route::get('app/brokerage/form.pdf', [App\Domains\Network\Brokers\BrokerageController::class, 'download'])->name('brokerage.form.download');
     Route::post('app/brokerage/resend', [App\Domains\Network\Brokers\BrokerageController::class, 'resend'])->middleware('throttle:6,60')->name('brokerage.resend');
 });

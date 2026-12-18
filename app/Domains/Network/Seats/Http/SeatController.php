@@ -37,6 +37,8 @@ final class SeatController
             'city' => $city !== null ? ['id' => $city->id, 'name' => $city->name.', '.DB::table('states')->where('id', $city->state_id)->value('code')] : null,
             // Real estate: the team gives its brokerage and broker (once); the broker approves the team after the seat is approved.
             'broker' => $group->industry->needs_broker ? self::brokerOnFile(Team::of($this->user($request))) : null,
+            // Real estate: the team chooses the agreement referrals to it are signed on: the standard one, or its brokerage's own form.
+            'agreement' => $group->industry->needs_broker ? self::agreementFor(Team::of($this->user($request))) : null,
             'states' => $group->industry->needs_broker ? DB::table('states')->orderBy('name')->get(['code', 'name'])->map(fn ($s) => ['code' => (string) $s->code, 'name' => (string) $s->name])->values() : [],
             'seo' => SeoData::private('Apply to '.$group->name)->toArray(),
         ]);
@@ -47,8 +49,23 @@ final class SeatController
         abort_if($group->is_private, 404);
         $data = $request->validate(['city_id' => ['required', 'integer', 'exists:cities,id'], 'license_number' => ['nullable', 'string', 'max:60']]);
         $team = Team::forLeader($this->user($request));
-        if ($group->industry->needs_broker && self::brokerOnFile($team)['onFile'] === false) {
-            app(\App\Domains\Network\Brokers\Brokers::class)->enter($team, \App\Domains\Network\Brokers\BrokerageController::validated($request), $this->user($request));
+        // The brokerage first (its errors show before the agreement's).
+        $brokerData = $group->industry->needs_broker && self::brokerOnFile($team)['onFile'] === false ? \App\Domains\Network\Brokers\BrokerageController::validated($request) : null;
+        // The team chooses its agreement, unless its brokerage (already known, or the one just named) has its own form on file.
+        $named = $brokerData !== null ? DB::table('brokerages')->whereRaw('lower(broker_email) = ?', [strtolower((string) $brokerData['broker_email'])])->value('id') : null;
+        $choose = $group->industry->needs_broker && self::agreementFor($team)['ask'] && ($named === null || \App\Domains\Network\Brokers\BrokerageForms::current((int) $named) === null);
+        if ($choose) {
+            $request->validate(['agreement' => ['required', 'in:standard,own'], 'agreement_consent' => ['required_if:agreement,standard', 'accepted_if:agreement,standard'],
+                'agreement_file' => ['required_if:agreement,own', 'nullable', ...\App\Domains\Network\Brokers\BrokerageForms::fileRules()]],
+                ['agreement.required' => 'Choose the standard agreement or upload your brokerage’s own form.', 'agreement_consent.accepted_if' => 'Tick the box to agree to the standard agreement.',
+                    'agreement_consent.required_if' => 'Tick the box to agree to the standard agreement.', 'agreement_file.required_if' => 'Choose your brokerage’s referral form (PDF).']);
+        }
+        if ($brokerData !== null) {
+            app(\App\Domains\Network\Brokers\Brokers::class)->enter($team, $brokerData, $this->user($request));
+        }
+        if ($choose) {
+            $file = $request->file('agreement_file');
+            app(\App\Domains\Network\Brokers\BrokerageForms::class)->choose($team, (string) $request->input('agreement'), $this->user($request), $file instanceof \Illuminate\Http\UploadedFile ? $file : null);
         }
         $this->seats->apply($group, $team, City::query()->findOrFail((int) $data['city_id']), $data['license_number'] ?? null, $this->user($request));
 
@@ -207,6 +224,20 @@ final class SeatController
             'feeOn' => $s['on'], 'needsBroker' => $group->industry->needs_broker, 'rule' => \App\Domains\Billing\UsageFee::text($group),
             'extensionDays' => $s['extension_days'], 'start' => $s['start'], 'quietFree' => $s['quiet_free'], 'advance' => $s['advance'],
         ];
+    }
+
+    /**
+     * The agreement referrals into the team are signed on, and whether to ask the team to choose (it hasn't yet, and
+     * its brokerage has no form of its own).
+     *
+     * @return array{ask: bool, ownOnFile: bool, choice: ?string, acceptedBy: ?string, acceptedAt: ?string, standardUrl: string}
+     */
+    private static function agreementFor(?Team $team): array
+    {
+        $c = $team !== null ? \App\Domains\Network\Brokers\BrokerageForms::choiceOf($team) : ['choice' => null, 'usesStandard' => true, 'acceptedBy' => null, 'acceptedAt' => null, 'version' => null];
+
+        return ['ask' => $c['choice'] === null && $c['usesStandard'], 'ownOnFile' => ! $c['usesStandard'], 'choice' => $c['choice'], 'acceptedBy' => $c['acceptedBy'], 'acceptedAt' => $c['acceptedAt'],
+            'standardUrl' => '/referral-agreement.pdf'];
     }
 
     /**

@@ -1,5 +1,5 @@
 import { useForm, usePage } from '@inertiajs/react';
-import { Check, MapPin } from 'lucide-react';
+import { Check, FileText, MapPin } from 'lucide-react';
 import { useState } from 'react';
 import { ClaimCard, type ClaimBilling } from '@/components/billing/ClaimCard';
 import { BrokerFields } from '@/components/brokers/BrokerFields';
@@ -29,13 +29,21 @@ type Props = {
     openCities?: string | null;
     billing: ClaimBilling;
     broker: { onFile: boolean; brokerageName: string | null; brokerName: string | null; status: string | null } | null;
+    agreement?: {
+        ask: boolean;
+        ownOnFile: boolean;
+        choice: string | null;
+        acceptedBy: string | null;
+        acceptedAt: string | null;
+        standardUrl: string;
+    } | null;
     states: { code: string; name: string }[];
     seo: Seo;
 };
 
 const unitWord: Record<string, string> = { city: 'city', county: 'county', metro: 'metro area', state: 'state' };
 
-export default function Apply({ group, city: claimed, openCities, billing, broker, states, seo }: Props) {
+export default function Apply({ group, city: claimed, openCities, billing, broker, agreement = null, states, seo }: Props) {
     const { auth } = usePage<SharedProps>().props;
     const [city, setCity] = useState<CityOption | null>(
         claimed ? { id: claimed.id, name: claimed.name, state: '', county: null, population: 0, label: claimed.name } : null,
@@ -48,6 +56,9 @@ export default function Apply({ group, city: claimed, openCities, billing, broke
         broker_email: '',
         broker_license: '',
         license_state: '',
+        agreement: '' as '' | 'standard' | 'own',
+        agreement_consent: false,
+        agreement_file: null as File | null,
     });
     const askBroker = broker !== null && !broker.onFile;
     const errors = form.errors as Record<string, string>;
@@ -116,12 +127,105 @@ export default function Apply({ group, city: claimed, openCities, billing, broke
                             )}
                         </section>
                     )}
+                    {agreement && (
+                        <section aria-labelledby="agreement" className="space-y-3 rounded-lg border border-line p-4" data-testid="agreement-choice">
+                            <h2 id="agreement" className="font-semibold">
+                                Referral agreement
+                            </h2>
+                            {agreement.ask ? (
+                                <>
+                                    <p className="text-sm text-muted">
+                                        Referrals sent to your team are signed by both agents and both brokers on one agreement. Use the Team to Team
+                                        standard broker-to-broker agreement, or upload your brokerage’s own form. Either way you can start right away.
+                                    </p>
+                                    <a
+                                        href={agreement.standardUrl}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="inline-flex items-center gap-2 text-sm font-medium text-primary"
+                                    >
+                                        <FileText className="size-4" aria-hidden /> Read the standard agreement (PDF)
+                                    </a>
+                                    <div className="space-y-2" role="radiogroup" aria-label="Referral agreement">
+                                        <label className="flex items-start gap-2 rounded-md border border-line p-3 text-sm has-[:checked]:border-primary">
+                                            <input
+                                                type="radio"
+                                                name="agreement"
+                                                className="mt-1"
+                                                checked={form.data.agreement === 'standard'}
+                                                onChange={() => form.setData('agreement', 'standard')}
+                                            />
+                                            <span>
+                                                <strong>Use the standard agreement</strong>
+                                                <span className="block text-muted">Recommended. You can upload your brokerage’s own form later.</span>
+                                            </span>
+                                        </label>
+                                        {form.data.agreement === 'standard' && (
+                                            <label className="ml-6 flex items-start gap-2 text-sm">
+                                                <input
+                                                    type="checkbox"
+                                                    className="mt-1"
+                                                    checked={form.data.agreement_consent}
+                                                    onChange={(e) => form.setData('agreement_consent', e.target.checked)}
+                                                />
+                                                <span>
+                                                    I’ve read the standard agreement and agree that referrals to my team are signed on it until our
+                                                    brokerage uploads its own form.
+                                                </span>
+                                            </label>
+                                        )}
+                                        <label className="flex items-start gap-2 rounded-md border border-line p-3 text-sm has-[:checked]:border-primary">
+                                            <input
+                                                type="radio"
+                                                name="agreement"
+                                                className="mt-1"
+                                                checked={form.data.agreement === 'own'}
+                                                onChange={() => form.setData('agreement', 'own')}
+                                            />
+                                            <span>
+                                                <strong>Upload our brokerage’s own form</strong>
+                                                <span className="block text-muted">Your broker is told and can replace it.</span>
+                                            </span>
+                                        </label>
+                                        {form.data.agreement === 'own' && (
+                                            <div className="ml-6">
+                                                <Field label="Brokerage referral form (PDF)" error={errors.agreement_file}>
+                                                    <Input
+                                                        type="file"
+                                                        accept="application/pdf"
+                                                        onChange={(e) => form.setData('agreement_file', e.target.files?.[0] ?? null)}
+                                                    />
+                                                </Field>
+                                            </div>
+                                        )}
+                                    </div>
+                                    {(errors.agreement || errors.agreement_consent) && (
+                                        <p className="text-sm text-danger">{errors.agreement ?? errors.agreement_consent}</p>
+                                    )}
+                                </>
+                            ) : (
+                                <p className="text-sm text-muted">
+                                    {agreement.ownOnFile ? (
+                                        'Your brokerage’s own referral form is on file.'
+                                    ) : (
+                                        <>
+                                            Team to Team standard agreement
+                                            {agreement.acceptedBy ? `, accepted by ${agreement.acceptedBy} on ${agreement.acceptedAt}` : ''}.{' '}
+                                            <a href={agreement.standardUrl} target="_blank" rel="noreferrer" className="font-medium text-primary">
+                                                Read it
+                                            </a>
+                                        </>
+                                    )}
+                                </p>
+                            )}
+                        </section>
+                    )}
                     <ClaimCard billing={billing} />
                     {errors.group && <Alert tone="danger">{errors.group}</Alert>}
                     <Button
                         disabled={!city || group.visibility === 'invite_only'}
                         loading={form.processing}
-                        onClick={() => form.post(`/app/groups/${group.slug}/apply`)}
+                        onClick={() => form.post(`/app/groups/${group.slug}/apply`, { forceFormData: true })}
                     >
                         Apply for this {unitWord[group.territory]}
                     </Button>

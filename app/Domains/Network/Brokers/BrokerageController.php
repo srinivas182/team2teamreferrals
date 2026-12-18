@@ -10,6 +10,7 @@ use App\Domains\Seo\SeoData;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
 use stdClass;
@@ -47,6 +48,8 @@ final class BrokerageController
             ],
             // The brokerage's referral form (real estate agreements into the team are signed on it), and teams waiting for it.
             'form' => ($b = Brokerages::forTeam($team)) === null ? null : self::formInfo($b),
+            // The standard agreement is used until the brokerage has its own form; the team's choice is recorded.
+            'agreement' => BrokerageForms::choiceOf($team) + ['standardUrl' => '/referral-agreement.pdf', 'version' => BrokerageForms::STANDARD_VERSION],
             'waiting' => DB::table('form_requests')->where('receiver_team_id', $team->id)->whereNull('fulfilled_at')->distinct()->count('sender_team_id'),
             'states' => DB::table('states')->orderBy('name')->get(['code', 'name'])->map(fn ($s) => ['code' => (string) $s->code, 'name' => (string) $s->name])->values(),
             'seo' => SeoData::private('Brokerage')->toArray(),
@@ -70,9 +73,27 @@ final class BrokerageController
         abort_if($b === null, 422, 'Give your brokerage first.');
         $file = $request->file('form');
         abort_unless($file instanceof \Illuminate\Http\UploadedFile, 422);
-        $this->forms->store((int) $b->id, $file, 'team', $this->user($request));
+        $this->forms->choose($team, 'own', $this->user($request), $file);
 
         return redirect()->to('/app/brokerage')->with('status', 'form-uploaded');
+    }
+
+    /** The team owner agrees to use the Team to Team standard agreement (its brokerage has no form of its own). */
+    public function standard(Request $request): RedirectResponse
+    {
+        $team = $this->ownTeam($request);
+        $request->validate(['consent' => ['accepted']], ['consent.accepted' => 'Tick the box to agree to the standard agreement.']);
+        $this->forms->choose($team, 'standard', $this->user($request));
+
+        return redirect()->to('/app/brokerage')->with('status', 'standard-agreement-accepted');
+    }
+
+    /** Team to Team's standard broker-to-broker referral agreement, for anyone to read (it holds no personal data). */
+    public function standardPdf(): \Symfony\Component\HttpFoundation\StreamedResponse
+    {
+        $form = BrokerageForms::standard();
+
+        return Storage::disk('private')->response((string) $form->file_path, BrokerageForms::standardFileName(), ['Content-Type' => 'application/pdf', 'Cache-Control' => 'public, max-age=3600'], 'inline');
     }
 
     /** The brokerage's current referral form, for its teams to read. */
@@ -82,7 +103,7 @@ final class BrokerageController
         $f = $team !== null ? BrokerageForms::forTeam($team) : null;
         abort_if($f === null, 404);
 
-        return \Illuminate\Support\Facades\Storage::disk('private')->download((string) $f->file_path, (string) $f->file_name);
+        return Storage::disk('private')->download((string) $f->file_path, (string) $f->file_name);
     }
 
     /** @return array{brokerage: string, name: string|null, version: int|null, uploadedAt: string|null, by: string|null} */
