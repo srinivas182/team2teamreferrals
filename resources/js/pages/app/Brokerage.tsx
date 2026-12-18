@@ -37,6 +37,14 @@ type Props = {
     brokerage: Brokerage | null;
     form: { brokerage: string; name: string | null; version: number | null; uploadedAt: string | null; by: string | null } | null;
     waiting: number;
+    agreement?: {
+        choice: string | null;
+        usesStandard: boolean;
+        acceptedBy: string | null;
+        acceptedAt: string | null;
+        standardUrl: string;
+        version: number;
+    };
     states: { code: string; name: string }[];
     seo: Seo;
 };
@@ -54,7 +62,7 @@ export default function Brokerage({
     linkDays,
     brokerage,
     form: rf,
-    waiting,
+    agreement,
     states,
     seo,
 }: Props) {
@@ -64,6 +72,7 @@ export default function Brokerage({
     const form = useForm<Record<string, string>>(empty);
     const resend = useForm({});
     const upload = useForm<{ form: File | null }>({ form: null });
+    const accept = useForm({ consent: false });
     const errors = form.errors as Record<string, string>;
     const submit = () => form.post('/app/brokerage', { preserveScroll: true, onSuccess: () => setChanging(false) });
 
@@ -197,19 +206,58 @@ export default function Brokerage({
                                 (version {rf.version}, uploaded {rf.uploadedAt} by {rf.by}). Your broker can replace it in their broker office.
                             </p>
                         ) : (
-                            <Alert tone="info" className="mt-3">
-                                <p className="font-medium">Your brokerage’s referral form isn’t in place yet.</p>
-                                <p className="mt-1 text-sm">
-                                    Referrals to your team are signed on {rf.brokerage}’s own form, so other teams can’t send you referrals until it’s
-                                    uploaded. We’ve asked your broker too.
-                                    {waiting > 0 && (
-                                        <strong>
-                                            {' '}
-                                            {waiting} {waiting === 1 ? 'team is' : 'teams are'} waiting to send you referrals.
-                                        </strong>
-                                    )}
+                            <div className="mt-2 space-y-3 text-sm" data-testid="standard-agreement">
+                                <p>
+                                    Referrals to your team are signed on the{' '}
+                                    <a
+                                        href={agreement?.standardUrl ?? '/referral-agreement.pdf'}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="font-medium text-primary hover:underline"
+                                    >
+                                        Team to Team standard broker-to-broker agreement
+                                    </a>{' '}
+                                    (version {agreement?.version ?? 1}), because {rf.brokerage} hasn’t uploaded its own form. Nobody has to wait: both
+                                    brokers still countersign each one.
                                 </p>
-                            </Alert>
+                                {agreement?.choice === 'standard' ? (
+                                    <p className="text-muted">
+                                        Accepted by {agreement.acceptedBy} on {agreement.acceptedAt}.
+                                    </p>
+                                ) : (
+                                    isOwner &&
+                                    agreement?.choice !== 'own' && (
+                                        <form
+                                            className="flex flex-wrap items-center gap-3 rounded-md border border-line p-3"
+                                            onSubmit={(e) => {
+                                                e.preventDefault();
+                                                accept.post('/app/brokerage/standard', { preserveScroll: true });
+                                            }}
+                                        >
+                                            <label className="flex flex-1 items-start gap-2">
+                                                <input
+                                                    type="checkbox"
+                                                    className="mt-1"
+                                                    checked={accept.data.consent}
+                                                    onChange={(e) => accept.setData('consent', e.target.checked)}
+                                                />
+                                                <span>
+                                                    I’ve read the standard agreement and agree to use it until our brokerage uploads its own form.
+                                                </span>
+                                            </label>
+                                            <Button type="submit" size="sm" loading={accept.processing} disabled={!accept.data.consent}>
+                                                Agree
+                                            </Button>
+                                            {accept.errors.consent && <p className="w-full text-danger">{accept.errors.consent}</p>}
+                                        </form>
+                                    )
+                                )}
+                                {agreement?.choice === 'own' && (
+                                    <Alert tone="info">
+                                        You chose to use your brokerage’s own form: upload it below. Until then the standard agreement is used.
+                                    </Alert>
+                                )}
+                            </div>
                         )}
                         {isOwner && (
                             <form
@@ -224,7 +272,7 @@ export default function Brokerage({
                                 }}
                             >
                                 <Field
-                                    label={rf.name ? 'Upload a newer form (PDF)' : 'Upload your brokerage’s referral form (PDF)'}
+                                    label={rf.name ? 'Upload a newer form (PDF)' : 'Or upload your brokerage’s own referral form (PDF)'}
                                     hint="Your broker is told and can replace it. They still countersign every agreement."
                                     error={upload.errors.form}
                                 >

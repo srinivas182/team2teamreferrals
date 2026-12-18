@@ -121,8 +121,11 @@ export default function Office(p: Props) {
                 )}
                 {!p.form && (
                     <Alert tone="info" className="mt-4" data-testid="office-no-form">
-                        Please upload your brokerage’s referral form. Referrals to your teams are signed on it, so they can’t receive referrals until
-                        it’s in place.{p.waiting > 0 && ` ${p.waiting} ${p.waiting === 1 ? 'team is' : 'teams are'} waiting to send them referrals.`}
+                        Referrals to your teams are signed on the{' '}
+                        <a href="/referral-agreement.pdf" target="_blank" rel="noreferrer" className="font-medium underline">
+                            Team to Team standard broker-to-broker agreement
+                        </a>
+                        , which you countersign. To use your brokerage’s own form instead, upload it in the Referral form tab.
                     </Alert>
                 )}
                 <nav className="mt-6 flex flex-wrap gap-2" aria-label="Broker office">

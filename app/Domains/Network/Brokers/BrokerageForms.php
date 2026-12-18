@@ -48,37 +48,91 @@ final class BrokerageForms
     }
 
     /**
-     * The form referrals into this team are signed on in this network: its brokerage's, or, while the network is
-     * testing with the standard agreement switched on (group rule `standard_agreement`), the platform's standard
-     * test agreement. A brokerage's own form always wins.
+     * The form referrals into this team are signed on: its brokerage's own form, or else Team to Team's standard
+     * broker-to-broker agreement. Never none, so a referral never waits for a form.
      */
-    public static function forTeamIn(Team $team, Group $group): ?stdClass
+    public static function forTeamIn(Team $team, Group $group): stdClass
     {
-        return self::forTeam($team) ?? (self::standardOn($group) ? self::standard() : null);
+        unset($group); // the same agreement in every real estate network
+
+        return self::forTeam($team) ?? self::standard();
     }
 
-    public static function standardOn(Group $group): bool
+    /** Whether referrals into this team are signed on the standard agreement (its brokerage has no form of its own). */
+    public static function usesStandard(Team $team): bool
     {
-        return (bool) ($group->rules['standard_agreement'] ?? false);
+        return self::forTeam($team) === null;
     }
 
     public const STANDARD_EMAIL = 'standard-agreement@teamtoteamreferrals.invalid';
 
-    /** The platform's standard test agreement: a PDF made once and kept as its own brokerage's form. */
+    /** Raise this when the standard agreement's text changes: a new version is made, and signed referrals keep theirs. */
+    public const STANDARD_VERSION = 1;
+
+    public static function standardFileName(): string
+    {
+        return 'Team to Team standard referral agreement v'.self::STANDARD_VERSION.'.pdf';
+    }
+
+    /** Team to Team's standard broker-to-broker referral agreement: a PDF kept as the platform brokerage's form. */
     public static function standard(): stdClass
     {
         $id = DB::table('brokerages')->where('broker_email', self::STANDARD_EMAIL)->value('id');
         if ($id === null) {
-            $id = DB::table('brokerages')->insertGetId(['name' => 'Team to Team standard referral agreement (testing)', 'broker_name' => 'Team to Team Referrals',
+            $id = DB::table('brokerages')->insertGetId(['name' => 'Team to Team Referrals (standard agreement)', 'broker_name' => 'Team to Team Referrals',
                 'broker_email' => self::STANDARD_EMAIL, 'broker_license' => null, 'license_state' => null, 'created_at' => now(), 'updated_at' => now()]);
         }
         $form = self::current((int) $id);
-        if ($form !== null) {
+        if ($form !== null && $form->file_name === self::standardFileName()) {
             return $form;
         }
-        $pdf = Pdf::loadView('pdf.standard-agreement', ['date' => now()->toFormattedDateString()])->setPaper('letter')->output();
+        DB::table('brokerages')->where('id', $id)->update(['name' => 'Team to Team Referrals (standard agreement)', 'updated_at' => now()]);
+        $pdf = Pdf::loadView('pdf.standard-agreement', ['version' => self::STANDARD_VERSION])->setPaper('letter')->output();
 
-        return app(self::class)->storeBytes((int) $id, $pdf, 'Standard referral agreement (testing).pdf', 'platform', null);
+        return app(self::class)->storeBytes((int) $id, $pdf, self::standardFileName(), 'platform', null);
+    }
+
+    /**
+     * The team's choice, made when it claims a city (or later on its Brokerage page): the standard agreement, accepted
+     * by this person now; or its brokerage's own form (uploaded with the choice).
+     */
+    public function choose(Team $team, string $choice, User $by, ?UploadedFile $file = null): void
+    {
+        if ($choice === 'own') {
+            $b = Brokerages::forTeam($team);
+            abort_if($b === null || $file === null, 422, 'Give your brokerage and its form first.');
+            $this->store((int) $b->id, $file, 'team', $by);
+        }
+        DB::table('teams')->where('id', $team->id)->update(['agreement_choice' => $choice, 'agreement_version' => $choice === 'standard' ? self::STANDARD_VERSION : null,
+            'agreement_accepted_at' => now(), 'agreement_accepted_by' => $by->id, 'updated_at' => now()]);
+        activity('team')->causedBy($by)->performedOn($team)->event('agreement-choice')->withProperties(['choice' => $choice, 'version' => $choice === 'standard' ? self::STANDARD_VERSION : null])
+            ->log($choice === 'standard' ? 'Agreed to use the standard referral agreement' : 'Uploaded the brokerage’s own referral form');
+    }
+
+    /**
+     * The team's agreement, for its pages.
+     *
+     * @return array{choice: ?string, usesStandard: bool, acceptedBy: ?string, acceptedAt: ?string, version: ?int}
+     */
+    public static function choiceOf(Team $team): array
+    {
+        $t = DB::table('teams')->where('id', $team->id)->first(['agreement_choice', 'agreement_version', 'agreement_accepted_at', 'agreement_accepted_by']);
+        $by = $t?->agreement_accepted_by !== null ? User::query()->find((int) $t->agreement_accepted_by) : null;
+
+        return ['choice' => $t?->agreement_choice, 'usesStandard' => self::usesStandard($team), 'acceptedBy' => $by?->name,
+            'acceptedAt' => $t?->agreement_accepted_at !== null ? \Carbon\CarbonImmutable::parse((string) $t->agreement_accepted_at)->toFormattedDateString() : null,
+            'version' => $t?->agreement_version !== null ? (int) $t->agreement_version : null];
+    }
+
+    /** Referrals saved while waiting for a form, and agreements that had none, go ahead on the standard agreement. */
+    public function releaseWaiting(): void
+    {
+        $teams = DB::table('form_requests')->whereNull('fulfilled_at')->distinct()->pluck('receiver_team_id')
+            ->merge(DB::table('referral_agreements as a')->join('referrals as r', 'r.id', '=', 'a.referral_id')->where('a.status', 'no_form')->pluck('r.receiver_team_id'))
+            ->filter()->unique();
+        foreach ($teams as $teamId) {
+            $this->fulfilTeams([(int) $teamId]);
+        }
     }
 
     /** @return list<string> */
@@ -156,14 +210,19 @@ final class BrokerageForms
     /** The brokerage has a form now: everyone waiting to send to one of its teams can send. */
     public function fulfil(int $brokerageId): void
     {
-        $teams = Brokerages::teamRows($brokerageId)->pluck('team_id')->all();
+        $this->fulfilTeams(array_values(Brokerages::teamRows($brokerageId)->pluck('team_id')->map(fn ($v) => (int) $v)->all()));
+    }
+
+    /** @param  list<int>  $teams */
+    private function fulfilTeams(array $teams): void
+    {
         foreach (DB::table('form_requests')->whereIn('receiver_team_id', $teams)->whereNull('fulfilled_at')->get() as $r) {
             DB::table('form_requests')->where('id', $r->id)->update(['fulfilled_at' => now(), 'updated_at' => now()]);
             $user = User::query()->find((int) $r->sender_user_id);
             $to = Team::query()->find((int) $r->receiver_team_id);
             $draft = DB::table('referral_drafts')->where('id', $r->draft_id)->value('ulid');
             if ($user !== null && $to !== null) {
-                $this->notifier->send($user, 'referral.agreement', ['headline' => "{$to->name}’s referral form is in: send your referral",
+                $this->notifier->send($user, 'referral.agreement', ['headline' => "You can send your referral to {$to->name} now",
                     'body' => 'Your saved referral is ready to review, sign and send.'], url($draft !== null ? '/app/send?draft='.$draft : '/app/send'));
             }
         }
@@ -176,26 +235,29 @@ final class BrokerageForms
         }
     }
 
-    /** Daily: brokerages with teams but no form get a reminder (and their team owners) every 7 days. */
+    /**
+     * Daily: a brokerage with no form whose team chose to give its own gets a reminder (and that team's owner) every
+     * 7 days. Until then that team's referrals are signed on the standard agreement.
+     */
     public function remind(): void
     {
         foreach (DB::table('brokerages')->get() as $b) {
             if (self::current((int) $b->id) !== null || ($b->form_reminded_at !== null && now()->subDays(self::REMIND_DAYS)->lt((string) $b->form_reminded_at))) {
                 continue;
             }
-            $rows = Brokerages::teamRows((int) $b->id)->whereIn('status', ['draft', 'pending', 'approved']);
-            if ($rows->isEmpty()) {
+            // Only teams that said they'd give their brokerage's own form are reminded; the others use the standard agreement.
+            $own = DB::table('teams')->where('agreement_choice', 'own')->pluck('id')->map(fn ($v) => (int) $v)->all();
+            $rows = Brokerages::teamRows((int) $b->id)->whereIn('status', ['draft', 'pending', 'approved'])->filter(fn ($r) => in_array((int) $r->team_id, $own, true));
+            if ($rows->isEmpty() || str_ends_with((string) $b->broker_email, '.invalid')) {
                 continue;
             }
             DB::table('brokerages')->where('id', $b->id)->update(['form_reminded_at' => now()]);
             $waiting = DB::table('form_requests')->whereIn('receiver_team_id', $rows->pluck('team_id'))->whereNull('fulfilled_at')->distinct()->count('sender_team_id');
             $line = $waiting > 0 ? " {$waiting} ".($waiting === 1 ? 'team is' : 'teams are').' waiting to send you referrals.' : '';
-            if (! str_ends_with((string) $b->broker_email, '.invalid')) {
-                Mail::to((string) $b->broker_email)->queue(BrokerNoticeMail::formNeeded((string) $b->broker_name, (string) $b->name, (string) $rows->pluck('team_name')->implode(', '), null, $waiting, url('/broker/office?tab=form')));
-            }
+            Mail::to((string) $b->broker_email)->queue(BrokerNoticeMail::formNeeded((string) $b->broker_name, (string) $b->name, (string) $rows->pluck('team_name')->implode(', '), null, $waiting, url('/broker/office?tab=form')));
             foreach (User::query()->whereIn('id', $rows->pluck('leader_id'))->get() as $owner) {
                 $this->notifier->send($owner, 'referral.agreement', ['headline' => 'Upload your brokerage’s referral form',
-                    'body' => 'Referrals to your team are signed on your brokerage’s referral form. Upload it on your Brokerage page, or ask your broker to.'.$line], url('/app/brokerage'));
+                    'body' => 'You chose to use your brokerage’s own referral form. Upload it on your Brokerage page, or ask your broker to; until then referrals to your team are signed on the Team to Team standard agreement.'.$line], url('/app/brokerage'));
             }
         }
     }

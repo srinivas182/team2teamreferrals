@@ -31,8 +31,8 @@ final class BrokerNoticeMail extends Mailable implements ShouldQueue
 
     public static function formNeeded(string $broker, string $brokerage, string $teams, ?string $sender, int $waiting, string $link): self
     {
-        $lines = [$sender !== null ? "{$sender} wants to send a referral to {$teams}, a team at {$brokerage}." : "Your teams on Team to Team Referrals ({$teams}) can’t receive referrals until {$brokerage}’s referral form is in place."];
-        $lines[] = 'Referrals to your teams are signed on your own referral form, so please upload it (a PDF). You can replace it at any time.';
+        $lines = [$sender !== null ? "{$sender} wants to send a referral to {$teams}, a team at {$brokerage}." : "Your teams on Team to Team Referrals ({$teams}) chose to use {$brokerage}’s own referral form."];
+        $lines[] = 'Please upload it (a PDF); you can replace it at any time. Until then, referrals to your teams are signed on the Team to Team standard broker-to-broker agreement, which you countersign as usual.';
         if ($waiting > 0) {
             $lines[] = $waiting.' '.($waiting === 1 ? 'team is' : 'teams are').' waiting to send referrals. We’ll tell them as soon as it’s uploaded.';
         }

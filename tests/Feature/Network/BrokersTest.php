@@ -47,7 +47,7 @@ beforeEach(function () {
     $this->admin->assignRole(Permissions::SUPER_ADMIN);
     // Apply, then a super admin approves the application.
     $this->claim = function (Team $team, City $city, array $broker = []) {
-        $this->actingAs($team->leader)->post("/app/groups/{$this->g->slug}/apply", ['city_id' => $city->id, ...$broker])->assertSessionHasNoErrors();
+        $this->actingAs($team->leader)->post("/app/groups/{$this->g->slug}/apply", ['city_id' => $city->id, ...$broker, 'agreement' => 'standard', 'agreement_consent' => true])->assertSessionHasNoErrors();
         $app = (int) DB::table('seat_applications')->where('team_id', $team->id)->latest('id')->value('id');
         app(Seats::class)->approve($app, $this->admin);
     };
@@ -62,7 +62,8 @@ beforeEach(function () {
 it('asks for the brokerage when applying, emails the broker once the seat is approved, and keeps the team waiting until then', function () {
     $this->actingAs($this->owner)->get("/app/groups/{$this->g->slug}/apply")->assertInertia(fn ($p) => $p->where('broker.onFile', false)->where('billing.needsBroker', true)->where('billing.card', null));
     $this->post("/app/groups/{$this->g->slug}/apply", ['city_id' => $this->cities[0]->id])->assertSessionHasErrors(['brokerage_name', 'broker_email', 'broker_license', 'license_state']);
-    $this->post("/app/groups/{$this->g->slug}/apply", ['city_id' => $this->cities[0]->id, ...$this->broker])->assertSessionHasNoErrors();
+    $this->post("/app/groups/{$this->g->slug}/apply", ['city_id' => $this->cities[0]->id, ...$this->broker])->assertSessionHasErrors('agreement');
+    $this->post("/app/groups/{$this->g->slug}/apply", ['city_id' => $this->cities[0]->id, ...$this->broker, 'agreement' => 'standard', 'agreement_consent' => true])->assertSessionHasNoErrors();
     expect(Brokers::current($this->team)->status)->toBe('draft');
     // The broker's account is made and they're welcomed at once; the approval link waits until the seat is approved.
     Mail::assertNotQueued(BrokerApprovalMail::class);

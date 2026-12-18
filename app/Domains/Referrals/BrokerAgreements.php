@@ -52,14 +52,6 @@ final class BrokerAgreements
         return $group->industry->needs_broker && $group->industry->tier === Tier::Open;
     }
 
-    /** The receiving team's brokerage has no referral form yet: the sender can save the referral and ask for it. */
-    public static function requireForm(Group $group, ?Team $receiver): void
-    {
-        if (self::applies($group) && $receiver !== null && BrokerageForms::forTeamIn($receiver, $group) === null) {
-            throw ValidationException::withMessages(['no_form' => "{$receiver->name}’s referral form isn’t in place yet. Notify them and we’ll save your referral."]);
-        }
-    }
-
     /**
      * What the sender reads before sending: the agreement for this city's team, its form, and a fingerprint so the
      * send can check nothing changed in between.
@@ -68,9 +60,7 @@ final class BrokerAgreements
      */
     public function preview(User $sender, Group $group, Seat $seat, Team $receiver, string $client): array
     {
-        self::requireForm($group, $receiver);
         $form = BrokerageForms::forTeamIn($receiver, $group);
-        assert($form !== null);
         $team = Team::of($sender) ?? Team::forLeader($sender);
         $sections = $this->sections($group, $seat, $team, $receiver, $sender, $client, (string) $form->brokerage_name, (int) $form->version, (string) $form->file_hash, null);
 
