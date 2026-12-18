@@ -90,3 +90,20 @@ it('features premium teams: first in the directory, a profile badge, and first a
     $rows = [['team' => 'Near', 'miles' => 3, 'featured' => false, 'score' => 90], ['team' => 'Prem', 'miles' => 8, 'featured' => true, 'score' => 50], ['team' => 'Far', 'miles' => 40, 'featured' => true, 'score' => 99]];
     expect(array_column(App\Domains\Referrals\Assist\Matches::order($rows), 'team'))->toBe(['Prem', 'Near', 'Far']);
 });
+
+it('takes someone who signs up from /register?network= straight to that network’s claim form', function () {
+    $this->get('/register?network='.$this->solar->slug)->assertInertia(fn ($p) => $p->where('network', null))->assertSessionMissing('url.intended');
+    $this->solar->update(['status' => 'live']);
+    $this->get('/register?network='.$this->solar->slug)->assertInertia(fn ($p) => $p->where('network', $this->solar->name));
+    $this->post('/register', ['first_name' => 'Ana', 'last_name' => 'Ruiz', 'email' => 'ana@example.test', 'phone' => '+15125550142', 'password' => 'a-Strong-pass-2026!', 'password_confirmation' => 'a-Strong-pass-2026!', 'terms' => true])
+        ->assertRedirect(url('/app/groups/'.$this->solar->slug.'/apply'));
+});
+
+it('publishes default Terms and Privacy pages, and old /legal/ links redirect to them', function () {
+    $this->get('/terms')->assertNotFound();
+    expect(App\Domains\Content\ContentPack::installLegal())->toBe(2)->and(App\Domains\Content\ContentPack::installLegal())->toBe(0);
+    $this->get('/terms')->assertOk();
+    $this->get('/privacy')->assertOk();
+    $this->get('/legal/terms')->assertRedirect('/terms')->assertStatus(301);
+    $this->get('/legal/privacy')->assertRedirect('/privacy')->assertStatus(301);
+});

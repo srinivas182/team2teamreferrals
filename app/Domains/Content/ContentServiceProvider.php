@@ -84,6 +84,10 @@ final class ContentServiceProvider extends ServiceProvider
                 Route::post('demo/enter', [Demo\Http\DemoController::class, 'enter'])->middleware('throttle:10,1')->name('demo.enter');
             });
             // Website pages and redirects: only where no app route matches.
+            // Old addresses of the legal pages (once linked from sign-up) keep working.
+            foreach (['terms', 'privacy'] as $legal) {
+                Route::get('legal/'.$legal, \Illuminate\Routing\RedirectController::class)->middleware('web')->defaults('destination', '/'.$legal)->defaults('status', 301);
+            }
             Route::fallback([PublicPageController::class, 'fallback'])->middleware('web')->name('content.page');
         });
         $this->callAfterResolving(Schedule::class, fn (Schedule $s) => $s->call(fn () => Pages::publishDue() + Posts::publishDue())->name('content-publish')->everyMinute()->onOneServer());
