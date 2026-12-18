@@ -9,6 +9,7 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 2. **Chosen at claim time:** when a team claims a real estate city it reads the standard agreement (link to the PDF) and either ticks "I agree" or uploads its brokerage's own form. Who accepted, when and which version is recorded. Skipped when the brokerage already has its own form.
 3. **Change it any time:** the Brokerage page shows which agreement applies; owners can agree to the standard one there or upload their brokerage's form, which then wins for new referrals (signed referrals keep their version).
 4. Public PDF at /referral-agreement.pdf. Referrals that were saved waiting for a form are released and their senders told. Form reminders only go to teams that chose to give their own form. The admin "testing" switch for the standard agreement is retired.
+5. Security: Guzzle 8.8.1, Laravel Octane 2.28, Symfony 7.4.27 components and laminas-diactoros 3.10.2 (new advisories).
 
 ### Leaderboards: today, this week, this month, this quarter, for your team, your network and all networks
 1. **Three boards:** *My team* (each member's referrals, seen only inside the team, everyone listed), *My network* (teams in one network) and *All networks* (teams across the platform).
