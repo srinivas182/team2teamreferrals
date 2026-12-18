@@ -28,7 +28,11 @@ type G = {
 export default function MemberGroups({ groups, seo }: { groups: G[]; seo: Seo }) {
     const { auth } = usePage<SharedProps>().props;
     const [q, setQ] = useState('');
-    const shown = groups.filter((g) => `${g.name} ${g.industry} ${g.family}`.toLowerCase().includes(q.toLowerCase()));
+    const [family, setFamily] = useState('');
+    const families = [...new Set(groups.map((g) => g.family))].sort();
+    const shown = groups.filter(
+        (g) => (family === '' || g.family === family) && `${g.name} ${g.industry} ${g.family}`.toLowerCase().includes(q.toLowerCase()),
+    );
     return (
         <PortalLayout title="Join new groups" user={{ name: auth.user?.name ?? '', team: '' }}>
             <SeoHead seo={seo} />
@@ -44,8 +48,27 @@ export default function MemberGroups({ groups, seo }: { groups: G[]; seo: Seo })
                 placeholder="Search by industry, e.g. solar, mortgage, roofing"
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
-                className="mb-5 max-w-lg"
+                className="mb-3 max-w-lg"
             />
+            {families.length > 1 && (
+                <div className="mb-5 flex flex-wrap gap-1.5" role="group" aria-label="Category">
+                    {['', ...families].map((f) => (
+                        <button
+                            key={f || 'all'}
+                            type="button"
+                            aria-pressed={family === f}
+                            onClick={() => setFamily(f)}
+                            className={
+                                family === f
+                                    ? 'rounded-full border border-primary bg-cobalt-50 px-3 py-1 text-sm font-semibold text-primary dark:bg-cobalt-500/10'
+                                    : 'rounded-full border border-line px-3 py-1 text-sm text-muted hover:text-ink'
+                            }
+                        >
+                            {f || 'All categories'} ({f ? groups.filter((g) => g.family === f).length : groups.length})
+                        </button>
+                    ))}
+                </div>
+            )}
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                 {shown.map((g) => (
                     <Card key={g.slug} className="flex flex-col p-5">
@@ -80,7 +103,8 @@ export default function MemberGroups({ groups, seo }: { groups: G[]; seo: Seo })
                     </Card>
                 ))}
             </div>
-            {shown.length === 0 && <p className="text-muted">No networks match “{q}”.</p>}
+            {groups.length === 0 && <p className="text-muted">No networks are open for claiming yet. Check back soon.</p>}
+            {groups.length > 0 && shown.length === 0 && <p className="text-muted">No networks match “{q}”.</p>}
         </PortalLayout>
     );
 }

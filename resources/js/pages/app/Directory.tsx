@@ -10,6 +10,7 @@ import type { SharedProps } from '@/types/auth';
 import type { Seo } from '@/types/seo';
 
 type T = {
+    featured?: boolean;
     name: string;
     slug: string;
     cities: string[];
@@ -76,10 +77,15 @@ export default function Directory({ teams, filters, groups, specialties, languag
             <div className="grid max-w-5xl gap-3 sm:grid-cols-2">
                 {teams.length === 0 && <Card className="p-6 text-muted sm:col-span-2">No members match. Try fewer filters.</Card>}
                 {teams.map((t) => (
-                    <Card key={t.slug} className="space-y-2 p-4">
+                    <Card key={t.slug} className={t.featured ? 'space-y-2 p-4 ring-2 ring-amber-300 dark:ring-amber-500/50' : 'space-y-2 p-4'}>
                         <a href={`/t/${t.slug}`} className="font-semibold hover:underline">
                             {t.name}
                         </a>
+                        {t.featured && (
+                            <Badge tone="warning" className="ml-2">
+                                ★ Featured
+                            </Badge>
+                        )}
                         {t.trust != null && <span className="ml-2 text-xs text-muted">Trust {t.trust}</span>}
                         <p className="text-sm text-muted">
                             {t.groups.join(' · ')} · {t.cities.join(', ')}

@@ -23,7 +23,7 @@ final class SeatController
 
     public function applyForm(Request $request, Group $group): Response
     {
-        abort_if($group->is_private, 404);
+        abort_if($group->is_private || ! self::claimable($request, $group), 404);
         // Arriving from "Claim this seat" on a public page: the city is filled in.
         $city = $request->integer('city') > 0 ? City::query()->where('is_enabled', true)->find($request->integer('city')) : null;
 
@@ -46,7 +46,7 @@ final class SeatController
 
     public function apply(Request $request, Group $group): RedirectResponse
     {
-        abort_if($group->is_private, 404);
+        abort_if($group->is_private || ! self::claimable($request, $group), 404);
         $data = $request->validate(['city_id' => ['required', 'integer', 'exists:cities,id'], 'license_number' => ['nullable', 'string', 'max:60']]);
         $team = Team::forLeader($this->user($request));
         // The brokerage first (its errors show before the agreement's).
@@ -70,6 +70,37 @@ final class SeatController
         $this->seats->apply($group, $team, City::query()->findOrFail((int) $data['city_id']), $data['license_number'] ?? null, $this->user($request));
 
         return redirect()->to('/app/groups/mine')->with('status', 'seat-applied');
+    }
+
+    /** Only live networks can be claimed (staff can still open a draft one to try it). */
+    private static function claimable(Request $request, Group $group): bool
+    {
+        $u = $request->user();
+
+        return $group->status === 'live' || ($u instanceof User && $u->hasRole(\App\Domains\Identity\Authorization\Permissions::SUPER_ADMIN));
+    }
+
+    /**
+     * /claim/{network}: the link a network owner or a team shares. Signed in: the claim form. Otherwise: sign up (or
+     * sign in) first, then the claim form. ?ref= credits the team that shared it.
+     */
+    public function claimLink(Request $request, string $slug): RedirectResponse
+    {
+        $group = Group::query()->where('slug', $slug)->where('is_private', false)->where('status', 'live')->first();
+        if ($group === null) {
+            return redirect()->to('/groups')->with('status', 'network-not-open');
+        }
+        $ref = strtolower((string) $request->query('ref'));
+        if ($ref !== '' && preg_match('/^[a-z0-9]{8}$/', $ref) === 1 && Team::query()->where('invite_code', $ref)->exists()) {
+            $request->session()->put('invite_code', $ref);
+        }
+        $to = '/app/groups/'.$group->slug.'/apply'.($request->integer('city') > 0 ? '?city='.$request->integer('city') : '');
+        if ($request->user() !== null) {
+            return redirect()->to($to);
+        }
+        $request->session()->put('url.intended', url($to));
+
+        return redirect()->to('/register?network='.$group->slug);
     }
 
     public function offer(Request $request, int $offer): Response

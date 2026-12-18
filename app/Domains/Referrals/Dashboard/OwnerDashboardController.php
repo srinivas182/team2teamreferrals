@@ -29,7 +29,9 @@ final class OwnerDashboardController
         $p = $this->period($request);
 
         return Inertia::render('app/group/Dashboard', [
-            'group' => ['slug' => $group->slug, 'name' => $group->name, 'restricted' => $group->industry->tier !== Tier::Open],
+            'group' => ['slug' => $group->slug, 'name' => $group->name, 'restricted' => $group->industry->tier !== Tier::Open,
+                // The link to share with pros to claim a city (only once the network is live).
+                'claimLink' => $group->status === 'live' && ! $group->is_private ? url('/claim/'.$group->slug) : null],
             'groups' => $this->owned($this->user($request))->map(fn (Group $g) => ['slug' => $g->slug, 'name' => $g->name])->values(),
             'period' => $p->toArray(), 'presets' => Period::PRESETS,
             'cards' => OwnerKpis::cards($group, $p), 'leaders' => OwnerKpis::leaders($group, $p), 'checkIns' => OwnerKpis::lowPerformers($group, $p),

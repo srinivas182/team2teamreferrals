@@ -109,3 +109,13 @@ it('creates six industry pages in the industry’s own words, with the fee secti
     expect($solarText)->toContain($solar->name)->toContain($solar->terminology['pro'])->toContain('share of what the receiving team earns')->toContain('{seat_price}') // prices stay live
         ->and($mortgageText)->toContain($mortgage->terminology['pro'])->toContain('RESPA')->not->toContain('share of what the receiving team earns');
 });
+
+it('lists the new Premium extras on a pricing page still showing the old one-line Premium copy, once', function () {
+    $page = DB::table('cms_pages')->where('slug', 'pricing')->firstOrFail();
+    $old = '{ai_premium} AI credits a month per seat, instead of {ai_free}';
+    App\Domains\Content\Pages::save($page, ['title' => 'Pricing', 'slug' => 'pricing', 'template' => 'landing', 'answer_summary' => 'The platform fee is $149 a month per city, free until your first closed referral.',
+        'seo' => [], 'blocks' => [['type' => 'pricing', 'heading' => 'Optional extras', 'plans' => [['name' => 'Premium', 'price' => '$19', 'period' => 'month per team', 'features' => $old, 'cta_label' => '', 'cta_url' => '']]]]], null);
+    App\Domains\Content\Pages::publish(DB::table('cms_pages')->where('slug', 'pricing')->firstOrFail(), null, null);
+    expect(ContentPack::refreshPremiumFeatures())->toBeTrue()->and(ContentPack::refreshPremiumFeatures())->toBeFalse();
+    expect(json_encode(($this->aeo)('/pricing')['page']['blocks']))->toContain('Featured first in the member directory');
+});

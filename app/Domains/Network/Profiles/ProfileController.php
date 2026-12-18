@@ -48,7 +48,7 @@ final class ProfileController
         $desc = "{$team->name}: verified ".$groups->implode(', ').' member serving '.$cities->implode(', ').'. Refer a client and track every step on Team to Team Referrals.';
 
         return Inertia::render('TeamPublic', [
-            'team' => ['name' => $team->name, 'slug' => $team->slug, 'bio' => $team->bio, 'website' => $team->website, 'phone' => $team->phone, 'serviceArea' => $team->service_area,
+            'team' => ['featured' => $team->premium_since !== null, 'name' => $team->name, 'slug' => $team->slug, 'bio' => $team->bio, 'website' => $team->website, 'phone' => $team->phone, 'serviceArea' => $team->service_area,
                 'foundedYear' => $team->founded_year, 'specialties' => json_decode((string) DB::table('teams')->where('id', $team->id)->value('specialties'), true) ?: [], 'languages' => json_decode((string) DB::table('teams')->where('id', $team->id)->value('languages'), true) ?: [], 'logo' => $team->logo_path ? Storage::disk('public')->url($team->logo_path) : null],
             'cities' => $cities, 'groups' => $groups,
             'video' => IntroVideo::embed($team->intro_video),

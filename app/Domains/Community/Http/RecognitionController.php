@@ -28,8 +28,9 @@ final class RecognitionController
         $groupIds = $groups->when($f['group'] ?? null, fn ($c, $slug) => $c->where('slug', $slug))->pluck('id');
         $seats = DB::table('seats')->join('groups', 'groups.id', '=', 'seats.group_id')->whereIn('seats.group_id', $groupIds)->whereNotNull('seats.primary_team_id')
             ->when($f['city'] ?? null, fn ($q, $c) => $q->where('seats.territory_name', 'like', '%'.$c.'%'))->get(['seats.primary_team_id', 'seats.territory_name', 'groups.name']);
-        $teams = Team::query()->whereIn('id', $seats->pluck('primary_team_id')->unique())->orderBy('name')->limit(200)->get()
-            ->map(fn (Team $t) => ['name' => $t->name, 'slug' => $t->slug, 'cities' => $seats->where('primary_team_id', $t->id)->pluck('territory_name')->unique()->values(),
+        // Premium teams are featured first; then by name.
+        $teams = Team::query()->whereIn('id', $seats->pluck('primary_team_id')->unique())->orderByRaw('case when premium_since is null then 1 else 0 end')->orderBy('name')->limit(200)->get()
+            ->map(fn (Team $t) => ['name' => $t->name, 'slug' => $t->slug, 'featured' => $t->premium_since !== null, 'cities' => $seats->where('primary_team_id', $t->id)->pluck('territory_name')->unique()->values(),
                 'groups' => $seats->where('primary_team_id', $t->id)->pluck('name')->unique()->values(),
                 'specialties' => json_decode((string) DB::table('teams')->where('id', $t->id)->value('specialties'), true) ?: [],
                 'languages' => json_decode((string) DB::table('teams')->where('id', $t->id)->value('languages'), true) ?: [], 'badges' => Badges::of($t), 'trust' => \App\Domains\Referrals\Trust\TrustScore::stored($t->id)['score'] ?? null])

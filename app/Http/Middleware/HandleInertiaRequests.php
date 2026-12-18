@@ -51,7 +51,7 @@ final class HandleInertiaRequests extends Middleware
                         : [],
                 ] : null,
             ],
-            'flash' => ['status' => fn () => $request->session()->get('status'), 'warnings' => fn () => $request->session()->get('warnings')],
+            'flash' => ['status' => fn () => $request->session()->get('status'), 'warnings' => fn () => $request->session()->get('warnings'), 'note' => fn () => $request->session()->get('bulkNote')],
             // First-run guided tours (Sprint 52a): finished ones, and whether tips are off.
             'tours' => fn () => ($u = $request->user()) instanceof \App\Domains\Identity\Models\User ? \App\Domains\Platform\Tours\ToursController::state($u) : null,
             // A demo account (Sprint 52a): the portal shows a banner, and the reset time.

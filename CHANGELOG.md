@@ -4,6 +4,15 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 
 ## [Unreleased]
 
+### Claim links, only open networks at claim (real estate first), and Premium extras
+1. **Only live networks can be claimed:** members see and can apply only to networks that are live and public; a draft network's claim page and form now return "not found" even by direct link (staff can still open them to test).
+2. **Real estate only at launch:** a one-time update puts every live network outside real estate back to draft and makes the real estate launch networks live (if the real estate industry is live).
+3. **Go live / back to draft in bulk:** tick networks on the admin Networks page and press "Go live" or "Back to draft". A network whose industry isn't live is skipped and named.
+4. **Filter by category:** the member Networks list has category chips (All, Real estate, …) and says when nothing is open yet.
+5. **Claim links:** /claim/{network} takes a visitor to sign up, then straight to that network's claim form (an optional city is kept). Shared from the admin network page, the network owner's dashboard and each team's Invites page, where the link carries the team's invite code so the new pro is credited to them. A draft or private network's link goes to the networks page instead.
+6. **Premium ($19/team) now includes:** featured first in the member directory, a "Featured member" badge on the public profile, first place among nearby teams about as close (within 10 miles of each other) in referral matches, and 300 instead of 100 AI credits per seat. The pricing page and the Billing page list these, and pricing pages still showing the old one-line copy are updated.
+7. Fixed: re-saving a pricing page from code could fail on plan features stored as a list.
+
 ### A default broker-to-broker referral agreement, so no claim or referral is blocked
 1. **Standard agreement for everyone:** real estate referrals are signed on Team to Team's standard broker-to-broker referral agreement (version 1) whenever the receiving brokerage has no form of its own. A referral never waits for a form any more; both agents sign and both brokers countersign as before (and can still reject or propose their own terms).
 2. **Chosen at claim time:** when a team claims a real estate city it reads the standard agreement (link to the PDF) and either ticks "I agree" or uploads its brokerage's own form. Who accepted, when and which version is recorded. Skipped when the brokerage already has its own form.

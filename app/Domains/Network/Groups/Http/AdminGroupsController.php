@@ -43,6 +43,7 @@ final class AdminGroupsController
 
         return Inertia::render('admin/groups/Show', [
             'group' => [
+                'claimLink' => $group->status === 'live' && ! $group->is_private ? url('/claim/'.$group->slug) : null,
                 'slug' => $group->slug, 'name' => $group->name, 'description' => $group->description, 'status' => $group->status, 'visibility' => $group->visibility,
                 'photo' => $group->photo_path ? Storage::disk('public')->url($group->photo_path) : null, 'launch' => $group->is_launch, 'private' => $group->is_private, 'region' => $group->region,
                 'pricing' => array_diff_key([...Group::defaultPricing($group->industry), ...$group->pricing], ['trial_months' => true]), 'rules' => [...Group::defaultRules(), ...$group->rules],
@@ -145,6 +146,33 @@ final class AdminGroupsController
         });
 
         return back()->with('status', 'bulk-pricing-'.($data['when'] === 'scheduled' ? 'scheduled' : 'applied'))->with('bulkNote', "{$applied} groups updated.");
+    }
+
+    /**
+     * Switch several networks live (open to claim) or back to draft (hidden from claiming) at once. A network goes live
+     * only when its industry is approved; the others are skipped and named.
+     */
+    public function bulkStatus(Request $request): RedirectResponse
+    {
+        $data = $request->validate(['groups' => ['required', 'array', 'min:1'], 'groups.*' => ['string', 'exists:groups,slug'], 'status' => ['required', 'in:live,draft']]);
+        $done = 0;
+        $skipped = [];
+        foreach (Group::query()->with('industry')->whereIn('slug', $data['groups'])->get() as $group) {
+            if ($data['status'] === 'live' && ! $group->industry->isLive()) {
+                $skipped[] = $group->name;
+
+                continue;
+            }
+            if ($group->status !== $data['status']) {
+                $before = $group->status;
+                $group->forceFill(['status' => $data['status']])->save();
+                activity('admin')->causedBy($request->user())->performedOn($group)->event('group-updated')->withProperties(['old' => ['status' => $before], 'attributes' => ['status' => $data['status']], 'bulk' => true])->log('Group '.$data['status']);
+            }
+            $done++;
+        }
+        $note = "{$done} ".($data['status'] === 'live' ? 'live' : 'back to draft').'.'.($skipped !== [] ? ' Not live (industry not approved yet): '.implode(', ', $skipped).'.' : '');
+
+        return back()->with('status', 'bulk-status')->with('bulkNote', $note);
     }
 
     public function cancelScheduled(Request $request, Group $group, int $change): RedirectResponse

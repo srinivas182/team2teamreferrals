@@ -155,6 +155,58 @@ final class ContentPack
     }
 
     /**
+     * The Premium plan on the pricing page lists its features (featured placement and badge, nearby-match priority,
+     * more AI credits), where the page still shows the earlier default (AI credits only). Saved as a new version.
+     */
+    public static function refreshPremiumFeatures(?User $by = null): bool
+    {
+        $old = '{ai_premium} AI credits a month per seat, instead of {ai_free}';
+        $new = ['Featured first in the member directory', '“Featured member” badge on your public profile', 'Shown first among nearby teams when a city has no team', $old];
+        $page = DB::table('cms_pages')->where('slug', 'pricing')->first();
+        $version = $page !== null ? DB::table('cms_page_versions')->where('id', $page->published_version_id ?? $page->draft_version_id)->first() : null;
+        if ($page === null || $version === null) {
+            return false;
+        }
+        $blocks = (array) json_decode((string) $version->blocks, true);
+        $changed = false;
+        foreach ($blocks as $i => $b) {
+            if (! is_array($b) || ($b['type'] ?? null) !== 'pricing') {
+                continue;
+            }
+            foreach ((array) ($b['plans'] ?? []) as $j => $plan) {
+                $f = is_array($plan) ? ($plan['features'] ?? null) : null;
+                if (($plan['name'] ?? null) === 'Premium' && ($f === $old || $f === [$old])) {
+                    $blocks[$i]['plans'][$j]['features'] = $new;
+                    $changed = true;
+                }
+            }
+            // The editor takes each plan's features as lines of text.
+            foreach ((array) ($blocks[$i]['plans'] ?? []) as $j => $plan) {
+                if (is_array($plan) && is_array($plan['features'] ?? null)) {
+                    $blocks[$i]['plans'][$j]['features'] = implode("\n", array_map('strval', $plan['features']));
+                }
+            }
+        }
+        if (! $changed) {
+            return false;
+        }
+        $typed = [];
+        foreach ($blocks as $b) {
+            if (is_array($b)) {
+                $typed[] = array_combine(array_map('strval', array_keys($b)), array_values($b));
+            }
+        }
+        $seo = (array) json_decode((string) $version->seo, true);
+        Pages::save($page, ['title' => (string) $version->title, 'slug' => 'pricing', 'template' => (string) $page->template, 'answer_summary' => (string) $version->answer_summary,
+            'seo' => ['title' => (string) ($seo['title'] ?? ''), 'description' => (string) ($seo['description'] ?? ''), 'image' => (string) ($seo['image'] ?? ''), 'noindex' => (bool) ($seo['noindex'] ?? false)], 'blocks' => $typed], $by);
+        if ($page->status === 'published') {
+            Pages::publish(DB::table('cms_pages')->where('id', $page->id)->firstOrFail(), null, $by);
+        }
+
+        return true;
+    }
+
+    /**
      * Replace one exact passage in a published page (each change is a new version, so it can be rolled back) and in
      * a help article, only where the old passage is still there word for word. Returns what changed.
      *

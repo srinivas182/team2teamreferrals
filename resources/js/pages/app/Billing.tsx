@@ -182,7 +182,11 @@ export default function Billing({ accounts, stripeKey, status, seo }: { accounts
                                     checked={a.premium.on}
                                     onChange={(e) => router.post('/app/billing/team/premium', { on: e.target.checked }, { preserveScroll: true })}
                                 />{' '}
-                                Premium membership (${a.premium.price.toFixed(2)}/month, billed from the day it starts)
+                                <span>
+                                    Premium membership (${a.premium.price.toFixed(2)}/month, billed from the day it starts): featured first in the
+                                    member directory, a “Featured member” badge on your public profile, shown first among teams about as close in
+                                    nearby matches, and more AI credits each month.
+                                </span>
                             </label>
                         )}
                         {a.apiPlan && (

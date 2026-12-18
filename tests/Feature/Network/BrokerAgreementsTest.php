@@ -41,6 +41,7 @@ beforeEach(function () {
     app(Settings::class)->set('modules.training', '0');
     $this->travelTo('2027-03-01 09:00:00');
     $this->g = Group::query()->whereHas('industry', fn ($q) => $q->where('slug', 'real-estate'))->where('is_launch', true)->firstOrFail();
+    $this->g->forceFill(['status' => 'live'])->save(); // only live networks can be claimed
     $this->g->industry->forceFill(['license_required' => false])->save();
     $this->cities = City::where('is_enabled', true)->orderBy('id')->get(); // 1 Hurricane UT, 2 Austin TX, 3 Houston TX
     $this->admin = User::factory()->create(['two_factor_secret' => encrypt('S'), 'two_factor_confirmed_at' => now()]);

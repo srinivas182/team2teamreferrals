@@ -1,3 +1,4 @@
+import { CopyLink } from '@/components/share/CopyLink';
 import { usePage } from '@inertiajs/react';
 import { Copy, Trophy } from 'lucide-react';
 import { useState } from 'react';
@@ -11,6 +12,7 @@ import type { Seo } from '@/types/seo';
 
 type Props = {
     link: string;
+    claimLinks?: { name: string; url: string }[];
     signups: { name: string; status: string; reward: number; joined: string }[];
     boards: { network: string; rows: { team: string; joined: number; running: number; me: boolean }[] }[];
     rules: { months: number; cap: number };
@@ -25,7 +27,7 @@ const statusWords: Record<string, [string, 'neutral' | 'success' | 'info']> = {
 };
 
 /** Portal → Invites: your invite link, who joined through it, and the network leaderboard. */
-export default function Invites({ link, signups, boards, rules, seo }: Props) {
+export default function Invites({ link, claimLinks = [], signups, boards, rules, seo }: Props) {
     const { auth } = usePage<SharedProps>().props;
     const [copied, setCopied] = useState(false);
     return (
@@ -51,6 +53,17 @@ export default function Invites({ link, signups, boards, rules, seo }: Props) {
                             towards your Network builder badge instead.
                         </p>
                     </Card>
+                    {claimLinks.length > 0 && (
+                        <Card className="space-y-3 p-6" data-testid="claim-links">
+                            <h2 className="font-semibold">Invite a pro to claim a city in your network</h2>
+                            <p className="text-sm text-muted">
+                                They sign up and go straight to claiming their city. They still count as invited by you.
+                            </p>
+                            {claimLinks.map((c) => (
+                                <CopyLink key={c.url} url={c.url} label={c.name} />
+                            ))}
+                        </Card>
+                    )}
                     <Card className="p-6">
                         <h2 className="mb-2 font-semibold">People you invited</h2>
                         {signups.length === 0 && (

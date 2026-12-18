@@ -37,6 +37,9 @@ final class InviteController
 
         return Inertia::render('app/Invites', [
             'link' => url('/join/'.$team->invite_code),
+            // One link per live network the team is in: the invited pro signs up and goes straight to claiming a city there.
+            'claimLinks' => DB::table('groups')->whereIn('id', $groupIds)->where('status', 'live')->where('is_private', false)->orderBy('name')->get(['slug', 'name'])
+                ->map(fn ($g) => ['name' => (string) $g->name, 'url' => url('/claim/'.$g->slug.'?ref='.$team->invite_code)])->values(),
             'signups' => DB::table('invite_signups as s')->join('users as u', 'u.id', '=', 's.user_id')->leftJoin('teams as t', 't.leader_id', '=', 'u.id')
                 ->where('s.inviter_team_id', $team->id)->orderByDesc('s.id')->get(['s.status', 's.reward_cents', 's.created_at', 't.name', 'u.first_name'])
                 ->map(fn ($r) => ['name' => (string) ($r->name ?: $r->first_name), 'status' => (string) $r->status, 'reward' => $r->reward_cents / 100, 'joined' => substr((string) $r->created_at, 0, 10)]),
