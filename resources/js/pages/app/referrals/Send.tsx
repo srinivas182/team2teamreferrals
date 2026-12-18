@@ -31,7 +31,7 @@ type AgreementPreview = {
     hash: string;
     signer: string;
 };
-type Match = { team: string; teamSlug: string; cityId: number; city: string; miles: number; score: number | null };
+type Match = { team: string; teamSlug: string; cityId: number; city: string; miles: number; score: number | null; featured?: boolean };
 type Preview = {
     territory: string;
     team: string | null;
@@ -370,7 +370,9 @@ export default function Send({
                                     {(preview.matches ?? []).map((m) => (
                                         <div key={m.cityId} className="flex flex-wrap items-center gap-2 rounded-md border border-line p-2 text-sm">
                                             <span className="flex-1">
-                                                <strong>{m.team}</strong> · {m.city} · {m.miles} miles
+                                                <strong>{m.team}</strong>
+                                                {m.featured && <span className="ml-1 text-xs font-semibold text-amber-600">★ Featured</span>} ·{' '}
+                                                {m.city} · {m.miles} miles
                                                 {m.score !== null ? ` · service ${m.score}` : ''}
                                             </span>
                                             <Button

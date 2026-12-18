@@ -1,3 +1,4 @@
+import { CopyLink } from '@/components/share/CopyLink';
 import { Link, router, usePage } from '@inertiajs/react';
 import { Download } from 'lucide-react';
 import { useState } from 'react';
@@ -15,7 +16,7 @@ type CardT = { key: string; label: string; kind: string; value: number | null; p
 type Leader = { team: string; value: number };
 type CheckIn = { teamId: number; team: string; reasons: string[]; checkedIn: string | null };
 type Props = {
-    group: { slug: string; name: string; restricted: boolean };
+    group: { slug: string; name: string; restricted: boolean; claimLink?: string | null };
     groups: { slug: string; name: string }[];
     period: { preset: string; from: string; to: string; label: string };
     presets: Record<string, string>;
@@ -84,6 +85,15 @@ export default function OwnerDashboard({ group, groups, period, presets, cards, 
             <SeoHead seo={seo} />
             <div className="max-w-6xl space-y-5">
                 {status && <Alert tone="success">{statusMessage(status)}</Alert>}
+                {group.claimLink && (
+                    <Card className="space-y-2 p-4" data-testid="claim-link">
+                        <CopyLink url={group.claimLink} label="Invite pros to claim a city" />
+                        <p className="text-xs text-muted">
+                            Anyone with this link signs up (or signs in) and goes straight to claiming their city in {group.name}. To invite named
+                            people to a specific city by email, use Invitations.
+                        </p>
+                    </Card>
+                )}
                 <Card className="flex flex-wrap items-center gap-2 p-3 text-sm">
                     {groups.length > 1 && (
                         <select

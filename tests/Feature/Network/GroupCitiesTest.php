@@ -15,6 +15,7 @@ beforeEach(function () {
     Artisan::call('t2t:catalogue:sync');
     Notification::fake();
     $this->g = Group::where('slug', 'solar-installers-network')->firstOrFail();
+    $this->g->forceFill(['status' => 'live'])->save(); // only live networks can be claimed
     $this->cities = City::where('is_enabled', true)->orderBy('id')->get(); // 0 Saint George UT, 1 Hurricane UT, 2 Austin TX, 3 Houston TX, 4 Fort Worth TX
     $this->owner = User::factory()->create();
     DB::table('group_owners')->insert(['group_id' => $this->g->id, 'user_id' => $this->owner->id, 'created_at' => now(), 'updated_at' => now()]);

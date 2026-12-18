@@ -1,7 +1,7 @@
 import { Link } from '@inertiajs/react';
 import { Fragment, useState } from 'react';
-import { useForm } from '@inertiajs/react';
-import { Plus, Tags, TrendingUp } from 'lucide-react';
+import { router, useForm } from '@inertiajs/react';
+import { Plus, Power, PowerOff, Tags, TrendingUp } from 'lucide-react';
 import { usePage } from '@inertiajs/react';
 import { Input as TextInput } from '@/components/ui/field';
 import { Alert } from '@/components/ui/alert';
@@ -98,6 +98,33 @@ export default function GroupsIndex({
                     </Button>
                     <Button variant="secondary" disabled={selected.length === 0} onClick={() => setPricing(true)}>
                         <Tags /> Set pricing{selected.length ? ` for ${selected.length}` : ''}
+                    </Button>
+                    <Button
+                        variant="secondary"
+                        disabled={selected.length === 0}
+                        onClick={() =>
+                            router.post(
+                                '/admin/groups/bulk-status',
+                                { groups: selected, status: 'live' },
+                                { preserveScroll: true, onSuccess: () => setSelected([]) },
+                            )
+                        }
+                    >
+                        <Power /> Go live{selected.length ? ` (${selected.length})` : ''}
+                    </Button>
+                    <Button
+                        variant="secondary"
+                        disabled={selected.length === 0}
+                        onClick={() =>
+                            window.confirm(`Take ${selected.length} network(s) back to draft? They’ll be hidden from claiming.`) &&
+                            router.post(
+                                '/admin/groups/bulk-status',
+                                { groups: selected, status: 'draft' },
+                                { preserveScroll: true, onSuccess: () => setSelected([]) },
+                            )
+                        }
+                    >
+                        <PowerOff /> Back to draft{selected.length ? ` (${selected.length})` : ''}
                     </Button>
                     <Button onClick={() => setCreating(true)}>
                         <Plus /> New private network

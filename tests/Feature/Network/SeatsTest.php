@@ -158,6 +158,9 @@ it('maps a city to its county or state for industries with bigger territories', 
 
 it('lets members apply and owners decide through the screens, and keeps others out', function () {
     $member = User::factory()->create();
+    // A draft network can't be claimed; once live it can.
+    $this->actingAs($member)->get('/app/groups/solar-installers-network/apply')->assertNotFound();
+    $this->solar->update(['status' => 'live']);
     $this->actingAs($member)->post('/app/groups/solar-installers-network/apply', ['city_id' => $this->city->id, 'license_number' => 'LIC-1'])->assertRedirect('/app/groups/mine')->assertSessionHas('status', 'seat-applied');
     $id = (int) DB::table('seat_applications')->value('id');
 
@@ -178,6 +181,7 @@ it('shows real seat counts in the group admin', function () {
 it('lists the team’s applications and seats in My groups, and counts pending ones for admins', function () {
     $member = User::factory()->create();
     $this->actingAs($member)->get('/app/groups/mine')->assertOk()->assertInertia(fn ($p) => $p->component('app/groups/Mine')->has('rows', 0));
+    $this->solar->update(['status' => 'live']);
     $this->post('/app/groups/solar-installers-network/apply', ['city_id' => $this->city->id, 'license_number' => 'LIC-1']);
     $this->get('/app/groups/mine')->assertInertia(fn ($p) => $p->has('rows', 1)->where('rows.0.state', 'pending')->where('rows.0.group', $this->solar->name)->where('status', 'seat-applied'));
 

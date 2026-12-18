@@ -20,6 +20,7 @@ import type { Seo } from '@/types/seo';
 
 type Props = {
     team: {
+        featured?: boolean;
         name: string;
         slug: string;
         specialties: string[];
@@ -136,6 +137,11 @@ export default function TeamPublic({
                         </div>
                     </div>
                     <div className="mt-4 flex flex-wrap gap-2">
+                        {team.featured && (
+                            <Badge tone="warning" data-testid="featured-badge">
+                                ★ Featured member
+                            </Badge>
+                        )}
                         {licenses.map((l) => (
                             <Badge key={l} tone="success">
                                 <BadgeCheck className="size-3" aria-hidden /> {l} license verified

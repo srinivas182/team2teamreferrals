@@ -65,6 +65,7 @@ Route::middleware(['web', 'noindex:always', 'auth', EnsureAccountIsActive::class
         Route::post('overflow', [App\Domains\Network\Groups\Http\AdminNetworkGrowthController::class, 'openNext'])->name('open-next');
         Route::post('private', [App\Domains\Network\Groups\Http\AdminNetworkGrowthController::class, 'createPrivate'])->name('private');
         Route::post('bulk-pricing', [App\Domains\Network\Groups\Http\AdminGroupsController::class, 'bulkPricing'])->name('bulk-pricing');
+        Route::post('bulk-status', [App\Domains\Network\Groups\Http\AdminGroupsController::class, 'bulkStatus'])->name('bulk-status');
         Route::get('{group}/agreement', [AdminAgreementController::class, 'groupShow'])->name('agreement.show');
         Route::put('{group}/agreement', [AdminAgreementController::class, 'groupSave'])->name('agreement.save');
         Route::delete('{group}/agreement', [AdminAgreementController::class, 'groupReset'])->name('agreement.reset');
@@ -330,6 +331,8 @@ Route::middleware(['web', 'noindex:always', 'auth', EnsureAccountIsActive::class
 Route::middleware(['web'])->group(function (): void {
     Route::get('t/{slug}', [App\Domains\Network\Profiles\ProfileController::class, 'show'])->where('slug', '[a-z0-9-]+')->middleware('throttle:120,1')->name('profile.public');
     // The standard broker-to-broker referral agreement, for anyone choosing it (no personal data in it).
+    // A shareable link to claim a city in a network: sign up or sign in, then straight to the claim form.
+    Route::get('claim/{slug}', [App\Domains\Network\Seats\Http\SeatController::class, 'claimLink'])->where('slug', '[a-z0-9-]+')->middleware('throttle:60,1')->name('claim.link');
     Route::get('referral-agreement.pdf', [App\Domains\Network\Brokers\BrokerageController::class, 'standardPdf'])->middleware('throttle:60,1')->name('referral-agreement');
     Route::get('join/{code}', [App\Domains\Network\Invites\InviteController::class, 'join'])->where('code', '[a-zA-Z0-9]{8}')->middleware('throttle:60,1')->name('invite.join');
     Route::get('t/{slug}/qr.svg', [App\Domains\Network\Profiles\ProfileController::class, 'qr'])->where('slug', '[a-z0-9-]+')->name('profile.qr');

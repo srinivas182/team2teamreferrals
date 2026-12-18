@@ -23,7 +23,10 @@ final class Matches
 
     public const LIMIT = 5;
 
-    /** @return list<array{team: string, teamSlug: string, cityId: int, city: string, miles: int, score: ?int}> */
+    /** Miles: teams this close to each other count as equally near when ordering matches. */
+    public const BAND = 10;
+
+    /** @return list<array{team: string, teamSlug: string, cityId: int, city: string, miles: int, score: ?int, featured: bool}> */
     public static function nearby(Group $group, int $cityId, ?int $excludeTeamId = null, int $radius = self::MILES): array
     {
         $origin = DB::table('cities')->where('id', $cityId)->first(['lat', 'lon']);
@@ -48,10 +51,12 @@ final class Matches
             if ($team === null || $training->blocks($team->leader, $group)) {
                 continue;
             }
-            $out[] = ['team' => $team->name, 'teamSlug' => (string) $team->slug, 'cityId' => (int) $r->city_id, 'city' => $r->name.', '.$r->code, 'miles' => (int) round($miles), 'score' => ServiceScore::for($team)['score']];
+            $out[] = ['team' => $team->name, 'teamSlug' => (string) $team->slug, 'cityId' => (int) $r->city_id, 'city' => $r->name.', '.$r->code, 'miles' => (int) round($miles), 'score' => ServiceScore::for($team)['score'],
+                'featured' => $team->premium_since !== null];
         }
-        // Nearest first (the sender is choosing by distance); the better service score breaks a tie.
-        usort($out, fn ($a, $b) => [$a['miles'], $b['score'] ?? -1] <=> [$b['miles'], $a['score'] ?? -1]);
+        // Nearest first (the sender is choosing by distance), in 10-mile bands: within a band a featured (premium) team
+        // comes first, then the better service score. A premium team is never put ahead of a much closer one.
+        $out = self::order($out);
 
         return array_slice($out, 0, self::LIMIT);
     }
@@ -77,5 +82,20 @@ final class Matches
         $a = sin($dLat / 2) ** 2 + cos(deg2rad($lat1)) * cos(deg2rad($lat2)) * sin($dLon / 2) ** 2;
 
         return 2 * $r * asin(min(1.0, sqrt($a)));
+    }
+
+    /**
+     * Closest first, in 10-mile bands; within a band a Premium (featured) team leads, then the nearer, then the better match.
+     *
+     * @template T of array{miles: int, featured: bool, score?: int|null}
+     *
+     * @param  list<T>  $rows
+     * @return list<T>
+     */
+    public static function order(array $rows): array
+    {
+        usort($rows, fn ($a, $b) => [intdiv($a['miles'], self::BAND), $b['featured'], $a['miles'], $b['score'] ?? -1] <=> [intdiv($b['miles'], self::BAND), $a['featured'], $b['miles'], $a['score'] ?? -1]);
+
+        return $rows;
     }
 }

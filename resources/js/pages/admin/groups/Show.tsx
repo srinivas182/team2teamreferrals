@@ -1,3 +1,4 @@
+import { CopyLink } from '@/components/share/CopyLink';
 import { Link, router, useForm } from '@inertiajs/react';
 import { CalendarClock, Check, Info, Trash2, UserPlus } from 'lucide-react';
 import { Fragment, useState } from 'react';
@@ -59,6 +60,7 @@ type SeatRow = {
 
 type Props = {
     group: {
+        claimLink?: string | null;
         slug: string;
         name: string;
         description: string | null;
@@ -160,6 +162,11 @@ export default function GroupShow({
             <Link href="/admin/groups" className="text-sm text-muted hover:text-ink">
                 All groups
             </Link>
+            {g.claimLink && (
+                <Card className="mt-3 p-3" data-testid="claim-link">
+                    <CopyLink url={g.claimLink} label="Link to claim a city in this network" />
+                </Card>
+            )}
             <div className="mt-2 mb-5 flex flex-wrap gap-2">
                 <Badge>{g.industry.name}</Badge>
                 <Badge tone={g.industry.tier === 'A' ? 'success' : g.industry.tier === 'B' ? 'warning' : 'neutral'}>Tier {g.industry.tier}</Badge>

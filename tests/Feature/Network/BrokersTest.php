@@ -37,6 +37,7 @@ beforeEach(function () {
     });
     $this->travelTo('2027-03-01 09:00:00');
     $this->g = Group::query()->whereHas('industry', fn ($q) => $q->where('slug', 'real-estate'))->where('is_launch', true)->firstOrFail();
+    $this->g->forceFill(['status' => 'live'])->save(); // only live networks can be claimed
     $this->g->industry->forceFill(['license_required' => false])->save();
     $this->g->forceFill(['rules' => [...$this->g->rules, 'auto_approve' => false]])->save();
     $this->cities = City::where('is_enabled', true)->orderBy('id')->get(); // 1 Hurricane, 2 Austin, 3 Houston
