@@ -59,7 +59,18 @@ final class IdentityServiceProvider extends ServiceProvider
         ]);
         Fortify::loginView($page('auth/Login', 'Log in'));
         // Whether texting is on decides what sign-up says about the mobile number; read on every request.
-        Fortify::registerView(fn (Request $request) => $page('auth/Register', 'Claim your city', ['texting' => \App\Support\Sms\Texting::on()])($request));
+        // ?network=slug (a live, public network): after sign-up the new member goes straight to that network's claim form.
+        Fortify::registerView(function (Request $request) use ($page) {
+            $slug = (string) $request->query('network');
+            $group = preg_match('/^[a-z0-9-]{1,120}$/', $slug) === 1
+                ? \App\Domains\Network\Groups\Models\Group::query()->where('slug', $slug)->where('is_private', false)->where('status', 'live')->first() : null;
+            if ($group !== null) {
+                $to = '/app/groups/'.$group->slug.'/apply'.($request->integer('city') > 0 ? '?city='.$request->integer('city') : '');
+                $request->session()->put('url.intended', url($to));
+            }
+
+            return $page('auth/Register', 'Claim your city', ['texting' => \App\Support\Sms\Texting::on(), 'network' => $group?->name])($request);
+        });
         Fortify::requestPasswordResetLinkView($page('auth/ForgotPassword', 'Reset your password'));
         Fortify::resetPasswordView(fn (Request $request) => Inertia::render('auth/ResetPassword', [
             'email' => (string) $request->query('email'),

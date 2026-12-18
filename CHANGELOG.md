@@ -4,6 +4,11 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 
 ## [Unreleased]
 
+### Sign-up links that lead to a network, and the Terms and Privacy pages
+1. **/register?network={network}:** for a live, public network, the sign-up page says "Join {network} and claim your city" and, after sign-up, takes the new member straight to that network's claim form (the same as /claim/{network}). Other values are ignored.
+2. **Terms and Privacy live:** the default Terms of service and Privacy policy are published at /terms and /privacy where the site had none (a page someone has edited is left alone). Company name, support email, address and governing state come from Admin → System → General.
+3. Fixed: the sign-up page linked to /legal/terms and /legal/privacy, which didn't exist. They now link to /terms and /privacy, and the old addresses redirect there permanently.
+
 ### Claim links, only open networks at claim (real estate first), and Premium extras
 1. **Only live networks can be claimed:** members see and can apply only to networks that are live and public; a draft network's claim page and form now return "not found" even by direct link (staff can still open them to test).
 2. **Real estate only at launch:** a one-time update puts every live network outside real estate back to draft and makes the real estate launch networks live (if the real estate industry is live).

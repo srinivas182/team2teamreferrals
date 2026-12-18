@@ -324,6 +324,26 @@ final class ContentPack
     }
 
     /**
+     * Publish the default Terms of service and Privacy policy where the site has none. A published page, or a draft
+     * someone has edited, is left alone; a missing page or an untouched draft gets the defaults. Returns how many.
+     */
+    public static function installLegal(?User $by = null): int
+    {
+        $legal = 0;
+        foreach (Pack\LegalDrafts::all() as $slug => $d) {
+            $page = DB::table('cms_pages')->where('slug', $slug)->first();
+            if ($page !== null && ($page->status !== 'draft' || DB::table('cms_page_versions')->where('page_id', $page->id)->count() > 1)) {
+                continue;
+            }
+            $ulid = Pages::save($page, ['title' => $d['title'], 'slug' => $slug, 'template' => 'legal', 'answer_summary' => $d['summary'], 'seo' => [], 'blocks' => [['type' => 'rich_text', 'html' => $d['html']]]], $by);
+            Pages::publish(DB::table('cms_pages')->where('ulid', $ulid)->firstOrFail(), null, $by);
+            $legal++;
+        }
+
+        return $legal;
+    }
+
+    /**
      * Starter writing: the ten blog posts and the help-centre articles as DRAFTS (a super admin reviews and publishes
      * them), and the default Terms and Privacy, published. Anything that already exists, or that someone has edited,
      * is left alone. Returns [posts, help articles, legal pages] added.
@@ -341,18 +361,7 @@ final class ContentPack
         foreach (Pack\HelpArticles::all() as $a) {
             $help += self::draftPost($a['slug'], $a['title'], $a['summary'], $a['body'], 'Help centre', $by) ? 1 : 0;
         }
-        $legal = 0;
-        foreach (Pack\LegalDrafts::all() as $slug => $d) {
-            // The default Terms and Privacy are published (the owner's choice, Sprint 43b). A page someone has edited,
-            // or already published, is left alone; the untouched earlier draft is replaced by the defaults.
-            $page = DB::table('cms_pages')->where('slug', $slug)->first();
-            if ($page !== null && ($page->status !== 'draft' || DB::table('cms_page_versions')->where('page_id', $page->id)->count() > 1)) {
-                continue;
-            }
-            $ulid = Pages::save($page, ['title' => $d['title'], 'slug' => $slug, 'template' => 'legal', 'answer_summary' => $d['summary'], 'seo' => [], 'blocks' => [['type' => 'rich_text', 'html' => $d['html']]]], $by);
-            Pages::publish(DB::table('cms_pages')->where('ulid', $ulid)->firstOrFail(), null, $by);
-            $legal++;
-        }
+        $legal = self::installLegal($by);
 
         return [$posts, $help, $legal];
     }

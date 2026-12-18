@@ -6,7 +6,17 @@ import { Field, Input, PasswordInput, PhoneInput } from '@/components/ui/field';
 import { AuthLayout } from '@/layouts/AuthLayout';
 import type { Seo } from '@/types/seo';
 
-export default function Register({ seo, invitedBy = null, texting = true }: { seo: Seo; invitedBy?: string | null; texting?: boolean }) {
+export default function Register({
+    seo,
+    invitedBy = null,
+    texting = true,
+    network = null,
+}: {
+    seo: Seo;
+    invitedBy?: string | null;
+    texting?: boolean;
+    network?: string | null;
+}) {
     const form = useForm({ first_name: '', last_name: '', email: '', phone: '', password: '', password_confirmation: '', terms: false });
     const submit = (e: FormEvent) => {
         e.preventDefault();
@@ -19,9 +29,10 @@ export default function Register({ seo, invitedBy = null, texting = true }: { se
         <AuthLayout
             title="Claim your city"
             subtitle={
-                invitedBy
+                (network ? `Join ${network} and claim your city. ` : '') +
+                (invitedBy
                     ? `${invitedBy} invited you. Free to join, no card needed. Takes about five minutes.`
-                    : 'Free to join, no card needed, and nothing to pay until your first closed referral. Takes about five minutes.'
+                    : 'Free to join, no card needed, and nothing to pay until your first closed referral. Takes about five minutes.')
             }
             footer={
                 <>
@@ -68,11 +79,11 @@ export default function Register({ seo, invitedBy = null, texting = true }: { se
                         <input type="checkbox" className="mt-1" checked={form.data.terms} onChange={set('terms')} />
                         <span>
                             I agree to the{' '}
-                            <a href="/legal/terms" className="text-primary underline">
+                            <a href="/terms" className="text-primary underline">
                                 terms
                             </a>{' '}
                             and{' '}
-                            <a href="/legal/privacy" className="text-primary underline">
+                            <a href="/privacy" className="text-primary underline">
                                 privacy policy
                             </a>
                             , and to receive referral alerts by text. Reply STOP to opt out.
