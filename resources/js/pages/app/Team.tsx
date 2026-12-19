@@ -477,7 +477,7 @@ function LeadSharingCard({ sharing, canManage }: { sharing: { mode: string; minu
                         disabled={!canManage}
                         onChange={(e) => form.setData('minutes', e.target.value ? Number(e.target.value) : null)}
                     >
-                        <option value="">Default: ¼ of the network’s response time</option>
+                        <option value="">Default: 1 hour</option>
                         {WINDOWS.map(([m, label]) => (
                             <option key={m} value={m}>
                                 {label}

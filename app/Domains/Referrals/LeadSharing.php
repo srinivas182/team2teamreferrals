@@ -33,13 +33,16 @@ final class LeadSharing
         return in_array($m, self::MODES, true) ? $m : 'everyone';
     }
 
-    /** Minutes members have to accept: the team's setting, or a quarter of the network's response time (at least 15). */
+    /** Minutes members have before the leader is told, unless the team picks another time. */
+    public const DEFAULT_MINUTES = 60;
+
+    /** Minutes members have to accept: the team's setting, or 60; never more than the network's response time (at least 15). */
     public static function memberMinutes(Team $team, Group $group): int
     {
         $set = DB::table('teams')->where('id', $team->id)->value('member_accept_minutes');
         $network = (int) $group->rule('accept_hours') * 60;
 
-        return min($network, max(15, $set !== null ? (int) $set : intdiv($network, 4)));
+        return min($network, max(15, $set !== null ? (int) $set : self::DEFAULT_MINUTES));
     }
 
     /**
