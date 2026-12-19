@@ -4,6 +4,9 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 
 ## [Unreleased]
 
+### Members have 1 hour to accept by default
+1. A team that hasn't chosen a time now gives its members 1 hour to accept a new referral (never more than the network's own response time) before the leader is told. It was a quarter of the network's response time. Teams that picked a time keep it; the default sharing stays "Open to everyone (first to accept)".
+
 ### Sign-up links that lead to a network, and the Terms and Privacy pages
 1. **/register?network={network}:** for a live, public network, the sign-up page says "Join {network} and claim your city" and, after sign-up, takes the new member straight to that network's claim form (the same as /claim/{network}). Other values are ignored.
 2. **Terms and Privacy live:** the default Terms of service and Privacy policy are published at /terms and /privacy where the site had none (a page someone has edited is left alone). Company name, support email, address and governing state come from Admin → System → General.

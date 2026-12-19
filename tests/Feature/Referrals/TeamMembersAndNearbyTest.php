@@ -160,7 +160,7 @@ it('tells everyone in the team about a new referral, each with their own one-tap
 
     // Another referral nobody takes: halfway through the window the leader hears, once.
     $two = app(Referrals::class)->send($a->leader, $g, $this->cities[3], ($this->answers)($g, ['client_phone' => '+14355550199']), true, null, true)['referral'];
-    $this->travel((int) $g->rule('accept_hours') * 15 - 10)->minutes();
+    $this->travel(50)->minutes();
     app(App\Domains\Referrals\Pipeline::class)->tick();
     expect(Notification::sent($b->leader, App\Domains\Messaging\InAppNotification::class)->filter(fn ($n) => $n->type === 'referral.unclaimed')->count())->toBe(0);
     $this->travel(20)->minutes();
@@ -217,17 +217,17 @@ it('lets only the leader choose how referrals are shared and how long members ha
     $this->post('/app/team/sharing', ['mode' => 'turns', 'minutes' => 60])->assertSessionHas('status', 'sharing-saved');
     expect(App\Domains\Referrals\LeadSharing::mode($b))->toBe('turns')->and(App\Domains\Referrals\LeadSharing::memberMinutes($b, $g))->toBe(60);
     $this->post('/app/team/sharing', ['mode' => 'everyone'])->assertSessionHasNoErrors();
-    expect(App\Domains\Referrals\LeadSharing::memberMinutes($b, $g))->toBe((int) $g->rule('accept_hours') * 15); // a quarter
+    expect(App\Domains\Referrals\LeadSharing::memberMinutes($b, $g))->toBe(60); // the default: 1 hour
 });
 
-it('open to everyone: tells the leader once the members’ time (a quarter by default) is up', function () {
+it('open to everyone: tells the leader once the members’ time (1 hour by default) is up', function () {
     $g = Group::where('slug', 'solar-installers-network')->firstOrFail();
     $a = ($this->seat)($g, 'Sender Solar', 2);
     $b = ($this->seat)($g, 'Holder Solar', 3);
     ($this->member)($b);
     app(Referrals::class)->send($a->leader, $g, $this->cities[3], ($this->answers)($g), true, null, true);
     $unclaimed = fn () => Notification::sent($b->leader, App\Domains\Messaging\InAppNotification::class)->filter(fn ($n) => $n->type === 'referral.unclaimed')->count();
-    $this->travel((int) $g->rule('accept_hours') * 15 - 5)->minutes();
+    $this->travel(55)->minutes();
     app(App\Domains\Referrals\Pipeline::class)->tick();
     expect($unclaimed())->toBe(0);
     $this->travel(10)->minutes();
