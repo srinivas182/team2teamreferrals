@@ -4,6 +4,9 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 
 ## [Unreleased]
 
+### Delray Beach, FL
+1. The master list's "Del Ray" is Delray Beach, FL: Residential Agent Alliance now takes Delray Beach, FL instead of Del Rio, TX (still 367 cities).
+
 ### HQ login email
 1. The HQ (super admin) login moves to the company mailbox on deploy. It only changes when there is exactly one super admin (or, with none, one staff account) and no other account uses the address; the deploy log says whether it changed. Set a new password with "Forgot password".
 

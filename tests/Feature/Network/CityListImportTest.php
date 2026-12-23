@@ -13,10 +13,11 @@ it('opens residential real estate to exactly the Alpha squad cities, adding the 
     expect(GroupCities::limited($g))->toBeTrue()
         ->and(DB::table('group_cities')->where('group_id', $g->id)->count())->toBe(367);
     $city = fn (string $st, string $name) => DB::table('cities')->join('states', 'states.id', '=', 'cities.state_id')->where('states.code', $st)->where('cities.name', $name)->value('cities.id');
-    foreach ([['NY', 'New York'], ['FL', 'Coral Springs'], ['NV', 'Summerlin'], ['TX', 'Austin'], ['DC', 'Washington']] as [$st, $name]) {
+    foreach ([['NY', 'New York'], ['FL', 'Delray Beach'], ['FL', 'Coral Springs'], ['NV', 'Summerlin'], ['TX', 'Austin'], ['DC', 'Washington']] as [$st, $name]) {
         expect(DB::table('group_cities')->where(['group_id' => $g->id, 'city_id' => $city($st, $name)])->exists())->toBeTrue("{$name} missing");
     }
-    expect(DB::table('group_cities')->where(['group_id' => $g->id, 'city_id' => $city('TX', 'Round Rock')])->exists())->toBeFalse();
+    expect(DB::table('group_cities')->where(['group_id' => $g->id, 'city_id' => $city('TX', 'Round Rock')])->exists())->toBeFalse()
+        ->and(DB::table('group_cities')->where(['group_id' => $g->id, 'city_id' => $city('TX', 'Del Rio')])->exists())->toBeFalse();
     // Running it again changes nothing; --add keeps what's there.
     $this->artisan('t2t:network:cities', ['network' => $g->slug, 'file' => 'database/data/networks/residential-alpha.csv', '--add' => true])->assertSuccessful();
     expect(DB::table('group_cities')->where('group_id', $g->id)->count())->toBe(367)
