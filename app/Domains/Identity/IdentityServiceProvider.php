@@ -69,7 +69,7 @@ final class IdentityServiceProvider extends ServiceProvider
                 $request->session()->put('url.intended', url($to));
             }
 
-            return $page('auth/Register', 'Claim your city', ['texting' => \App\Support\Sms\Texting::on(), 'network' => $group?->name])($request);
+            return $page('auth/Register', 'Claim your city', ['texting' => \App\Support\Sms\Texting::on(), 'network' => $group?->name, 'prefill' => $request->session()->get('register_prefill')])($request);
         });
         Fortify::requestPasswordResetLinkView($page('auth/ForgotPassword', 'Reset your password'));
         Fortify::resetPasswordView(fn (Request $request) => Inertia::render('auth/ResetPassword', [

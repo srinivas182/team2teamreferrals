@@ -3,6 +3,7 @@ import { router, usePage } from '@inertiajs/react';
 import { CalendarClock } from 'lucide-react';
 import { SeoHead } from '@/components/seo/SeoHead';
 import { Badge } from '@/components/ui/badge';
+import { CitiesBoard, type CityBoard } from '@/components/owner/CitiesBoard';
 import { Card } from '@/components/ui/card';
 import { Kpi } from '@/components/ui/data';
 import { PortalLayout } from '@/layouts/PortalLayout';
@@ -41,11 +42,13 @@ type Props = {
         };
     } | null;
     upcoming: { section: string; effectiveOn: string }[];
+    cities?: CityBoard | null;
+    inviteNote?: string | null;
     seo: Seo;
 };
 
 /** Owner overview: how the group is doing and what is coming. Owners run the group; pricing is set by the platform. */
-export default function GroupOverview({ group, health, upcoming, insights = null, seo }: Props) {
+export default function GroupOverview({ group, health, upcoming, insights = null, cities = null, inviteNote = null, seo }: Props) {
     const { modules } = usePage<{ modules?: Record<string, boolean> }>().props;
     const { auth } = usePage<SharedProps>().props;
     const r = group.rules;
@@ -83,6 +86,7 @@ export default function GroupOverview({ group, health, upcoming, insights = null
                 <Kpi label="Average time to accept" value={health.avgAcceptMinutes === null ? '—' : `${health.avgAcceptMinutes} min`} />
                 <Kpi label="Quiet seats this month" value={health.quietSeats === null ? '—' : String(health.quietSeats)} />
             </div>
+            {cities && <CitiesBoard slug={group.slug} board={cities} note={inviteNote} />}
             {insights && (
                 <Card className="mt-6 space-y-3 p-6">
                     <h2 className="font-semibold">This week’s insights</h2>

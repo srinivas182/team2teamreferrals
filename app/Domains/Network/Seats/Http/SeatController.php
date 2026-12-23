@@ -192,9 +192,10 @@ final class SeatController
     public function invite(Request $request, Group $group): RedirectResponse
     {
         $this->authorizeDecider($request, $group);
-        $data = $request->validate(['rows' => ['required', 'array', 'min:1', 'max:'.\App\Domains\Network\Seats\InviteList::MAX_ROWS], 'rows.*.email' => ['required', 'email'], 'rows.*.city_id' => ['required', 'integer', 'exists:cities,id']]);
-        /** @var list<array{email: string, city_id: int}> $rows */
-        $rows = array_values(array_map(fn ($r) => ['email' => (string) $r['email'], 'city_id' => (int) $r['city_id']], (array) $data['rows']));
+        $data = $request->validate(['rows' => ['required', 'array', 'min:1', 'max:'.\App\Domains\Network\Seats\InviteList::MAX_ROWS], 'rows.*.email' => ['required', 'email'], 'rows.*.city_id' => ['required', 'integer', 'exists:cities,id'],
+            'rows.*.first_name' => ['nullable', 'string', 'max:60'], 'rows.*.last_name' => ['nullable', 'string', 'max:60']]);
+        /** @var list<array{email: string, city_id: int, first_name: ?string, last_name: ?string}> $rows */
+        $rows = array_values(array_map(fn ($r) => ['email' => (string) $r['email'], 'city_id' => (int) $r['city_id'], 'first_name' => isset($r['first_name']) ? (string) $r['first_name'] : null, 'last_name' => isset($r['last_name']) ? (string) $r['last_name'] : null], (array) $data['rows']));
         $result = app(\App\Domains\Network\Seats\SeatInvites::class)->send($group, $rows, $this->user($request));
         $note = "{$result['sent']} invitation(s) sent.".($result['skipped'] === [] ? '' : ' Skipped: '.implode('; ', $result['skipped']).'.');
 
@@ -219,6 +220,10 @@ final class SeatController
         }
         $invite = app(\App\Domains\Network\Seats\SeatInvites::class)->find($token);
         $seat = $invite ? \App\Domains\Network\Seats\Models\Seat::query()->with('group')->find((int) $invite->seat_id) : null;
+        if ($invite !== null && $request->user() === null) {
+            // Sign-up starts filled in with what the owner entered.
+            $request->session()->put('register_prefill', ['email' => (string) $invite->email, 'first_name' => (string) ($invite->first_name ?? ''), 'last_name' => (string) ($invite->last_name ?? '')]);
+        }
 
         return Inertia::render('Invitation', [
             'invite' => $invite && $seat ? ['token' => $token, 'email' => (string) $invite->email, 'territory' => $seat->territory_name, 'group' => $seat->group->name, 'industry' => $seat->group->industry->name,

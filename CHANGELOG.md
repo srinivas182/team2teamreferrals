@@ -4,6 +4,13 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 
 ## [Unreleased]
 
+### Owner city board and personal invitations
+1. **Cities board on the owner's Group overview:** every city the network takes, with claimed / applied / invited / open counts and a progress bar; filter by status and state, or find a city.
+2. **Invite from an open city:** first name, last name and email, then "Send invitation". The pro gets a personal, branded email from the owner; sign-up starts filled in with their name and email, and accepting claims the city for their team straight away.
+3. **Residential real estate wording:** invitations from a residential real estate network speak to agents: buyer and seller referrals, broker-to-broker referral fees, and what to have ready (license, managing broker). Other networks get a general version.
+4. Invitations (one by one or from a CSV with first name / last name columns) only go to cities the network takes.
+5. Owner menu: "Invite pros and seat map"; the owner dashboard links to inviting by email.
+
 ### Residential real estate opens to the Alpha squad cities first
 1. Residential Agent Alliance now takes teams only in the 367 cities on the Alpha squad list (from the master list's 369 rows: counties and areas mapped to their main city, Long Island and Northern Virginia covered by cities already on the list). Coral Springs, Miramar, Sandy Springs, Johns Creek, Bloomington (MN) and Summerlin were added to the platform's cities.
 2. `php artisan t2t:network:cities <network> <file.csv> [--add]` opens a network to a list of cities (state, city, and lat/lon/population for a city the platform doesn't have yet); `--add` adds to the network's current list. For the Beta, Gamma and Delta lists later.

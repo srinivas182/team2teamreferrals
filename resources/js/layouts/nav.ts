@@ -116,7 +116,7 @@ export const portalNav: NavItem[] = [...primaryNav, ...moreNav.flatMap((g) => g.
 export const ownerNav: NavItem[] = [
     { label: 'Owner dashboard', href: '/app/owner/dashboard', icon: Gauge },
     { label: 'Group overview', href: '/app/owner', icon: Gauge },
-    { label: 'Seat map', href: '/app/owner/seat-map', icon: Map },
+    { label: 'Invite pros and seat map', href: '/app/owner/seat-map', icon: Map },
     { label: 'Applications', href: '/app/owner/applications', icon: UserPlus },
     { label: 'Members and enforcement', href: '/app/owner/challenges', icon: ShieldAlert },
     { label: 'Team performance', href: '/app/owner/team-report', icon: Gauge },

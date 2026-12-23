@@ -29,6 +29,8 @@ type ListRow = {
     line: number;
     email: string;
     name: string;
+    first_name: string;
+    last_name: string;
     city: string;
     state: string;
     city_id: number | null;
@@ -43,7 +45,7 @@ function InviteFromList({ basePath }: { basePath: string }) {
     const [list, setList] = useState<ListRow[] | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
-    const send = useForm({ rows: [] as { email: string; city_id: number }[] });
+    const send = useForm({ rows: [] as { email: string; city_id: number; first_name: string; last_name: string }[] });
     const good = (list ?? []).filter((r) => r.problem === null && r.city_id !== null);
     const upload = async (file: File) => {
         setBusy(true);
@@ -72,7 +74,8 @@ function InviteFromList({ basePath }: { basePath: string }) {
             <h3 className="text-sm font-semibold">Or upload a list</h3>
             <p className="text-xs text-muted">
                 A CSV file (from Excel or Google Sheets: File → Download → CSV) with a first row naming the columns: <code>email</code>,{' '}
-                <code>city</code>, <code>state</code>, and optionally <code>name</code>. Up to 500 rows. Nothing is sent until you check the list.
+                <code>city</code>, <code>state</code>, and optionally <code>first name</code> and <code>last name</code>. Up to 500 rows. Nothing is
+                sent until you check the list.
             </p>
             <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-line px-3 py-2 text-sm font-medium hover:bg-bg">
                 <Upload className="size-4" aria-hidden /> {busy ? 'Reading…' : 'Choose a CSV file'}
@@ -131,7 +134,14 @@ function InviteFromList({ basePath }: { basePath: string }) {
                             disabled={good.length === 0}
                             loading={send.processing}
                             onClick={() => {
-                                send.transform(() => ({ rows: good.map((r) => ({ email: r.email, city_id: r.city_id as number })) }));
+                                send.transform(() => ({
+                                    rows: good.map((r) => ({
+                                        email: r.email,
+                                        city_id: r.city_id as number,
+                                        first_name: r.first_name,
+                                        last_name: r.last_name,
+                                    })),
+                                }));
                                 send.post(`${basePath}/invites`, { preserveScroll: true, onSuccess: () => setList(null) });
                             }}
                         >
@@ -167,7 +177,9 @@ const xy = (p: Point) => [((p.lon + 125) / 59) * 960, ((50 - p.lat) / 26) * 520 
 export default function SeatMap({ group, basePath, points, counts, status, note, seo }: Props) {
     const [view, setView] = useState<'map' | 'list'>('map');
     const [hover, setHover] = useState<Point | null>(null);
-    const [rows, setRows] = useState<{ email: string; city_id: number; city: string }[]>([{ email: '', city_id: 0, city: '' }]);
+    const [rows, setRows] = useState<{ first_name: string; last_name: string; email: string; city_id: number; city: string }[]>([
+        { first_name: '', last_name: '', email: '', city_id: 0, city: '' },
+    ]);
     const form = useForm({ rows: [] as { email: string; city_id: number }[] });
     const ready = rows.filter((r) => r.email && r.city_id);
     return (
@@ -300,6 +312,20 @@ export default function SeatMap({ group, basePath, points, counts, status, note,
                     </p>
                     {rows.map((r, i) => (
                         <div key={i} className="space-y-2 rounded-md border border-line p-3">
+                            <div className="grid grid-cols-2 gap-2">
+                                <Input
+                                    placeholder="First name"
+                                    aria-label={`First name ${i + 1}`}
+                                    value={r.first_name}
+                                    onChange={(e) => setRows(rows.map((x, k) => (k === i ? { ...x, first_name: e.target.value } : x)))}
+                                />
+                                <Input
+                                    placeholder="Last name"
+                                    aria-label={`Last name ${i + 1}`}
+                                    value={r.last_name}
+                                    onChange={(e) => setRows(rows.map((x, k) => (k === i ? { ...x, last_name: e.target.value } : x)))}
+                                />
+                            </div>
                             <Input
                                 type="email"
                                 placeholder="Email"
@@ -328,7 +354,11 @@ export default function SeatMap({ group, basePath, points, counts, status, note,
                         </div>
                     ))}
                     <div className="flex flex-wrap gap-2">
-                        <Button variant="secondary" size="sm" onClick={() => setRows([...rows, { email: '', city_id: 0, city: '' }])}>
+                        <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => setRows([...rows, { first_name: '', last_name: '', email: '', city_id: 0, city: '' }])}
+                        >
                             <Plus /> Add another
                         </Button>
                         <Button
@@ -336,10 +366,12 @@ export default function SeatMap({ group, basePath, points, counts, status, note,
                             disabled={ready.length === 0}
                             loading={form.processing}
                             onClick={() => {
-                                form.transform(() => ({ rows: ready.map(({ email, city_id }) => ({ email, city_id })) }));
+                                form.transform(() => ({
+                                    rows: ready.map(({ first_name, last_name, email, city_id }) => ({ first_name, last_name, email, city_id })),
+                                }));
                                 form.post(`${basePath}/invites`, {
                                     preserveScroll: true,
-                                    onSuccess: () => setRows([{ email: '', city_id: 0, city: '' }]),
+                                    onSuccess: () => setRows([{ first_name: '', last_name: '', email: '', city_id: 0, city: '' }]),
                                 });
                             }}
                         >

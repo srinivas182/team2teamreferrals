@@ -23,13 +23,15 @@ final class SeatInvites
     public function __construct(private readonly Seats $seats) {}
 
     /**
-     * @param  list<array{email: string, city_id: int}>  $rows
+     * @param  list<array{email: string, city_id: int, first_name?: ?string, last_name?: ?string}>  $rows
      * @return array{sent: int, skipped: list<string>}
      */
     public function send(Group $group, array $rows, User $inviter): array
     {
         $sent = 0;
         $skipped = [];
+        $fee = \App\Domains\Billing\UsageFee::settings($group);
+        $tokens = \App\Domains\Content\Tokens::company();
         foreach ($rows as $row) {
             $email = strtolower(trim($row['email']));
             $city = City::query()->find($row['city_id']);
@@ -38,6 +40,13 @@ final class SeatInvites
 
                 continue;
             }
+            if (! \App\Domains\Network\Groups\GroupCities::allows($group, $city)) {
+                $skipped[] = "{$email}: {$city->name} isn’t one of this network’s cities";
+
+                continue;
+            }
+            $first = trim((string) ($row['first_name'] ?? '')) ?: null;
+            $last = trim((string) ($row['last_name'] ?? '')) ?: null;
             $territory = Territory::fromCity($group->industry->territory_unit, $city);
             $seat = Seat::query()->firstOrCreate(['group_id' => $group->id, 'territory_type' => $territory['territory_type'], 'territory_id' => $territory['territory_id']], $territory);
             if (DB::table('seat_invites')->where(['seat_id' => $seat->id, 'email' => $email, 'status' => 'pending'])->where('expires_at', '>', now())->exists()) {
@@ -46,8 +55,11 @@ final class SeatInvites
                 continue;
             }
             $token = Str::random(48);
-            DB::table('seat_invites')->insert(['group_id' => $group->id, 'seat_id' => $seat->id, 'email' => $email, 'token_hash' => hash('sha256', $token), 'expires_at' => now()->addDays(self::DAYS), 'invited_by' => $inviter->id, 'created_at' => now(), 'updated_at' => now()]);
-            Notification::route('mail', $email)->notify(new SeatInviteNotification($group->name, $seat->territory_name, url('/invites/'.$token), $inviter->name));
+            DB::table('seat_invites')->insert(['group_id' => $group->id, 'seat_id' => $seat->id, 'email' => $email, 'first_name' => $first !== null ? mb_substr($first, 0, 60) : null, 'last_name' => $last !== null ? mb_substr($last, 0, 60) : null, 'token_hash' => hash('sha256', $token), 'expires_at' => now()->addDays(self::DAYS), 'invited_by' => $inviter->id, 'created_at' => now(), 'updated_at' => now()]);
+            Notification::route('mail', $email)->notify(new SeatInviteNotification($group->name, $seat->territory_name, url('/invites/'.$token), $inviter->name, [
+                'first' => $first, 'industry' => (string) $group->industry->terms()['pros'], 'industrySlug' => (string) $group->industry->slug, 'expires' => now()->addDays(self::DAYS)->toFormattedDateString(),
+                'fee' => $fee['fee'], 'freeDays' => $fee['free_days'], 'feeOn' => $fee['on'], 'company' => $tokens['company_legal_name'], 'support' => $tokens['support_email'],
+            ]));
             DB::table('seat_events')->insert(['seat_id' => $seat->id, 'event' => 'invited', 'meta' => json_encode(['email' => $email]), 'actor_id' => $inviter->id, 'created_at' => now()]);
             $sent++;
         }
