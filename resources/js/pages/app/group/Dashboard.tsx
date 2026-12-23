@@ -89,9 +89,15 @@ export default function OwnerDashboard({ group, groups, period, presets, cards, 
                     <Card className="space-y-2 p-4" data-testid="claim-link">
                         <CopyLink url={group.claimLink} label="Invite pros to claim a city" />
                         <p className="text-xs text-muted">
-                            Anyone with this link signs up (or signs in) and goes straight to claiming their city in {group.name}. To invite named
-                            people to a specific city by email, use Invitations.
+                            Anyone with this link signs up (or signs in) and goes straight to claiming their city in {group.name}.
                         </p>
+                        <a
+                            href={`/app/group/${group.slug}/seat-map`}
+                            className="inline-block text-sm font-medium text-primary"
+                            data-testid="invite-by-email"
+                        >
+                            Invite a pro to a city by email →
+                        </a>
                     </Card>
                 )}
                 <Card className="flex flex-wrap items-center gap-2 p-3 text-sm">

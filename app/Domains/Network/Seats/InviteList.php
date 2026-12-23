@@ -25,11 +25,13 @@ final class InviteList
         'email' => ['email', 'e-mail', 'email address', 'mail'],
         'city' => ['city', 'town', 'city name'],
         'state' => ['state', 'st', 'state code', 'province'],
-        'name' => ['name', 'full name', 'contact', 'contact name', 'team', 'team name', 'company', 'first name'],
+        'first_name' => ['first name', 'first_name', 'firstname', 'first'],
+        'last_name' => ['last name', 'last_name', 'lastname', 'surname'],
+        'name' => ['name', 'full name', 'contact', 'contact name', 'team', 'team name', 'company'],
     ];
 
     /**
-     * @return array{rows: list<array{line: int, email: string, name: string, city: string, state: string, city_id: ?int, place: ?string, seat: ?string, problem: ?string}>, error: ?string}
+     * @return array{rows: list<array{line: int, email: string, name: string, first_name: string, last_name: string, city: string, state: string, city_id: ?int, place: ?string, seat: ?string, problem: ?string}>, error: ?string}
      */
     public function preview(Group $group, string $csv): array
     {
@@ -63,7 +65,15 @@ final class InviteList
             $email = strtolower(trim((string) ($f[$col['email']] ?? '')));
             $city = trim((string) ($f[$col['city']] ?? ''));
             $state = trim((string) ($f[$col['state']] ?? ''));
-            $row = ['line' => $n + 2, 'email' => $email, 'name' => isset($col['name']) ? trim((string) ($f[$col['name']] ?? '')) : '', 'city' => $city, 'state' => $state,
+            $name = isset($col['name']) ? trim((string) ($f[$col['name']] ?? '')) : '';
+            $first = isset($col['first_name']) ? trim((string) ($f[$col['first_name']] ?? '')) : '';
+            $last = isset($col['last_name']) ? trim((string) ($f[$col['last_name']] ?? '')) : '';
+            if ($first === '' && $last === '' && $name !== '') {
+                // A single "name" column: first word, then the rest.
+                [$first, $last] = array_pad(preg_split('/\s+/', $name, 2) ?: [], 2, '');
+            }
+            $name = $name !== '' ? $name : trim($first.' '.$last);
+            $row = ['line' => $n + 2, 'email' => $email, 'name' => $name, 'first_name' => (string) $first, 'last_name' => (string) $last, 'city' => $city, 'state' => $state,
                 'city_id' => null, 'place' => null, 'seat' => null, 'problem' => null];
             $sid = $stateId($state);
             $match = $sid === null ? null : City::query()->where('state_id', $sid)->where('search_name', PlaceName::normalize($city))->orderByDesc('population')->first();
@@ -72,6 +82,7 @@ final class InviteList
                 isset($seen[$email]) => 'Listed twice (line '.$seen[$email].')',
                 $sid === null => 'Unknown state "'.$state.'"',
                 $match === null => 'No city "'.$city.'" found in '.$state,
+                ! \App\Domains\Network\Groups\GroupCities::allows($group, $match) => $match->name.' isn’t one of this network’s cities',
                 default => null,
             };
             $seen[$email] ??= $row['line'];

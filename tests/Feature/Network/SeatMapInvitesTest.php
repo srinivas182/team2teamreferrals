@@ -69,6 +69,57 @@ it('works for invite-only groups and expires after 14 days', function () {
     $this->get(parse_url($url, PHP_URL_PATH))->assertInertia(fn ($p) => $p->where('invite', null));
 });
 
+it('sends a personal, branded invitation with the name the owner entered, and pre-fills sign-up', function () {
+    $this->actingAs($this->owner)->post('/app/group/solar-installers-network/invites', ['rows' => [
+        ['first_name' => 'Ana', 'last_name' => 'Ruiz', 'email' => 'ana@sunpath.example', 'city_id' => $this->cities[1]->id],
+    ]])->assertSessionHas('inviteNote', '1 invitation(s) sent.');
+    $n = Notification::sent(new AnonymousNotifiable, SeatInviteNotification::class)->first();
+    $mail = $n->toMail((new AnonymousNotifiable)->route('mail', 'ana@sunpath.example'));
+    expect($mail)->toBeInstanceOf(App\Domains\Network\Seats\SeatInviteMail::class);
+    $html = $mail->render();
+    $city = Seat::firstOrFail()->territory_name;
+    expect($html)->toContain('Hi Ana,')->toContain('Claim '.e($city))->toContain(e($this->owner->name))->toContain($n->url)
+        ->and($mail->envelope()->subject)->toBe("{$this->owner->name} invited you to claim {$city} in {$this->group->name}");
+    auth()->logout();
+    $this->get(parse_url($n->url, PHP_URL_PATH))->assertOk();
+    $this->get('/register')->assertInertia(fn ($p) => $p->where('prefill.first_name', 'Ana')->where('prefill.last_name', 'Ruiz')->where('prefill.email', 'ana@sunpath.example'));
+});
+
+it('writes residential real estate invitations for agents', function () {
+    $d = ['first' => 'Ana', 'inviter' => 'Dan Brooks', 'network' => 'Residential Agent Alliance', 'industry' => 'agents', 'city' => 'Austin, TX', 'url' => 'https://example.test/invites/x',
+        'expires' => 'Jan 6, 2027', 'fee' => 149, 'freeDays' => 60, 'feeOn' => true, 'company' => 'Team to Team Referrals', 'support' => 'help@example.test'];
+    $re = new App\Domains\Network\Seats\SeatInviteMail([...$d, 'industrySlug' => 'real-estate']);
+    expect($re->envelope()->subject)->toBe('Dan Brooks invited you to be the Residential Agent Alliance agent for Austin, TX')
+        ->and($re->render())->toContain('buying or selling a home in Austin, TX')->toContain('brokerage to brokerage')->toContain('real estate license number');
+    $other = new App\Domains\Network\Seats\SeatInviteMail([...$d, 'industrySlug' => 'solar']);
+    expect($other->render())->not->toContain('real estate license')->and($other->envelope()->subject)->toContain('invited you to claim');
+});
+
+it('only invites to cities the network takes', function () {
+    App\Domains\Network\Groups\GroupCities::save($this->group, true, [$this->cities[0]->id]);
+    $this->actingAs($this->owner)->post('/app/group/solar-installers-network/invites', ['rows' => [
+        ['email' => 'a@example.com', 'city_id' => $this->cities[0]->id], ['email' => 'b@example.com', 'city_id' => $this->cities[2]->id],
+    ]])->assertSessionHas('inviteNote', fn ($n) => str_starts_with($n, '1 invitation(s) sent.') && str_contains($n, 'isn’t one of this network’s cities'));
+});
+
+it('shows the owner every city with where it stands, and inviting from an open city claims it on accept', function () {
+    App\Domains\Network\Groups\GroupCities::save($this->group, true, [$this->cities[0]->id, $this->cities[1]->id, $this->cities[2]->id]);
+    $s = app(Seats::class);
+    $s->approve($s->apply($this->group, Team::forLeader(User::factory()->create()), $this->cities[0], 'L', null), null);
+    $s->apply($this->group, Team::forLeader(User::factory()->create()), $this->cities[1], 'L', null);
+    $board = fn () => $this->actingAs($this->owner)->get('/app/group/solar-installers-network');
+    $board()->assertInertia(fn ($p) => $p->where('cities.counts', ['total' => 3, 'claimed' => 1, 'applied' => 1, 'invited' => 0, 'open' => 1])
+        ->where('cities.rows', fn ($rows) => collect($rows)->firstWhere('id', $this->cities[2]->id)['status'] === 'open'));
+    $this->post('/app/group/solar-installers-network/invites', ['rows' => [['first_name' => 'Ana', 'last_name' => 'Ruiz', 'email' => 'ana@sunpath.example', 'city_id' => $this->cities[2]->id]]]);
+    $board()->assertInertia(fn ($p) => $p->where('cities.counts.invited', 1)->where('cities.rows', fn ($rows) => collect($rows)->firstWhere('id', $this->cities[2]->id)['invitee'] === 'Ana Ruiz')->where('inviteNote', '1 invitation(s) sent.'));
+    $url = Notification::sent(new AnonymousNotifiable, SeatInviteNotification::class)->first()->url;
+    $this->post('/logout');
+    $ana = User::factory()->create(['email' => 'ana@sunpath.example']);
+    $this->actingAs($ana)->post(parse_url($url, PHP_URL_PATH).'/accept')->assertSessionHas('status', 'seat-claimed');
+    $this->post('/logout');
+    $board()->assertInertia(fn ($p) => $p->where('cities.counts.claimed', 2)->where('cities.counts.open', 0));
+});
+
 it('only lets owners and group staff send invitations or see the map', function () {
     $this->actingAs(User::factory()->create())->post('/app/group/solar-installers-network/invites', ['rows' => [['email' => 'x@example.com', 'city_id' => $this->cities[0]->id]]])->assertForbidden();
     $this->get('/app/group/solar-installers-network/seat-map')->assertForbidden();

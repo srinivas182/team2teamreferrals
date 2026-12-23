@@ -11,13 +11,23 @@ export default function Register({
     invitedBy = null,
     texting = true,
     network = null,
+    prefill = null,
 }: {
     seo: Seo;
     invitedBy?: string | null;
     texting?: boolean;
     network?: string | null;
+    prefill?: { email: string; first_name: string; last_name: string } | null;
 }) {
-    const form = useForm({ first_name: '', last_name: '', email: '', phone: '', password: '', password_confirmation: '', terms: false });
+    const form = useForm({
+        first_name: prefill?.first_name ?? '',
+        last_name: prefill?.last_name ?? '',
+        email: prefill?.email ?? '',
+        phone: '',
+        password: '',
+        password_confirmation: '',
+        terms: false,
+    });
     const submit = (e: FormEvent) => {
         e.preventDefault();
         form.post('/register', { onFinish: () => form.reset('password', 'password_confirmation') });
