@@ -4,6 +4,9 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 
 ## [Unreleased]
 
+### HQ login email
+1. The HQ (super admin) login moves to the company mailbox on deploy. It only changes when there is exactly one super admin (or, with none, one staff account) and no other account uses the address; the deploy log says whether it changed. Set a new password with "Forgot password".
+
 ### Owner city board and personal invitations
 1. **Cities board on the owner's Group overview:** every city the network takes, with claimed / applied / invited / open counts and a progress bar; filter by status and state, or find a city.
 2. **Invite from an open city:** first name, last name and email, then "Send invitation". The pro gets a personal, branded email from the owner; sign-up starts filled in with their name and email, and accepting claims the city for their team straight away.
