@@ -7,7 +7,7 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 ### Residential real estate opens to the Alpha squad cities first
 1. Residential Agent Alliance now takes teams only in the 367 cities on the Alpha squad list (from the master list's 369 rows: counties and areas mapped to their main city, Long Island and Northern Virginia covered by cities already on the list). Coral Springs, Miramar, Sandy Springs, Johns Creek, Bloomington (MN) and Summerlin were added to the platform's cities.
 2. `php artisan t2t:network:cities <network> <file.csv> [--add]` opens a network to a list of cities (state, city, and lat/lon/population for a city the platform doesn't have yet); `--add` adds to the network's current list. For the Beta, Gamma and Delta lists later.
-3. Security updates: Fortify 1.45 (login throttle fix) and CommonMark 2.11.1.
+3. Security updates: Fortify 1.45 (login throttle fix) and CommonMark 2.11.1. The production image pins the PHP Redis extension to 6.2.0 (a newer release no longer builds).
 4. Test fix: the earnings test no longer fails when it runs in the last days of December.
 
 ### Members have 1 hour to accept by default
