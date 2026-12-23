@@ -94,6 +94,7 @@ it('flags teams below the minimum balance only when the owner switches it on', f
 });
 
 it('shows earnings that match the fee records, with nothing taken by the platform', function () {
+    $this->travelTo(now()->setDate((int) now()->year, 6, 1)); // mid-year, so the days skipped below stay in this year
     $this->actingAs($this->owner)->post('/app/group/solar-installers-network/fee', ['type' => 'percent', 'value' => 30, 'due_days' => 10]);
     ($this->deal)(won: true);
     ($this->deal)(won: true);

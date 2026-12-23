@@ -1,0 +1,368 @@
+state,city,lat,lon,population,sheet_name
+AL,Birmingham,,,,Birmingham
+AL,Dothan,,,,Dothan
+AL,Huntsville,,,,Huntsville
+AL,Mobile,,,,Mobile
+AL,Montgomery,,,,Montgomery
+AK,Anchorage,,,,Anchorage
+AK,Fairbanks,,,,Fairbanks
+AK,Juneau,,,,Juneau
+AK,Ketchikan,,,,Ketchikan
+AK,Sitka,,,,Sitka
+AZ,Flagstaff,,,,Flagstaff
+AZ,Phoenix,,,,Phoenix
+AZ,Prescott,,,,Prescott
+AZ,Tucson,,,,Tucson
+AZ,Yuma,,,,Yuma
+AR,Fayetteville,,,,Fayetteville
+AR,Fort Smith,,,,Fort Smith
+AR,Jonesboro,,,,Jonesboro
+AR,Little Rock,,,,Little Rock
+AR,Pine Bluff,,,,Pine Bluff
+CA,Los Angeles,,,,Los Angeles
+CA,San Diego,,,,San Diego
+CA,San Jose,,,,San Jose
+CA,San Francisco,,,,San Francisco
+CA,Fresno,,,,Fresno
+CA,Sacramento,,,,Sacramento
+CA,Long Beach,,,,Long Beach
+CA,Oakland,,,,Oakland
+CA,Bakersfield,,,,Bakersfield
+CA,Anaheim,,,,Anaheim
+CA,Santa Ana,,,,Santa Ana
+CA,Riverside,,,,Riverside
+CA,Stockton,,,,Stockton
+CA,Irvine,,,,Irvine
+CA,Chula Vista,,,,Chula Vista
+CA,Fremont,,,,Fremont
+CA,San Bernardino,,,,San Bernardino
+CA,Modesto,,,,Modesto
+CA,Fontana,,,,Fontana
+CA,Moreno Valley,,,,Moreno Valley
+CA,Santa Clarita,,,,Santa Clarita
+CA,Oxnard,,,,Oxnard
+CA,Huntington Beach,,,,Huntington Beach
+CA,Glendale,,,,Glendale
+CA,Santa Rosa,,,,Santa Rosa
+CO,Denver,,,,Denver
+CO,Colorado Springs,,,,Colorado Springs
+CO,Fort Collins,,,,Fort Collins
+CO,Pueblo,,,,Pueblo
+CO,Grand Junction,,,,Grand Junction
+CT,Bridgeport,,,,Bridgeport
+CT,Fairfield,,,,Fairfield (County)
+CT,Stamford,,,,Stamford
+CT,New Haven,,,,New Haven
+CT,Hartford,,,,Hartford
+CT,Madison,,,,Madison
+CT,Waterbury,,,,Waterbury
+DE,Wilmington,,,,Wilmington
+DE,Dover,,,,Dover
+DE,Newark,,,,Newark
+DE,Middletown,,,,Middletown
+DE,Smyrna,,,,Smyrna
+DE,Fenwick Island,,,,Fenwick Island
+FL,Boca Raton,,,,Boca Raton
+FL,Cape Coral,,,,Cape Coral
+FL,Coral Springs,26.27119,-80.2706,134394,Coral Springs
+FL,Fort Lauderdale,,,,Fort Lauderdale
+FL,Gainesville,,,,Gainesville
+FL,Hialeah,,,,Hialeah
+FL,Hollywood,,,,Hollywood
+FL,Jacksonville,,,,Jacksonville
+FL,Miami,,,,Miami
+FL,Miramar,25.97731,-80.33574,134721,Miramar
+FL,Orlando,,,,Orlando
+FL,Palm Beach,,,,Palm Beach
+FL,Pembroke Pines,,,,Pembroke Pines
+FL,Port Saint Lucie,,,,Port St. Lucie
+FL,Santa Rosa Beach,,,,Santa Rosa Beach
+FL,Saint Petersburg,,,,St. Petersburg
+FL,Tallahassee,,,,Tallahassee
+FL,Tampa,,,,Tampa
+GA,Atlanta,,,,Atlanta
+GA,Augusta,,,,Augusta
+GA,Columbus,,,,Columbus
+GA,Savannah,,,,Savannah
+GA,Athens,,,,Athens
+GA,Macon,,,,Macon
+GA,Marietta,,,,Marietta
+GA,Sandy Springs,33.92427,-84.37854,108080,Sandy Springs
+GA,Roswell,,,,Roswell
+GA,Albany,,,,Albany
+GA,Johns Creek,34.02893,-84.19858,82453,Johns Creek
+HI,Honolulu,,,,Honolulu (Oahu)
+HI,Hilo,,,,Hilo (Hawaii Island)
+HI,Kailua Kona,,,,Kailua-Kona (Hawaii Island)
+HI,Kahului,,,,Kahului (Maui)
+HI,Lihue,,,,Lihue (Kauai)
+ID,Boise,,,,Boise
+ID,Idaho Falls,,,,Idaho Falls
+ID,Pocatello,,,,Pocatello
+ID,Coeur D Alene,,,,Coeur d’Alene
+ID,Twin Falls,,,,Twin Falls
+IL,Chicago,,,,Chicago
+IL,Aurora,,,,Aurora
+IL,Rockford,,,,Rockford
+IL,Joliet,,,,Joliet
+IL,Naperville,,,,Naperville
+IL,Springfield,,,,Springfield (State Capital)
+IL,Peoria,,,,Peoria
+IL,Elgin,,,,Elgin
+IL,Waukegan,,,,Waukegan
+IL,Cicero,,,,Cicero
+IN,Indianapolis,,,,Indianapolis
+IN,Fort Wayne,,,,Fort Wayne
+IN,Evansville,,,,Evansville
+IN,South Bend,,,,South Bend
+IN,Carmel,,,,Carmel
+IA,Des Moines,,,,Des Moines
+IA,Cedar Rapids,,,,Cedar Rapids
+IA,Davenport,,,,Davenport
+IA,Sioux City,,,,Sioux City
+IA,Iowa City,,,,Iowa City
+KS,Wichita,,,,Wichita
+KS,Overland Park,,,,Overland Park
+KS,Kansas City,,,,Kansas City
+KS,Topeka,,,,Topeka
+KS,Olathe,,,,Olathe
+KY,Louisville,,,,Louisville
+KY,Lexington,,,,Lexington
+KY,Bowling Green,,,,Bowling Green
+KY,Owensboro,,,,Owensboro
+KY,Covington,,,,Covington
+LA,New Orleans,,,,New Orleans
+LA,Baton Rouge,,,,Baton Rouge
+LA,Mandeville,,,,North Shore
+LA,Shreveport,,,,Shreveport
+LA,Lafayette,,,,Lafayette
+LA,Lake Charles,,,,Lake Charles
+ME,Portland,,,,Portland
+ME,Lewiston,,,,Lewiston
+ME,Bangor,,,,Bangor
+ME,South Portland,,,,South Portland
+ME,Auburn,,,,Auburn
+MD,Baltimore,,,,Baltimore
+MD,Bethesda,,,,Bethesda
+MD,Annapolis,,,,Annapolis
+MD,Chevy Chase,,,,Chevy Chase
+MD,Columbia,,,,Columbia
+MD,Easton,,,,Eastern Shore (Area)
+MD,Bel Air,,,,Bel Air
+MD,Lutherville Timonium,,,,Lutherville
+MD,Germantown,,,,Germantown
+MD,Towson,,,,Towson
+MD,Potomac,,,,Potomac
+MD,Silver Spring,,,,Silver Spring
+MD,Waldorf,,,,Waldorf
+MD,Salisbury,,,,Salisbury
+MA,Boston,,,,Boston
+MA,Worcester,,,,Worcester
+MA,Springfield,,,,Springfield
+MA,Lowell,,,,Lowell
+MA,Cambridge,,,,Cambridge
+MI,Ann Arbor,,,,Ann Arbor
+MI,Dearborn,,,,Dearborn
+MI,Detroit,,,,Detroit
+MI,Flint,,,,Flint
+MI,Grand Rapids,,,,Grand Rapids
+MI,Lansing,,,,Lansing
+MI,Livonia,,,,Livonia
+MI,Sterling Heights,,,,Sterling Heights
+MI,Troy,,,,Troy
+MI,Warren,,,,Warren
+MN,Bloomington,44.8408,-93.29828,89987,Bloomington
+MN,Duluth,,,,Duluth
+MN,Minneapolis,,,,Minneapolis
+MN,Rochester,,,,Rochester
+MN,Saint Paul,,,,Saint Paul
+MS,Jackson,,,,Jackson
+MS,Biloxi,,,,Biloxi
+MS,Gulfport,,,,Gulfport
+MS,Hattiesburg,,,,Hattiesburg
+MS,Southaven,,,,Southaven
+MO,Saint Louis,,,,St. Louis
+MO,Independence,,,,Independence
+MO,Kansas City,,,,Kansas City
+MO,Springfield,,,,Springfield
+MO,Columbia,,,,Columbia
+MT,Great Falls,,,,Great Falls
+MT,Missoula,,,,Missoula
+MT,Billings,,,,Billings
+MT,Bozeman,,,,Bozeman
+MT,Butte,,,,Butte
+NE,Bellevue,,,,Bellevue
+NE,Grand Island,,,,Grand Island
+NE,Lincoln,,,,Lincoln
+NE,Kearney,,,,Kearney
+NE,Omaha,,,,Omaha
+NV,Las Vegas,,,,Las Vegas
+NV,Summerlin,36.1802,-115.3251,100000,Summerlin
+NV,North Las Vegas,,,,North Las Vegas
+NV,Henderson,,,,Henderson
+NV,Reno,,,,Reno
+NV,Sparks,,,,Sparks
+NV,Mesquite,,,,Mesquite
+NH,Concord,,,,Concord
+NH,Derry,,,,Derry
+NH,Dover,,,,Dover
+NH,Manchester,,,,Manchester
+NH,Nashua,,,,Nashua
+NJ,Edison,,,,Edison
+NJ,Elizabeth,,,,Elizabeth
+NJ,Jersey City,,,,Jersey City
+NJ,Newark,,,,Newark
+NJ,Paterson,,,,Paterson
+NJ,Summit,,,,Summit
+NM,Albuquerque,,,,Albuquerque
+NM,Las Cruces,,,,Las Cruces
+NM,Rio Rancho,,,,Rio Rancho
+NM,Santa Fe,,,,Santa Fe
+NM,Roswell,,,,Roswell
+NY,Southampton,,,,Hamptons
+NY,Hempstead,,,,Nassau (County)
+NY,New York,,,,New York City
+NY,Islip,,,,Suffolk (County)
+NY,Mount Vernon,,,,Mount Vernon
+NY,New Rochelle,,,,New Rochelle
+NY,Rochester,,,,Rochester
+NY,White Plains,,,,Westchester (County)
+NY,Yonkers,,,,Yonkers
+NY,Albany,,,,Albany
+NY,Buffalo,,,,Buffalo
+NY,Schenectady,,,,Schenectady
+NY,Syracuse,,,,Syracuse
+NY,Utica,,,,Utica
+NC,Asheville,,,,Ashville
+NC,Cary,,,,Cary
+NC,Charlotte,,,,Charlotte
+NC,Durham,,,,Durham
+NC,Fayetteville,,,,Fayetteville
+NC,Southport,,,,SouthPort
+NC,Leland,,,,Leland
+NC,Jacksonville,,,,Jacksonville
+NC,Greensboro,,,,Greensboro
+NC,High Point,,,,High Point
+NC,Raleigh,,,,Raleigh
+NC,Wilmington,,,,Wilmington
+NC,Winston Salem,,,,Winston-Salem
+ND,Bismarck,,,,Bismarck
+ND,Fargo,,,,Fargo
+ND,Grand Forks,,,,Grand Forks
+ND,Minot,,,,Minot
+ND,West Fargo,,,,West Fargo
+OH,Columbus,,,,Columbus
+OH,Cleveland,,,,Cleveland
+OH,Cincinnati,,,,Cincinnati
+OH,Toledo,,,,Toledo
+OH,Akron,,,,Akron
+OK,Broken Arrow,,,,Broken Arrow
+OK,Lawton,,,,Lawton
+OK,Norman,,,,Norman
+OK,Oklahoma City,,,,Oklahoma City
+OK,Tulsa,,,,Tulsa
+OR,Eugene,,,,Eugene
+OR,Gresham,,,,Gresham
+OR,Hillsboro,,,,Hillsboro
+OR,Portland,,,,Portland
+OR,Salem,,,,Salem
+PA,Allentown,,,,Allentown
+PA,Bethlehem,,,,Bethlehem
+PA,Erie,,,,Erie
+PA,Harrisburg,,,,Harrisburg
+PA,Lancaster,,,,Lancaster
+PA,Philadelphia,,,,Philadelphia
+PA,Pittsburgh,,,,Pittsburgh
+PA,Reading,,,,Reading
+PA,Scranton,,,,Scranton
+PA,York,,,,York
+RI,Cranston,,,,Cranston
+RI,East Providence,,,,East Providence
+RI,Pawtucket,,,,Pawtucket
+RI,Providence,,,,Providence
+RI,Warwick,,,,Warwick
+SC,Charleston,,,,Charleston
+SC,Myrtle Beach,,,,Myrtle Beach
+SC,Greenville,,,,Greenville
+SC,Columbia,,,,Columbia
+SC,Hilton Head Island,,,,Hilton Head
+SC,Mount Pleasant,,,,Mount Pleasant
+SC,North Charleston,,,,North Charleston
+SC,Rock Hill,,,,Rock Hill
+SD,Aberdeen,,,,Aberdeen
+SD,Brookings,,,,Brookings
+SD,Rapid City,,,,Rapid City
+SD,Sioux Falls,,,,Sioux Falls
+SD,Watertown,,,,Watertown
+TN,Chattanooga,,,,Chattanooga
+TN,Clarksville,,,,Clarksville
+TN,Knoxville,,,,Knoxville
+TN,Memphis,,,,Memphis
+TN,Nashville,,,,Nashville
+TX,Amarillo,,,,Amarillo
+TX,Arlington,,,,Arlington
+TX,Austin,,,,Austin
+TX,Brownsville,,,,Brownsville
+TX,Corpus Christi,,,,Corpus Christi
+TX,Dallas,,,,Dallas
+TX,Del Rio,,,,Del Ray
+TX,El Paso,,,,El Paso
+TX,Fort Worth,,,,Fort Worth
+TX,Garland,,,,Garland
+TX,Grand Prairie,,,,Grand Prairie
+TX,San Angelo,,,,San Angelo
+TX,Houston,,,,Houston
+TX,Irving,,,,Irving
+TX,Killeen,,,,Killeen
+TX,Laredo,,,,Laredo
+TX,Lubbock,,,,Lubbock
+TX,Mckinney,,,,McKinney
+TX,Mesquite,,,,Mesquite
+TX,Pasadena,,,,Pasadena
+TX,Plano,,,,Plano
+TX,San Antonio,,,,San Antonio
+UT,Orem,,,,Orem
+UT,Provo,,,,Provo
+UT,Salt Lake City,,,,Salt Lake City
+UT,Saint George,,,,St George
+UT,West Jordan,,,,West Jordan
+VT,Barre,,,,Barre
+VT,Burlington,,,,Burlington
+VT,Montpelier,,,,Montpelier
+VT,Rutland,,,,Rutland
+VT,South Burlington,,,,South Burlington
+VA,Alexandria,,,,Alexandria
+VA,Arlington,,,,Arlington
+VA,Charlottesville,,,,Charlottesville
+VA,Chesapeake,,,,Chesapeake
+VA,Fairfax,,,,Fairfax
+VA,Fredericksburg,,,,Fredericksburg
+VA,Leesburg,,,,Loudoun (County)
+VA,Newport News,,,,Newport News
+VA,Norfolk,,,,Norfolk
+VA,Manassas,,,,Prince William
+VA,Richmond,,,,Richmond (+ Metro Area)*
+VA,Virginia Beach,,,,Virginia Beach
+VA,Williamsburg,,,,Williamsburg
+WA,Bellevue,,,,Bellevue
+WA,Seattle,,,,Seattle
+WA,Spokane,,,,Spokane
+WA,Tacoma,,,,Tacoma
+WA,Vancouver,,,,Vancouver
+DC,Washington,,,,Washtington DC (Metro)
+WV,Charleston,,,,Charleston
+WV,Huntington,,,,Huntington
+WV,Morgantown,,,,Morgantown
+WV,Parkersburg,,,,Parkersburg
+WV,Wheeling,,,,Wheeling
+WI,Green Bay,,,,Green Bay
+WI,Appleton,,,,Appleton
+WI,Kenosha,,,,Kenosha
+WI,Madison,,,,Madison
+WI,Milwaukee,,,,Milwaukee
+WI,Racine,,,,Racine
+WY,Cheyenne,,,,Cheyenne
+WY,Casper,,,,Casper
+WY,Laramie,,,,Laramie
+WY,Gillette,,,,Gillette
+WY,Rock Springs,,,,Rock Springs

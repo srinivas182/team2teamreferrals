@@ -4,6 +4,11 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 
 ## [Unreleased]
 
+### Residential real estate opens to the Alpha squad cities first
+1. Residential Agent Alliance now takes teams only in the 367 cities on the Alpha squad list (from the master list's 369 rows: counties and areas mapped to their main city, Long Island and Northern Virginia covered by cities already on the list). Coral Springs, Miramar, Sandy Springs, Johns Creek, Bloomington (MN) and Summerlin were added to the platform's cities.
+2. `php artisan t2t:network:cities <network> <file.csv> [--add]` opens a network to a list of cities (state, city, and lat/lon/population for a city the platform doesn't have yet); `--add` adds to the network's current list. For the Beta, Gamma and Delta lists later.
+3. Test fix: the earnings test no longer fails when it runs in the last days of December.
+
 ### Members have 1 hour to accept by default
 1. A team that hasn't chosen a time now gives its members 1 hour to accept a new referral (never more than the network's own response time) before the leader is told. It was a quarter of the network's response time. Teams that picked a time keep it; the default sharing stays "Open to everyone (first to accept)".
 
