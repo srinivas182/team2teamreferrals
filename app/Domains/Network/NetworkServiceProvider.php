@@ -69,7 +69,7 @@ final class NetworkServiceProvider extends ServiceProvider
         }
         $this->loadRoutesFrom(__DIR__.'/routes.php');
         if ($this->app->runningInConsole()) {
-            $this->commands([ImportLocations::class, ImportMetros::class, Industries\Catalogue\SyncCatalogue::class, Groups\ApplyScheduledChanges::class, Seats\RunSeatLifecycle::class, Licenses\SendLicenseReminders::class, Onboarding\SendOnboardingNudges::class, Training\SendTrainingReminders::class, \App\Domains\Referrals\ExpireReferrals::class, \App\Domains\Referrals\AskForReferrals::class, \App\Domains\Referrals\CheckReferralMinimum::class, \App\Domains\Referrals\Performance\PerformanceJobs::class, Teams\SendTeamReports::class, Brokers\BrokerTick::class, Profiles\RefreshGoogleReviews::class]);
+            $this->commands([ImportLocations::class, ImportMetros::class, Industries\Catalogue\SyncCatalogue::class, Groups\ApplyScheduledChanges::class, Groups\ImportCityList::class, Seats\RunSeatLifecycle::class, Licenses\SendLicenseReminders::class, Onboarding\SendOnboardingNudges::class, Training\SendTrainingReminders::class, \App\Domains\Referrals\ExpireReferrals::class, \App\Domains\Referrals\AskForReferrals::class, \App\Domains\Referrals\CheckReferralMinimum::class, \App\Domains\Referrals\Performance\PerformanceJobs::class, Teams\SendTeamReports::class, Brokers\BrokerTick::class, Profiles\RefreshGoogleReviews::class]);
         }
     }
 }
