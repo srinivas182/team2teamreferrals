@@ -26,12 +26,14 @@ final class SeatInvites
      * @param  list<array{email: string, city_id: int, first_name?: ?string, last_name?: ?string}>  $rows
      * @return array{sent: int, skipped: list<string>}
      */
-    public function send(Group $group, array $rows, User $inviter): array
+    public function send(Group $group, array $rows, User $inviter, ?string $fromName = null): array
     {
         $sent = 0;
         $skipped = [];
-        // The network's owner invites in their own name; HQ staff invite on behalf of the platform.
-        $from = DB::table('group_owners')->where(['group_id' => $group->id, 'user_id' => $inviter->id])->exists() ? $inviter->name : 'Team to Team Referrals';
+        // The network's owner always invites in their own name; HQ staff invite under the name they type (or the platform's).
+        $owner = DB::table('group_owners')->where(['group_id' => $group->id, 'user_id' => $inviter->id])->exists();
+        $typed = trim(strip_tags((string) $fromName));
+        $from = $owner ? $inviter->name : ($typed !== '' ? mb_substr($typed, 0, 80) : 'Team to Team Referrals');
         $fee = \App\Domains\Billing\UsageFee::settings($group);
         $tokens = \App\Domains\Content\Tokens::company();
         foreach ($rows as $row) {

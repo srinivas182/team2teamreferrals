@@ -192,11 +192,11 @@ final class SeatController
     public function invite(Request $request, Group $group): RedirectResponse
     {
         $this->authorizeDecider($request, $group);
-        $data = $request->validate(['rows' => ['required', 'array', 'min:1', 'max:'.\App\Domains\Network\Seats\InviteList::MAX_ROWS], 'rows.*.email' => ['required', 'email'], 'rows.*.city_id' => ['required', 'integer', 'exists:cities,id'],
+        $data = $request->validate(['from_name' => ['nullable', 'string', 'max:80'], 'rows' => ['required', 'array', 'min:1', 'max:'.\App\Domains\Network\Seats\InviteList::MAX_ROWS], 'rows.*.email' => ['required', 'email'], 'rows.*.city_id' => ['required', 'integer', 'exists:cities,id'],
             'rows.*.first_name' => ['nullable', 'string', 'max:60'], 'rows.*.last_name' => ['nullable', 'string', 'max:60']]);
         /** @var list<array{email: string, city_id: int, first_name: ?string, last_name: ?string}> $rows */
         $rows = array_values(array_map(fn ($r) => ['email' => (string) $r['email'], 'city_id' => (int) $r['city_id'], 'first_name' => isset($r['first_name']) ? (string) $r['first_name'] : null, 'last_name' => isset($r['last_name']) ? (string) $r['last_name'] : null], (array) $data['rows']));
-        $result = app(\App\Domains\Network\Seats\SeatInvites::class)->send($group, $rows, $this->user($request));
+        $result = app(\App\Domains\Network\Seats\SeatInvites::class)->send($group, $rows, $this->user($request), isset($data['from_name']) ? (string) $data['from_name'] : null);
         $note = "{$result['sent']} invitation(s) sent.".($result['skipped'] === [] ? '' : ' Skipped: '.implode('; ', $result['skipped']).'.');
 
         return back()->with('status', 'invites-sent')->with('inviteNote', $note);

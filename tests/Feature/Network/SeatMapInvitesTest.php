@@ -104,7 +104,15 @@ it('gives HQ the same city board and invitations as the owner, sent on behalf of
         ->assertSessionHas('inviteNote', '1 invitation(s) sent.');
     $n = Notification::sent(new AnonymousNotifiable, SeatInviteNotification::class)->first();
     expect($n->inviter)->toBe('Team to Team Referrals');
-    $this->get('/admin/groups/solar-installers-network')->assertInertia(fn ($p) => $p->where('cities.counts.invited', 1)->where('inviteNote', '1 invitation(s) sent.'));
+    // HQ can send under a name it types; an owner can't change theirs.
+    $this->post('/admin/groups/solar-installers-network/invites', ['from_name' => 'Srini Rao', 'rows' => [['first_name' => 'Ben', 'last_name' => 'Lee', 'email' => 'ben@example.test', 'city_id' => $this->cities[1]->id]]]);
+    expect(Notification::sent(new AnonymousNotifiable, SeatInviteNotification::class)->last()->inviter)->toBe('Srini Rao');
+    $this->post('/logout');
+    $this->actingAs($this->owner)->post('/app/group/solar-installers-network/invites', ['from_name' => 'Someone Else', 'rows' => [['email' => 'cy@example.test', 'city_id' => $this->cities[1]->id]]]);
+    expect(Notification::sent(new AnonymousNotifiable, SeatInviteNotification::class)->last()->inviter)->toBe($this->owner->name);
+    $this->post('/logout');
+    $this->actingAs($hq);
+    $this->get('/admin/groups/solar-installers-network')->assertInertia(fn ($p) => $p->where('cities.counts.invited', 2));
 });
 
 it('only invites to cities the network takes', function () {
