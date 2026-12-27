@@ -19,7 +19,18 @@ const tone: Record<Status, BadgeTone> = { claimed: 'success', applied: 'warning'
 const PAGE = 25;
 
 /** The owner's city board: claimed, applied, invited and open cities, with a personal invitation for each open one. */
-export function CitiesBoard({ slug, board, note }: { slug: string; board: CityBoard; note?: string | null }) {
+export function CitiesBoard({
+    slug,
+    board,
+    note,
+    base = `/app/group/${slug}`,
+}: {
+    slug: string;
+    board: CityBoard;
+    note?: string | null;
+    /** Where invitations post and applications live: the owner's pages, or HQ's (/admin/groups/{slug}). */
+    base?: string;
+}) {
     const [show, setShow] = useState<Status | 'all'>(board.counts.open > 0 ? 'open' : 'all');
     const [state, setState] = useState('');
     const [q, setQ] = useState('');
@@ -36,7 +47,7 @@ export function CitiesBoard({ slug, board, note }: { slug: string; board: CityBo
     const send = (cityId: number) => {
         setBusy(true);
         router.post(
-            `/app/group/${slug}/invites`,
+            `${base}/invites`,
             { rows: [{ ...form, city_id: cityId }] },
             {
                 preserveScroll: true,
@@ -106,7 +117,7 @@ export function CitiesBoard({ slug, board, note }: { slug: string; board: CityBo
                                 {r.status === 'claimed' && r.team}
                                 {r.status === 'invited' && `${r.invitee} · invited ${r.invitedOn}`}
                                 {r.status === 'applied' && (
-                                    <a className="text-primary" href={`/app/group/${slug}/applications`}>
+                                    <a className="text-primary" href={`${base}/applications`}>
                                         Waiting for your decision
                                     </a>
                                 )}

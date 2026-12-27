@@ -1,3 +1,4 @@
+import { CitiesBoard, type CityBoard } from '@/components/owner/CitiesBoard';
 import { CopyLink } from '@/components/share/CopyLink';
 import { Link, router, useForm } from '@inertiajs/react';
 import { CalendarClock, Check, Info, Trash2, UserPlus } from 'lucide-react';
@@ -59,6 +60,8 @@ type SeatRow = {
 };
 
 type Props = {
+    cities?: CityBoard | null;
+    inviteNote?: string | null;
     group: {
         claimLink?: string | null;
         slug: string;
@@ -131,6 +134,8 @@ export default function GroupShow({
     emptyCityDemand,
     affected,
     health,
+    cities = null,
+    inviteNote = null,
     status,
     seo,
 }: Props) {
@@ -150,7 +155,7 @@ export default function GroupShow({
     });
     const [openSeat, setOpenSeat] = useState<number | null>(null);
     const owner = useForm({ email: '' });
-    const [tab, setTab] = useState<'details' | 'seats' | 'pricing' | 'rules' | 'overrides' | 'owners'>('details');
+    const [tab, setTab] = useState<'details' | 'cities' | 'seats' | 'pricing' | 'rules' | 'overrides' | 'owners'>(inviteNote ? 'cities' : 'details');
     const p = pricing.data.values;
     const errs = (f: { errors: Record<string, string> }, k: string) => f.errors[`values.${k}`] ?? f.errors[k];
     const setP = (k: keyof Pricing, v: unknown) => pricing.setData('values', { ...p, [k]: v });
@@ -208,7 +213,7 @@ export default function GroupShow({
             </div>
 
             <div className="mb-5 flex gap-1 border-b border-line" role="tablist">
-                {(['details', 'seats', 'pricing', 'rules', 'overrides', 'owners'] as const).map((t) => (
+                {(['details', ...(cities ? (['cities'] as const) : []), 'seats', 'pricing', 'rules', 'overrides', 'owners'] as const).map((t) => (
                     <button
                         key={t}
                         role="tab"
@@ -482,6 +487,7 @@ export default function GroupShow({
                 </Card>
             )}
 
+            {tab === 'cities' && cities && <CitiesBoard slug={g.slug} board={cities} note={inviteNote} base={`/admin/groups/${g.slug}`} />}
             {tab === 'seats' && (
                 <Card className="overflow-x-auto">
                     <div className="flex items-center gap-3 border-b border-line p-4 text-sm">

@@ -30,6 +30,8 @@ final class SeatInvites
     {
         $sent = 0;
         $skipped = [];
+        // The network's owner invites in their own name; HQ staff invite on behalf of the platform.
+        $from = DB::table('group_owners')->where(['group_id' => $group->id, 'user_id' => $inviter->id])->exists() ? $inviter->name : 'Team to Team Referrals';
         $fee = \App\Domains\Billing\UsageFee::settings($group);
         $tokens = \App\Domains\Content\Tokens::company();
         foreach ($rows as $row) {
@@ -56,7 +58,7 @@ final class SeatInvites
             }
             $token = Str::random(48);
             DB::table('seat_invites')->insert(['group_id' => $group->id, 'seat_id' => $seat->id, 'email' => $email, 'first_name' => $first !== null ? mb_substr($first, 0, 60) : null, 'last_name' => $last !== null ? mb_substr($last, 0, 60) : null, 'token_hash' => hash('sha256', $token), 'expires_at' => now()->addDays(self::DAYS), 'invited_by' => $inviter->id, 'created_at' => now(), 'updated_at' => now()]);
-            Notification::route('mail', $email)->notify(new SeatInviteNotification($group->name, $seat->territory_name, url('/invites/'.$token), $inviter->name, [
+            Notification::route('mail', $email)->notify(new SeatInviteNotification($group->name, $seat->territory_name, url('/invites/'.$token), $from, [
                 'first' => $first, 'industry' => (string) $group->industry->terms()['pros'], 'industrySlug' => (string) $group->industry->slug, 'expires' => now()->addDays(self::DAYS)->toFormattedDateString(),
                 'fee' => $fee['fee'], 'freeDays' => $fee['free_days'], 'feeOn' => $fee['on'], 'company' => $tokens['company_legal_name'], 'support' => $tokens['support_email'],
             ]));

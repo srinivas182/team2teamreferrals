@@ -95,6 +95,18 @@ it('writes residential real estate invitations for agents', function () {
     expect($other->render())->not->toContain('real estate license')->and($other->envelope()->subject)->toContain('invited you to claim');
 });
 
+it('gives HQ the same city board and invitations as the owner, sent on behalf of the platform', function () {
+    $hq = User::factory()->create(['two_factor_secret' => encrypt('S'), 'two_factor_confirmed_at' => now()]);
+    $hq->assignRole(App\Domains\Identity\Authorization\Permissions::SUPER_ADMIN);
+    App\Domains\Network\Groups\GroupCities::save($this->group, true, [$this->cities[0]->id, $this->cities[1]->id]);
+    $this->actingAs($hq)->get('/admin/groups/solar-installers-network')->assertInertia(fn ($p) => $p->where('cities.counts.open', 2));
+    $this->post('/admin/groups/solar-installers-network/invites', ['rows' => [['first_name' => 'Ana', 'last_name' => 'Ruiz', 'email' => 'ana@sunpath.example', 'city_id' => $this->cities[0]->id]]])
+        ->assertSessionHas('inviteNote', '1 invitation(s) sent.');
+    $n = Notification::sent(new AnonymousNotifiable, SeatInviteNotification::class)->first();
+    expect($n->inviter)->toBe('Team to Team Referrals');
+    $this->get('/admin/groups/solar-installers-network')->assertInertia(fn ($p) => $p->where('cities.counts.invited', 1)->where('inviteNote', '1 invitation(s) sent.'));
+});
+
 it('only invites to cities the network takes', function () {
     App\Domains\Network\Groups\GroupCities::save($this->group, true, [$this->cities[0]->id]);
     $this->actingAs($this->owner)->post('/app/group/solar-installers-network/invites', ['rows' => [
