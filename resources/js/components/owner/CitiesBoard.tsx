@@ -24,12 +24,15 @@ export function CitiesBoard({
     board,
     note,
     base = `/app/group/${slug}`,
+    askFrom = false,
 }: {
     slug: string;
     board: CityBoard;
     note?: string | null;
     /** Where invitations post and applications live: the owner's pages, or HQ's (/admin/groups/{slug}). */
     base?: string;
+    /** HQ chooses the name invitations are sent from; an owner always sends in their own name. */
+    askFrom?: boolean;
 }) {
     const [show, setShow] = useState<Status | 'all'>(board.counts.open > 0 ? 'open' : 'all');
     const [state, setState] = useState('');
@@ -38,6 +41,7 @@ export function CitiesBoard({
     const [inviting, setInviting] = useState<number | null>(null);
     const [form, setForm] = useState({ first_name: '', last_name: '', email: '' });
     const [busy, setBusy] = useState(false);
+    const [fromName, setFromName] = useState('');
     const states = useMemo(() => [...new Set(board.rows.map((r) => r.state))].sort(), [board.rows]);
     const rows = board.rows.filter(
         (r) => (show === 'all' || r.status === show) && (!state || r.state === state) && (!q || r.city.toLowerCase().includes(q.toLowerCase())),
@@ -48,7 +52,7 @@ export function CitiesBoard({
         setBusy(true);
         router.post(
             `${base}/invites`,
-            { rows: [{ ...form, city_id: cityId }] },
+            { rows: [{ ...form, city_id: cityId }], ...(askFrom ? { from_name: fromName } : {}) },
             {
                 preserveScroll: true,
                 onFinish: () => setBusy(false),
@@ -103,6 +107,22 @@ export function CitiesBoard({
                     <Input aria-label="Find a city" placeholder="Find a city" value={q} onChange={(e) => setQ(e.target.value)} className="h-9 w-40" />
                 </div>
             </div>
+            {askFrom && (
+                <label className="flex flex-wrap items-center gap-2 text-sm">
+                    <span className="font-medium">Send invitations from</span>
+                    <Input
+                        aria-label="Send invitations from"
+                        placeholder="Team to Team Referrals"
+                        maxLength={80}
+                        value={fromName}
+                        onChange={(e) => setFromName(e.target.value)}
+                        className="h-9 w-64"
+                    />
+                    <span className="text-muted">
+                        The email says “{fromName.trim() || 'Team to Team Referrals'} invited you…” and is signed with this name.
+                    </span>
+                </label>
+            )}
             {note && <Alert tone="success">{note}</Alert>}
             <div className="divide-y divide-line rounded-lg border border-line">
                 {rows.length === 0 && <p className="p-4 text-sm text-muted">No cities here.</p>}

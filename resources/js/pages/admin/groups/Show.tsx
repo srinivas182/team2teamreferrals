@@ -487,7 +487,7 @@ export default function GroupShow({
                 </Card>
             )}
 
-            {tab === 'cities' && cities && <CitiesBoard slug={g.slug} board={cities} note={inviteNote} base={`/admin/groups/${g.slug}`} />}
+            {tab === 'cities' && cities && <CitiesBoard slug={g.slug} board={cities} note={inviteNote} base={`/admin/groups/${g.slug}`} askFrom />}
             {tab === 'seats' && (
                 <Card className="overflow-x-auto">
                     <div className="flex items-center gap-3 border-b border-line p-4 text-sm">

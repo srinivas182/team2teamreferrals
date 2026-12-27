@@ -4,6 +4,9 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 
 ## [Unreleased]
 
+### HQ chooses the sender name
+1. On the admin Cities tab, "Send invitations from" sets the name the invitation email uses ("… invited you", and the signature). Left empty, it's "Team to Team Referrals". A network owner's invitations always use the owner's own name.
+
 ### HQ gets the city board too
 1. The admin network page has a **Cities** tab: the same board the network owner sees (claimed / applied / invited / open, filters), with Invite on each open city (first name, last name, email). HQ no longer has less than a network owner.
 3. Security updates: Carbon 3.17.0 and PKI framework 1.7.0.
