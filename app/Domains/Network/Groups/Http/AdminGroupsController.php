@@ -71,6 +71,8 @@ final class AdminGroupsController
                 ->map(fn ($r) => ['city' => (string) \App\Domains\Network\Locations\Models\City::label((int) $r->client_city_id), 'referrals' => (int) $r->n])->values(),
             'affected' => GroupSettings::affected($group),
             'health' => GroupSettings::health($group),
+            'cities' => \App\Domains\Network\Groups\OwnerCities::board($group),
+            'inviteNote' => request()->session()->get('inviteNote'),
             'status' => session('status'),
             'seo' => SeoData::private($group->name)->toArray(),
         ]);
