@@ -19,7 +19,7 @@ on:
       task:
         description: What to run
         type: choice
-        options: [launch-reset-preview, launch-reset, disk-report, disk-cleanup]
+        options: [launch-reset-preview, launch-reset, disk-report, disk-cleanup, app-errors]
         default: launch-reset-preview
       confirm:
         description: For launch-reset, type the site's domain (e.g. teamtoteamreferrals.com)
@@ -87,3 +87,9 @@ jobs:
             docker builder prune -af >/dev/null 2>&1 || true
             find /srv/t2t/logs -name "deploy-*.log" -mtime +30 -delete 2>/dev/null || true
             echo "After cleanup:"; df -h /; docker system df'
+      - name: Recent app errors (read-only)
+        if: inputs.task == 'app-errors'
+        run: |
+          ssh "$HOST" 'for c in $(docker ps --filter label=com.docker.compose.project=t2t --format "{{.Names}}" | grep -E "web|worker|queue|horizon"); do
+              echo "== $c"; docker logs --since 24h "$c" 2>&1 | grep -E "\"level_name\":\"(ERROR|CRITICAL|ALERT|EMERGENCY)\"|production.ERROR" | tail -n 15 | cut -c1-1500
+            done'
