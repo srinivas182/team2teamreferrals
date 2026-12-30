@@ -84,7 +84,7 @@ export default function Pipeline({ askEarnings = false, groups, group, stages, c
                             <input type="checkbox" checked={attention} onChange={(e) => setAttention(e.target.checked)} /> Needs attention only
                         </label>
                     </div>
-                    <div className="-mx-5 flex snap-x snap-mandatory gap-4 overflow-x-auto px-5 pb-4 md:mx-0 md:px-0" aria-label="Stages">
+                    <div className="grid gap-4 pb-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4" aria-label="Stages">
                         {stages.map((s) => {
                             const col = shown.filter((c) => c.stage === s.key);
                             const hot = col.filter((c) => c.flags.length > 0).length;
@@ -92,10 +92,7 @@ export default function Pipeline({ askEarnings = false, groups, group, stages, c
                                 <section
                                     key={s.key}
                                     aria-label={s.label}
-                                    className={cn(
-                                        'w-[85vw] shrink-0 snap-center rounded-lg bg-bg p-3 md:w-72',
-                                        over === s.key && 'ring-2 ring-primary',
-                                    )}
+                                    className={cn('min-w-0 rounded-lg bg-bg p-3', over === s.key && 'ring-2 ring-primary')}
                                     onDragOver={(e) => {
                                         e.preventDefault();
                                         setOver(s.key);
@@ -213,6 +210,7 @@ export default function Pipeline({ askEarnings = false, groups, group, stages, c
                                             stage: closing.stage.key,
                                             closing_date: form.date || null,
                                             closing_value: form.value || null,
+                                            earnings: form.earnings || null,
                                             lost_reason: form.reason || null,
                                         },
                                         { preserveScroll: true, onSuccess: () => setClosing(null) },

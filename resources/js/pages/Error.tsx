@@ -1,4 +1,4 @@
-import { Link } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
 import { SeoHead } from '@/components/seo/SeoHead';
 import { Logo } from '@/components/brand/Logo';
 import { Button } from '@/components/ui/button';
@@ -39,7 +39,10 @@ const copy: Record<number, { title: string; body: string; action: [string, strin
 
 export default function Error({ status, seo, requestId }: { status: number; seo: Seo; requestId?: string | null }) {
     const c = copy[status] ?? copy[500]!;
-    const [label, href] = c.action;
+    const [label, action] = c.action;
+    // Signed-in pages lead back to the portal home (the public home page looks signed out); others to the site home.
+    const { url } = usePage();
+    const href = action === '/' && /^\/(app|admin)(\/|\?|$)/.test(url) ? (url.startsWith('/admin') ? '/admin' : '/app') : action;
     return (
         <>
             <SeoHead seo={seo} />

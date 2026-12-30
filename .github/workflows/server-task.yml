@@ -19,7 +19,7 @@ on:
       task:
         description: What to run
         type: choice
-        options: [launch-reset-preview, launch-reset, disk-report, disk-cleanup]
+        options: [launch-reset-preview, launch-reset, disk-report, disk-cleanup, app-errors]
         default: launch-reset-preview
       confirm:
         description: For launch-reset, type the site's domain (e.g. teamtoteamreferrals.com)
@@ -87,3 +87,33 @@ jobs:
             docker builder prune -af >/dev/null 2>&1 || true
             find /srv/t2t/logs -name "deploy-*.log" -mtime +30 -delete 2>/dev/null || true
             echo "After cleanup:"; df -h /; docker system df'
+      - name: Recent app errors (read-only)
+        if: inputs.task == 'app-errors'
+        run: |
+          ssh "$HOST" 'bash -s' <<'EOS'
+          w=$(docker ps --filter label=com.docker.compose.project=t2t --format "{{.Names}}" | grep web | head -n1)
+          echo "== containers"; docker ps -a --filter label=com.docker.compose.project=t2t --format "{{.Names}}  {{.Status}}"
+          cat > /tmp/t2t-probe.php <<'PHP'
+          <?php
+          require 'vendor/autoload.php';
+          $app = require 'bootstrap/app.php';
+          $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+          $checks = [
+              'cache' => fn () => cache()->put('probe', 1, 5),
+              'db' => fn () => Illuminate\Support\Facades\DB::select('select 1'),
+              'search (meilisearch)' => fn () => app(Laravel\Scout\EngineManager::class)->engine()->search(new App\Domains\Identity\Models\User(), ''),
+              'broadcast (mercure)' => fn () => Illuminate\Support\Facades\Broadcast::connection()->broadcast(['private-probe'], 'probe', ['ok' => 1]),
+              'broadcast, public audience' => function () {
+                  config(['broadcasting.connections.mercure.claims.aud' => rtrim((string) config('app.url'), '/').'/.well-known/mercure']);
+                  $m = app(Illuminate\Broadcasting\BroadcastManager::class);
+                  $m->purge('mercure');
+                  $m->connection('mercure')->broadcast(['private-probe'], 'probe', ['ok' => 1]);
+              },
+          ];
+          foreach ($checks as $k => $f) {
+              try { $f(); echo "$k: ok\n"; } catch (Throwable $e) { echo "$k: FAIL ", get_class($e), ' ', substr($e->getMessage(), 0, 400), "\n"; }
+          }
+          PHP
+          docker cp /tmp/t2t-probe.php "$w":/tmp/t2t-probe.php && docker exec "$w" php /tmp/t2t-probe.php 2>&1 | tail -n 12
+          docker exec "$w" rm -f /tmp/t2t-probe.php; rm -f /tmp/t2t-probe.php
+          EOS

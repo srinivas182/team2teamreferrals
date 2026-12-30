@@ -84,6 +84,8 @@ Route::middleware(['web', 'noindex:always', 'auth', EnsureAccountIsActive::class
 // Group owners: their own group's overview.
 Route::middleware(['web', 'noindex:always', 'auth', EnsureAccountIsActive::class, 'verified'])
     ->get('app/group/{group}', App\Domains\Network\Groups\Http\OwnerGroupController::class)->name('app.group');
+Route::middleware(['web', 'noindex:always', 'auth', EnsureAccountIsActive::class, 'verified'])
+    ->get('app/group/{group}/invite', App\Domains\Network\Groups\Http\OwnerInviteController::class)->name('app.group.invite');
 
 // The people who run a network: co-owners and network assistants, invited by email.
 Route::middleware(['web', 'noindex:always', 'auth', EnsureAccountIsActive::class, 'verified'])->group(function (): void {

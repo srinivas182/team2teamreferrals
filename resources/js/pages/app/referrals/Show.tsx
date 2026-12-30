@@ -8,6 +8,7 @@ import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { Dialog, DialogClose, DialogContent, DialogTrigger } from '@/components/ui/dialog';
 import { Field, Input, Select, Textarea } from '@/components/ui/field';
 import { PortalLayout } from '@/layouts/PortalLayout';
 import { statusMessage } from '@/lib/status';
@@ -282,19 +283,28 @@ export default function ReferralShow({
                                             <li key={x}>{x}</li>
                                         ))}
                                     </ul>
-                                    <details className="text-sm">
-                                        <summary className="cursor-pointer font-medium text-primary">
+                                    <Dialog>
+                                        <DialogTrigger className="text-left text-sm font-medium text-primary hover:underline">
                                             Read the full agreement (version {ag.version})
-                                        </summary>
-                                        <div className="mt-3 max-h-80 space-y-3 overflow-y-auto rounded-md bg-bg p-4">
-                                            {ag.sections.map((x) => (
-                                                <div key={x.title}>
-                                                    <h3 className="font-semibold">{x.title}</h3>
-                                                    <p>{x.text}</p>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    </details>
+                                        </DialogTrigger>
+                                        <DialogContent title="Referral agreement" description={`Version ${ag.version}`} className="sm:max-w-3xl">
+                                            <article className="mx-auto max-w-[68ch] space-y-5 font-serif text-[15px] leading-7 text-ink">
+                                                {ag.sections.map((x, i) => (
+                                                    <section key={x.title}>
+                                                        <h3 className="font-sans text-sm font-semibold tracking-wide uppercase">
+                                                            {i + 1}. {x.title}
+                                                        </h3>
+                                                        <p className="mt-1">{x.text}</p>
+                                                    </section>
+                                                ))}
+                                            </article>
+                                            <div className="mt-6 flex justify-end">
+                                                <DialogClose asChild>
+                                                    <Button>Close</Button>
+                                                </DialogClose>
+                                            </div>
+                                        </DialogContent>
+                                    </Dialog>
                                     {ag.form && (
                                         <a href={ag.form} className="block text-sm font-medium text-primary hover:underline">
                                             Read the referral form{ag.revised ? ' (the receiving broker’s revised form)' : ''}

@@ -100,12 +100,12 @@ final class OwnerDashboardController
     /** /app/owner/{page}: the owner's network page, or a choice when they own several. */
     public function shortcut(Request $request, ?string $page = null): Response|RedirectResponse
     {
-        $map = ['dashboard' => '/dashboard', 'seat-map' => '/seat-map', 'applications' => '/applications', 'challenges' => '/challenges', 'reports' => '/reports', 'team-report' => '/team-report', 'social' => '/social', 'prospects' => '/prospects', '' => ''];
+        $map = ['invite' => '/invite', 'dashboard' => '/dashboard', 'seat-map' => '/seat-map', 'applications' => '/applications', 'challenges' => '/challenges', 'reports' => '/reports', 'team-report' => '/team-report', 'social' => '/social', 'prospects' => '/prospects', '' => ''];
         $page = (string) $page;
         abort_unless(array_key_exists($page, $map), 404);
         $user = $this->user($request);
         $groups = $this->owned($user);
-        if ($groups->isEmpty() && in_array($page, ['', 'seat-map', 'applications'], true)) {
+        if ($groups->isEmpty() && in_array($page, ['', 'invite', 'seat-map', 'applications'], true)) {
             // Network assistants reach the pages they work on: the overview (city board), the seat map and applications.
             $groups = Group::query()->with('industry')->whereIn('id', DB::table('group_assistants')->where('user_id', $user->id)->pluck('group_id'))->orderBy('name')->get();
         }

@@ -87,3 +87,17 @@ it('lets HQ add and remove network helpers, and keeps others out', function () {
     $this->actingAs(User::factory()->create())->post('/app/group/solar-installers-network/helpers', ['first_name' => 'Z', 'last_name' => 'Z', 'email' => 'z@example.test', 'role' => 'co_owner'])->assertForbidden();
     $this->get('/app/group/solar-installers-network')->assertForbidden();
 });
+
+it('gives owners and assistants an invite page with the city list, reached from the owner menu', function () {
+    App\Domains\Network\Groups\GroupCities::save($this->group, true, [$this->cities[0]->id, $this->cities[1]->id]);
+    $this->actingAs($this->owner)->get('/app/owner/invite')->assertRedirect('/app/group/solar-installers-network/invite');
+    $this->get('/app/group/solar-installers-network/invite')->assertOk()
+        ->assertInertia(fn ($p) => $p->component('app/group/Invite')->where('owner', true)->where('cities.counts.open', 2)->where('auth.user.network', 'owner'));
+    $path = inviteHelper($this, 'ana@example.test', 'assistant');
+    $ana = User::factory()->create(['email' => 'ana@example.test']);
+    $this->actingAs($ana)->post($path.'/accept');
+    $this->get('/app/owner/invite')->assertRedirect('/app/group/solar-installers-network/invite');
+    $this->get('/app/group/solar-installers-network/invite')->assertOk()->assertInertia(fn ($p) => $p->where('owner', false));
+    $this->post('/logout');
+    $this->actingAs(User::factory()->create())->get('/app/group/solar-installers-network/invite')->assertForbidden();
+});

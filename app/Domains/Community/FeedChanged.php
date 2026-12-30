@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace App\Domains\Community;
 
 use Illuminate\Broadcasting\PrivateChannel;
-use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
+use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
 use Illuminate\Foundation\Events\Dispatchable;
 
 /** "Something new in this network's feed": only the post id travels; the page fetches what the viewer may see. */
-final class FeedChanged implements ShouldBroadcastNow
+final class FeedChanged implements ShouldBroadcast
 {
     use Dispatchable;
 
