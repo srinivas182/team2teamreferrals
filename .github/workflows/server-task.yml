@@ -90,6 +90,8 @@ jobs:
       - name: Recent app errors (read-only)
         if: inputs.task == 'app-errors'
         run: |
-          ssh "$HOST" 'for c in $(docker ps --filter label=com.docker.compose.project=t2t --format "{{.Names}}" | grep -E "web|worker|queue|horizon"); do
-              echo "== $c"; docker logs --since 24h "$c" 2>&1 | grep -E "\"level_name\":\"(ERROR|CRITICAL|ALERT|EMERGENCY)\"|production.ERROR" | tail -n 15 | cut -c1-1500
-            done'
+          ssh "$HOST" 'for c in $(docker ps --filter label=com.docker.compose.project=t2t --format "{{.Names}}"); do
+              echo "== $c"; docker logs --since 12h "$c" 2>&1 | grep -iE "error|exception|fatal|MISCONF|denied" | grep -v "GET /up" | tail -n 12 | cut -c1-1200
+            done
+            echo "== redis"; docker exec $(docker ps --filter label=com.docker.compose.project=t2t --format "{{.Names}}" | grep redis | head -n1) redis-cli info persistence 2>/dev/null | grep -E "rdb_last_bgsave_status|aof_last_write_status|rdb_changes_since_last_save" || true
+            echo "== app log files"; docker exec $(docker ps --filter label=com.docker.compose.project=t2t --format "{{.Names}}" | grep -E "web" | head -n1) sh -c "ls -la storage/logs 2>/dev/null | tail -n 5; tail -n 5 storage/logs/*.log 2>/dev/null | cut -c1-800" || true'
