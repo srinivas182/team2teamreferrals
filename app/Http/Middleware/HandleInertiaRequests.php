@@ -45,6 +45,8 @@ final class HandleInertiaRequests extends Middleware
                     'firstName' => $u->first_name,
                     'email' => $u->email,
                     'isStaff' => $u->isStaff(),
+                    // Runs a network: 'owner' (owner or co-owner), 'assistant', or null. Shows the "My group" menu.
+                    'network' => \App\Domains\Network\Groups\Helpers\NetworkHelpers::roleOf($u),
                     // Admin navigation shows only what this person may open.
                     'permissions' => $u->isStaff()
                         ? ($u->hasRole(\App\Domains\Identity\Authorization\Permissions::SUPER_ADMIN) ? \App\Domains\Identity\Authorization\Permissions::all() : $u->getAllPermissions()->pluck('name')->values()->all())

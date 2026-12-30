@@ -30,8 +30,8 @@ final class SeatInvites
     {
         $sent = 0;
         $skipped = [];
-        // The network's owner always invites in their own name; HQ staff invite under the name they type (or the platform's).
-        $owner = DB::table('group_owners')->where(['group_id' => $group->id, 'user_id' => $inviter->id])->exists();
+        // The network's own people (owner, co-owners, assistants) invite in their own name; HQ staff under the name they type (or the platform's).
+        $owner = $group->isRunBy($inviter);
         $typed = trim(strip_tags((string) $fromName));
         $from = $owner ? $inviter->name : ($typed !== '' ? mb_substr($typed, 0, 80) : 'Team to Team Referrals');
         $fee = \App\Domains\Billing\UsageFee::settings($group);

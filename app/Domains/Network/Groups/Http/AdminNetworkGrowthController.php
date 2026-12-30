@@ -97,6 +97,7 @@ final class AdminNetworkGrowthController
             'company_id' => \App\Domains\Network\Companies\Company::administeredBy($owner)?->id,
         ]);
         $group->owners()->attach($owner->id, ['added_by' => $request->user()?->getKey()]);
+        \App\Domains\Network\Groups\Helpers\NetworkHelpers::forgetRole($owner);
         activity('admin')->causedBy($request->user())->performedOn($group)->event('private-network-created')->withProperties(['owner' => $owner->ulid])->log("Created private network {$group->name}");
 
         return redirect()->to('/admin/groups/'.$group->slug)->with('status', 'private-network-created');

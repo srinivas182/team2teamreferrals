@@ -4,6 +4,7 @@ import { CalendarClock } from 'lucide-react';
 import { SeoHead } from '@/components/seo/SeoHead';
 import { Badge } from '@/components/ui/badge';
 import { CitiesBoard, type CityBoard } from '@/components/owner/CitiesBoard';
+import { NetworkPeople, type Helpers } from '@/components/owner/NetworkPeople';
 import { Card } from '@/components/ui/card';
 import { Kpi } from '@/components/ui/data';
 import { PortalLayout } from '@/layouts/PortalLayout';
@@ -44,14 +45,46 @@ type Props = {
     upcoming: { section: string; effectiveOn: string }[];
     cities?: CityBoard | null;
     inviteNote?: string | null;
+    access?: 'owner' | 'assistant';
+    helpers?: Helpers | null;
     seo: Seo;
 };
 
 /** Owner overview: how the group is doing and what is coming. Owners run the group; pricing is set by the platform. */
-export default function GroupOverview({ group, health, upcoming, insights = null, cities = null, inviteNote = null, seo }: Props) {
+export default function GroupOverview({
+    group,
+    health,
+    upcoming,
+    insights = null,
+    cities = null,
+    inviteNote = null,
+    access = 'owner',
+    helpers = null,
+    seo,
+}: Props) {
     const { modules } = usePage<{ modules?: Record<string, boolean> }>().props;
     const { auth } = usePage<SharedProps>().props;
+    const meId = auth.user?.id;
     const r = group.rules;
+    if (access === 'assistant') {
+        // A network assistant: the city board, invitations and applications; settings stay with the owners.
+        return (
+            <PortalLayout title={group.name} user={{ name: auth.user?.name ?? '', team: '' }}>
+                <SeoHead seo={seo} />
+                <div className="mb-5 flex flex-wrap items-center gap-3">
+                    <a href={`/app/group/${group.slug}/applications`} className="text-sm font-medium text-primary">
+                        Applications
+                    </a>
+                    <a href={`/app/group/${group.slug}/seat-map`} className="text-sm font-medium text-primary">
+                        Seat map and invitations
+                    </a>
+                    <Badge>{group.industry}</Badge>
+                    <Badge tone="neutral">Network assistant</Badge>
+                </div>
+                {cities && <CitiesBoard slug={group.slug} board={cities} note={inviteNote} />}
+            </PortalLayout>
+        );
+    }
     return (
         <PortalLayout title={group.name} user={{ name: auth.user?.name ?? '', team: '' }} isGroupOwner>
             <SeoHead seo={seo} />
@@ -87,6 +120,7 @@ export default function GroupOverview({ group, health, upcoming, insights = null
                 <Kpi label="Quiet seats this month" value={health.quietSeats === null ? '—' : String(health.quietSeats)} />
             </div>
             {cities && <CitiesBoard slug={group.slug} board={cities} note={inviteNote} />}
+            {access === 'owner' && helpers && <NetworkPeople slug={group.slug} helpers={helpers} meId={meId} />}
             {insights && (
                 <Card className="mt-6 space-y-3 p-6">
                     <h2 className="font-semibold">This week’s insights</h2>

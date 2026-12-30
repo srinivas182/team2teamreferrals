@@ -61,6 +61,11 @@ const messages: Record<string, string> = {
     'routing-saved': 'Routing saved. New referrals follow these rules first.',
     'member-profile-saved': 'Profile card saved. It shows in “Meet the team” on your public profile.',
     'w9-saved': 'W-9 saved. It’s shared only with the teams and brokerages that pay you referral fees.',
+    'helper-invited': 'Invitation sent.',
+    'helper-removed': 'Removed.',
+    'helper-invite-cancelled': 'Invitation cancelled.',
+    'helper-joined': 'Welcome. You now help run this network.',
+    'team-member-invited-by-assistant': 'Invitation sent.',
     'bulk-status': 'Done.',
     'network-not-open': 'That network isn’t open for claiming yet. Here are the ones that are.',
     'standard-agreement-accepted':

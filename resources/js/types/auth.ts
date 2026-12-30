@@ -1,4 +1,12 @@
-export type AuthUser = { id: string; name: string; firstName: string; email: string; isStaff: boolean; permissions: string[] };
+export type AuthUser = {
+    id: string;
+    name: string;
+    firstName: string;
+    email: string;
+    isStaff: boolean;
+    permissions: string[];
+    network?: 'owner' | 'assistant' | null;
+};
 export type NotificationItem = {
     id: string;
     type: string;
