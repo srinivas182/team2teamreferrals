@@ -5,7 +5,7 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 ## [Unreleased]
 
 ### Deploys make room before pulling
-1. A deploy failed because the server's disk was full while pulling the new image (it rolled back by itself). Deploys now remove older app images, dangling layers and build cache before pulling, keeping the live release and the one before it, and log the free space.
+1. A deploy failed because the server's disk was full while pulling the new image (it rolled back by itself). Every deploy now clears room automatically before pulling: older Team to Team images (keeping the live release and the one before it), dangling layers, Docker build cache older than three days, and all build cache when under 5 GB is free. It logs the free space. Running containers, backups and other apps' images are never touched.
 3. **No lockout while waiting for the broker:** a team whose broker hasn't approved yet can use everything (team page, invitations, sending referrals). A reminder shows at the top with a link to Brokerage. Until the broker approves, new referrals for the team's city still go to its backup.
 2. New server tasks: **disk-report** (free space, Docker usage, biggest folders) and **disk-cleanup** (older Team to Team images, dangling layers, Docker build cache, deploy logs older than 30 days). Backups, running containers and other apps' images are never touched.
 

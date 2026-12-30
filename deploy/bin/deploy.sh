@@ -114,7 +114,13 @@ for t in $old_tags; do
 	grep -qx "$t" <<<"$keep_now" || docker image rm "$IMAGE:$t" "$IMAGE-ssr:$t" >/dev/null 2>&1 || true
 done
 docker image prune -f >/dev/null 2>&1 || true
-docker builder prune -f >/dev/null 2>&1 || true
+# Docker build cache older than three days is never used by a running app; it is the usual cause of a full disk.
+docker builder prune -af --filter until=72h >/dev/null 2>&1 || true
+# Still short of room (under 5 GB free)? Clear the rest of the build cache too; it only makes the next build slower.
+free_kb=$(df --output=avail / 2>/dev/null | tail -n 1 | tr -d ' ' || echo 0)
+if [ "${free_kb:-0}" -lt 5242880 ]; then
+	docker builder prune -af >/dev/null 2>&1 || true
+fi
 say "Free disk before pulling: $(df -h --output=avail / 2>/dev/null | tail -n 1 | tr -d ' ' || echo unknown)."
 
 STAGE=pull
