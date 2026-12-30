@@ -47,6 +47,10 @@ export function CitiesBoard({
         (r) => (show === 'all' || r.status === show) && (!state || r.state === state) && (!q || r.city.toLowerCase().includes(q.toLowerCase())),
     );
     const c = board.counts;
+    // Tab counts follow the state and search filters, so a tab never promises cities the list then hides.
+    const scoped = board.rows.filter((r) => (!state || r.state === state) && (!q || r.city.toLowerCase().includes(q.toLowerCase())));
+    const n = (k: Status | 'all') => (k === 'all' ? scoped.length : scoped.filter((r) => r.status === k).length);
+    const filtered = state !== '' || q !== '';
     const pct = c.total ? Math.round((c.claimed / c.total) * 100) : 0;
     const send = (cityId: number) => {
         setBusy(true);
@@ -94,7 +98,7 @@ export function CitiesBoard({
                         }}
                         className={`rounded-full border px-3 py-1 text-sm ${show === k ? 'border-primary bg-primary text-white' : 'border-line hover:border-primary'}`}
                     >
-                        {k === 'all' ? `All (${c.total})` : `${label[k]} (${c[k]})`}
+                        {k === 'all' ? `All (${n('all')})` : `${label[k]} (${n(k)})`}
                     </button>
                 ))}
                 <div className="ml-auto flex gap-2">
@@ -125,7 +129,23 @@ export function CitiesBoard({
             )}
             {note && <Alert tone="success">{note}</Alert>}
             <div className="divide-y divide-line rounded-lg border border-line">
-                {rows.length === 0 && <p className="p-4 text-sm text-muted">No cities here.</p>}
+                {rows.length === 0 && (
+                    <p className="p-4 text-sm text-muted">
+                        No cities here{filtered ? ` for ${[state, q].filter(Boolean).join(', ')}` : ''}.{' '}
+                        {filtered && (
+                            <button
+                                type="button"
+                                className="font-medium text-primary"
+                                onClick={() => {
+                                    setState('');
+                                    setQ('');
+                                }}
+                            >
+                                Clear filters
+                            </button>
+                        )}
+                    </p>
+                )}
                 {rows.slice(0, limit).map((r) => (
                     <div key={r.id} className="p-3" data-testid="city-row">
                         <div className="flex flex-wrap items-center gap-3">
