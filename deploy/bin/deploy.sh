@@ -105,6 +105,24 @@ rollback() {
 }
 trap 'rollback "command failed on line $LINENO"' ERR
 
+# Make room before pulling: keep the live release and the one before it (for a fast rollback); remove older app
+# images and dangling layers. Without this a full disk stops the pull, and the cleanup after a deploy never runs.
+STAGE=space
+keep_now=$({ [ -n "$PREV" ] && echo "$PREV"; [ -f releases.log ] && tail -n 2 releases.log | awk '{print $2}'; } | sort -u || true)
+old_tags=$({ docker image ls "$IMAGE" --format '{{.Tag}}'; docker image ls "$IMAGE-ssr" --format '{{.Tag}}'; } 2>/dev/null | sort -u || true)
+for t in $old_tags; do
+	grep -qx "$t" <<<"$keep_now" || docker image rm "$IMAGE:$t" "$IMAGE-ssr:$t" >/dev/null 2>&1 || true
+done
+docker image prune -f >/dev/null 2>&1 || true
+# Docker build cache older than three days is never used by a running app; it is the usual cause of a full disk.
+docker builder prune -af --filter until=72h >/dev/null 2>&1 || true
+# Still short of room (under 5 GB free)? Clear the rest of the build cache too; it only makes the next build slower.
+free_kb=$(df --output=avail / 2>/dev/null | tail -n 1 | tr -d ' ' || echo 0)
+if [ "${free_kb:-0}" -lt 5242880 ]; then
+	docker builder prune -af >/dev/null 2>&1 || true
+fi
+say "Free disk before pulling: $(df -h --output=avail / 2>/dev/null | tail -n 1 | tr -d ' ' || echo unknown)."
+
 STAGE=pull
 say "Pulling images."
 dc "$TAG" pull --quiet web ssr

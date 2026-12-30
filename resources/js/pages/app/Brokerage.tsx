@@ -141,7 +141,8 @@ export default function Brokerage({
                         <p className="mt-1 text-sm">{s.text}</p>
                         {gated && (
                             <p className="mt-2 text-sm text-muted">
-                                Until your broker approves, you can’t use the rest of Team to Team. Referrals you already accepted keep going.
+                                You can use Team to Team as normal meanwhile: set up your team, invite members, send referrals. Until your broker
+                                approves, new referrals for your city go to your backup team; referrals you already accepted keep going.
                             </p>
                         )}
                         {isOwner && (state === 'pending' || state === 'expired') && (

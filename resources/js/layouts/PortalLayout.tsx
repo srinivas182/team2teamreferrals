@@ -321,6 +321,21 @@ export function PortalLayout({ title, actions, children, user = { name: 'Member'
                             <h1 className="font-display text-2xl font-bold display sm:text-[28px]">{title}</h1>
                             <div className="ml-auto flex gap-2">{actions}</div>
                         </div>
+                        {(props as { brokerPending?: boolean }).brokerPending && !url.startsWith('/app/brokerage') && (
+                            <div
+                                role="status"
+                                data-testid="broker-pending"
+                                className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-warning/40 bg-warning/10 px-4 py-2.5 text-sm"
+                            >
+                                <span className="flex-1">
+                                    Your broker hasn’t approved your team yet. You can use everything; new referrals for your city go to your backup
+                                    until they do.
+                                </span>
+                                <Link href="/app/brokerage" className="font-medium text-primary">
+                                    Brokerage →
+                                </Link>
+                            </div>
+                        )}
                         {children}
                         {/* Grows to fill a short page, so the footer always sits at the bottom of the screen. */}
                         <div aria-hidden className="min-h-12 flex-1" />

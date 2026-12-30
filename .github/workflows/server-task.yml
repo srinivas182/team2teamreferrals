@@ -19,7 +19,7 @@ on:
       task:
         description: What to run
         type: choice
-        options: [launch-reset-preview, launch-reset]
+        options: [launch-reset-preview, launch-reset, disk-report, disk-cleanup]
         default: launch-reset-preview
       confirm:
         description: For launch-reset, type the site's domain (e.g. teamtoteamreferrals.com)
@@ -66,3 +66,24 @@ jobs:
           [ -n "$CONFIRM" ] || { echo "::error::Type the site's domain in 'confirm'."; exit 1; }
           # The script backs up the database, then asks for the domain; a wrong one stops it with nothing changed.
           printf '%s\n' "$CONFIRM" | ssh "$HOST" /srv/t2t/bin/reset-for-launch.sh --go
+      - name: Disk report
+        if: inputs.task == 'disk-report' || inputs.task == 'disk-cleanup'
+        run: |
+          ssh "$HOST" 'df -h / ; echo; docker system df 2>/dev/null; echo; du -sh /srv/t2t/* 2>/dev/null | sort -h | tail -n 12; echo; docker image ls --format "{{.Repository}}:{{.Tag}} {{.Size}}" 2>/dev/null | head -n 30'
+      - name: Disk cleanup (old Team to Team images, dangling layers, build cache)
+        if: inputs.task == 'disk-cleanup'
+        run: |
+          ssh "$HOST" 'set -u
+            cd /srv/t2t
+            . ./.release 2>/dev/null || true
+            img="${T2T_IMAGE:-}"
+            keep=$({ [ -n "${T2T_TAG:-}" ] && echo "$T2T_TAG"; [ -n "${T2T_PREVIOUS:-}" ] && echo "$T2T_PREVIOUS"; } | sort -u)
+            if [ -n "$img" ]; then
+              for t in $({ docker image ls "$img" --format "{{.Tag}}"; docker image ls "$img-ssr" --format "{{.Tag}}"; } | sort -u); do
+                grep -qx "$t" <<<"$keep" || docker image rm "$img:$t" "$img-ssr:$t" >/dev/null 2>&1 || true
+              done
+            fi
+            docker image prune -f >/dev/null 2>&1 || true
+            docker builder prune -af >/dev/null 2>&1 || true
+            find /srv/t2t/logs -name "deploy-*.log" -mtime +30 -delete 2>/dev/null || true
+            echo "After cleanup:"; df -h /; docker system df'

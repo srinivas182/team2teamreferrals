@@ -86,6 +86,8 @@ final class HandleInertiaRequests extends Middleware
             // Real estate: the team has a brokerage on file or needs one, so the menu shows the Brokerage page.
             'brokerage' => fn () => $request->is('app', 'app/*') && ($t = $teamOf()) !== null
                 && (($b = \App\Domains\Network\Brokers\Brokers::snapshot($t))['status'] !== null || $b['required']),
+            // Waiting for the broker: everything stays open; a reminder shows (new referrals go to the backup meanwhile).
+            'brokerPending' => fn () => $request->is('app', 'app/*') && ($t = $teamOf()) !== null && \App\Domains\Network\Brokers\Brokers::gated($t),
             // Unread referral messages from the other team, for the Inbox and Sent badges.
             'referralUnread' => fn () => ($u = $request->user()) instanceof \App\Domains\Identity\Models\User && ($t = $teamOf()) !== null
                 ? [...\App\Domains\Referrals\Conversations::unread($t), 'waiting' => \App\Domains\Referrals\InboxSources::waiting($t, $u)] : ['inbox' => 0, 'sent' => 0, 'waiting' => 0],
