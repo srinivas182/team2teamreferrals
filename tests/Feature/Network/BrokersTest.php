@@ -74,9 +74,9 @@ it('asks for the brokerage when applying, emails the broker once the seat is app
     expect($row->status)->toBe('pending')->and($row->expires_at)->toStartWith('2027-03-08');
     Mail::assertQueued(BrokerApprovalMail::class, fn ($m) => $m->hasTo('chris@redrock.example') && $m->row['brokerage_name'] === 'Red Rock Realty');
     Notification::assertSentTo($this->owner, InAppNotification::class, fn ($n) => $n->title === 'We’ve asked your broker to approve your team');
-    // The team only sees its Brokerage page, which shows the request.
-    $this->actingAs($this->owner)->get('/app')->assertRedirect('/app/brokerage');
-    $this->get('/app/team')->assertRedirect('/app/brokerage');
+    // Nothing is locked while it waits: every page opens, with a reminder; the Brokerage page shows the request.
+    $this->actingAs($this->owner)->get('/app')->assertOk()->assertInertia(fn ($p) => $p->where('brokerPending', true));
+    $this->get('/app/team')->assertOk();
     $this->get('/app/brokerage')->assertOk()->assertInertia(fn ($p) => $p->component('app/Brokerage')->where('gated', true)->where('brokerage.status', 'pending')->where('brokerage.brokerName', 'Chris Dunn'));
     // Its city's referrals don't go to it yet.
     expect(app(Referrals::class)->route($this->g, $this->cities[0])['team'])->toBeNull();
@@ -159,7 +159,7 @@ it('handles a brokerage change: the old broker is told, the new one approves, an
     Mail::assertQueued(BrokerMovedMail::class, fn ($m) => $m->hasTo('chris@redrock.example') && $m->newBrokerage === 'Summit Realty');
     Mail::assertQueued(BrokerApprovalMail::class, fn ($m) => $m->hasTo('ana@summit.example'));
     expect(Brokers::gated($this->team))->toBeTrue();
-    $this->get('/app')->assertRedirect('/app/brokerage');
+    $this->get('/app')->assertOk()->assertInertia(fn ($p) => $p->where('brokerPending', true));
     $this->travelTo('2027-04-01 10:05:00');
     Artisan::call('t2t:brokers:tick');
     expect(Seat::query()->where('primary_team_id', $this->team->id)->exists())->toBeTrue(); // never released for a change
