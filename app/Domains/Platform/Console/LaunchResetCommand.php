@@ -40,11 +40,12 @@ final class LaunchResetCommand extends Command
     /** Rows of staff accounts are kept; everyone else's go. Column that names the user. */
     public const STAFF_ROWS = [
         'users' => 'id', 'model_has_roles' => 'model_id', 'model_has_permissions' => 'model_id', 'passkeys' => 'user_id',
-        'user_devices' => 'user_id', 'push_subscriptions' => 'user_id', 'notification_preferences' => 'user_id', 'group_owners' => 'user_id',
+        'user_devices' => 'user_id', 'push_subscriptions' => 'user_id', 'notification_preferences' => 'user_id', 'group_owners' => 'user_id', 'group_assistants' => 'user_id',
     ];
 
     /** Everything members, teams, the demo and activity created. */
     public const WIPE = [
+        'group_helper_invites',
         'activity_log', 'aeo_results', 'ai_credit_ledger', 'ai_feedback', 'ai_suggestions', 'ai_summaries', 'ai_usage', 'ai_usage_logs',
         'ally_conversations', 'ally_messages', 'analytics_cursors', 'analytics_daily', 'analytics_events', 'api_idempotency_keys',
         'api_request_logs', 'api_tokens', 'billing_credits', 'billing_customers', 'billing_notices', 'bot_messages', 'bot_sessions',

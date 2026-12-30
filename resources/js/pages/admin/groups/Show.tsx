@@ -1,4 +1,5 @@
 import { CitiesBoard, type CityBoard } from '@/components/owner/CitiesBoard';
+import { NetworkPeople, type Helpers } from '@/components/owner/NetworkPeople';
 import { CopyLink } from '@/components/share/CopyLink';
 import { Link, router, useForm } from '@inertiajs/react';
 import { CalendarClock, Check, Info, Trash2, UserPlus } from 'lucide-react';
@@ -60,6 +61,7 @@ type SeatRow = {
 };
 
 type Props = {
+    helpers?: Helpers | null;
     cities?: CityBoard | null;
     inviteNote?: string | null;
     group: {
@@ -136,6 +138,7 @@ export default function GroupShow({
     health,
     cities = null,
     inviteNote = null,
+    helpers = null,
     status,
     seo,
 }: Props) {
@@ -641,6 +644,7 @@ export default function GroupShow({
                     </div>
                 </Card>
             )}
+            {tab === 'owners' && helpers && <NetworkPeople slug={g.slug} helpers={helpers} />}
 
             {scheduled.length > 0 && (
                 <Card className="mt-6 max-w-4xl p-6">

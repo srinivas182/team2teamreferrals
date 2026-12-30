@@ -72,6 +72,7 @@ final class AdminGroupsController
             'affected' => GroupSettings::affected($group),
             'health' => GroupSettings::health($group),
             'cities' => \App\Domains\Network\Groups\OwnerCities::board($group),
+            'helpers' => app(\App\Domains\Network\Groups\Helpers\NetworkHelpers::class)->list($group),
             'inviteNote' => request()->session()->get('inviteNote'),
             'status' => session('status'),
             'seo' => SeoData::private($group->name)->toArray(),
@@ -194,6 +195,7 @@ final class AdminGroupsController
             throw ValidationException::withMessages(['email' => 'No account uses this email yet. Ask them to sign up first; inviting new owners by email arrives with onboarding.']);
         }
         $group->owners()->syncWithoutDetaching([$user->id => ['added_by' => $request->user()?->getKey()]]);
+        \App\Domains\Network\Groups\Helpers\NetworkHelpers::forgetRole($user);
         activity('admin')->causedBy($request->user())->performedOn($group)->event('group-owner-added')->withProperties(['owner' => $user->ulid])->log("Made {$user->name} an owner of {$group->name}");
 
         return back()->with('status', 'group-owner-added');
@@ -202,6 +204,7 @@ final class AdminGroupsController
     public function removeOwner(Request $request, Group $group, User $user): RedirectResponse
     {
         $group->owners()->detach($user->id);
+        \App\Domains\Network\Groups\Helpers\NetworkHelpers::forgetRole($user);
         activity('admin')->causedBy($request->user())->performedOn($group)->event('group-owner-removed')->withProperties(['owner' => $user->ulid])->log("Removed {$user->name} as owner of {$group->name}");
 
         return back()->with('status', 'group-owner-removed');

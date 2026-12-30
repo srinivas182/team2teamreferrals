@@ -38,6 +38,7 @@ type Props = {
     role: string;
     canEdit: boolean;
     canManage: boolean;
+    canInvite?: boolean;
     members: Member[];
     introVideo?: string | null;
     google?: { placeId: string | null; ready: boolean; url?: string; rating?: number | null; count?: number };
@@ -86,6 +87,7 @@ export default function Team({
     team,
     canEdit,
     canManage,
+    canInvite = false,
     members,
     teamTrained,
     invites,
@@ -285,18 +287,22 @@ export default function Team({
                             ))}
                         </ul>
                     </Card>
-                    {canManage && (
+                    {(canManage || canInvite) && (
                         <Card className="space-y-3 p-6">
                             <h2 className="font-semibold">Invite to your team</h2>
                             <Field label="Email" error={invite.errors.email}>
                                 <Input type="email" value={invite.data.email} onChange={(ev) => invite.setData('email', ev.target.value)} />
                             </Field>
-                            <Field label="Role" hint="Assistants can edit the profile and help with referrals; members work referrals.">
-                                <Select value={invite.data.role} onChange={(ev) => invite.setData('role', ev.target.value)}>
-                                    <option value="member">Member</option>
-                                    <option value="assistant">Assistant</option>
-                                </Select>
-                            </Field>
+                            {canManage ? (
+                                <Field label="Role" hint="Assistants can edit the profile, help with referrals and invite members; members work referrals.">
+                                    <Select value={invite.data.role} onChange={(ev) => invite.setData('role', ev.target.value)}>
+                                        <option value="member">Member</option>
+                                        <option value="assistant">Assistant</option>
+                                    </Select>
+                                </Field>
+                            ) : (
+                                <p className="text-sm text-muted">You can invite members. Only your team leader can add assistants.</p>
+                            )}
                             <Button
                                 variant="secondary"
                                 loading={invite.processing}

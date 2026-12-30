@@ -35,6 +35,8 @@ final class TeamController
             'role' => $role,
             'canEdit' => in_array($role, ['leader', 'assistant'], true),
             'canManage' => $role === 'leader',
+            // Assistants can invite members too; only the leader adds assistants or removes people.
+            'canInvite' => in_array($role, ['leader', 'assistant'], true),
             'introVideo' => $team->intro_video,
             'google' => ['placeId' => $team->google_place_id, 'ready' => app(\App\Domains\Network\Profiles\GoogleReviews::class)->ready()] + (\App\Domains\Network\Profiles\GoogleReviews::forProfile($team) ?? []),
             'members' => $team->members()->withPivot(['profile_title', 'profile_bio', 'profile_photo', 'on_profile'])->orderBy('first_name')->get()->map(fn (User $m) => ['id' => $m->ulid, 'name' => $m->name, 'email' => $m->email, 'role' => (string) $m->getRelationValue('pivot')->role,
@@ -42,7 +44,7 @@ final class TeamController
                 'photo' => $m->getRelationValue('pivot')->profile_photo ? Storage::disk('public')->url((string) $m->getRelationValue('pivot')->profile_photo) : null,
                 'trained' => collect(app(\App\Domains\Network\Training\Training::class)->industriesFor($user))->every(fn ($i) => app(\App\Domains\Network\Training\Training::class)->passed($m, $i))]),
             'teamTrained' => app(\App\Domains\Network\Training\Training::class)->teamTrained($team),
-            'invites' => $role === 'leader' ? DB::table('team_invites')->where(['team_id' => $team->id, 'status' => 'pending'])->where('expires_at', '>', now())->get(['id', 'email', 'role', 'expires_at'])
+            'invites' => in_array($role, ['leader', 'assistant'], true) ? DB::table('team_invites')->where(['team_id' => $team->id, 'status' => 'pending'])->where('expires_at', '>', now())->get(['id', 'email', 'role', 'expires_at'])
                 ->map(fn ($i) => ['id' => (int) $i->id, 'email' => (string) $i->email, 'role' => (string) $i->role, 'expires' => (string) $i->expires_at]) : [],
             'roles' => Team::ROLES,
             'quickReplies' => \App\Domains\Referrals\Conversations::quickReplies($team),
@@ -156,8 +158,10 @@ final class TeamController
 
     public function invite(Request $request): RedirectResponse
     {
-        [$team, $user] = $this->teamFor($request, ['leader']);
-        $data = $request->validate(['email' => ['required', 'email'], 'role' => ['required', Rule::in(['member', 'assistant'])]]);
+        [$team, $user] = $this->teamFor($request, ['leader', 'assistant']);
+        $leader = $team->leader_id === $user->id;
+        // An assistant invites members; only the leader can add another assistant.
+        $data = $request->validate(['email' => ['required', 'email'], 'role' => ['required', Rule::in($leader ? ['member', 'assistant'] : ['member'])]]);
         $email = strtolower((string) $data['email']);
         if ($team->members()->where('email', $email)->exists()) {
             throw ValidationException::withMessages(['email' => 'They’re already on your team.']);
@@ -184,7 +188,7 @@ final class TeamController
 
     public function revokeInvite(Request $request, int $invite): RedirectResponse
     {
-        [$team] = $this->teamFor($request, ['leader']);
+        [$team] = $this->teamFor($request, ['leader', 'assistant']);
         $n = DB::table('team_invites')->where(['id' => $invite, 'team_id' => $team->id])->update(['status' => 'revoked', 'updated_at' => now()]);
         abort_if($n === 0, 404); // not an invitation from your team
 

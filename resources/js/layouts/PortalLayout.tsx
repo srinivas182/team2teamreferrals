@@ -99,6 +99,10 @@ const paletteActions: { label: string; href: string; icon: typeof Plus; module?:
 
 export function PortalLayout({ title, actions, children, user = { name: 'Member', team: '' }, isGroupOwner = false }: Props) {
     const { url, props } = usePage<SharedProps>();
+    // "My group": owners and co-owners get the whole owner menu; network assistants the pages they work on.
+    const network = props.auth?.user?.network ?? null;
+    const runsNetwork = isGroupOwner || network === 'owner' || network === 'assistant';
+    const groupNav = useMemo(() => (isGroupOwner || network === 'owner' ? ownerNav : ownerNav.filter((n) => n.assistant)), [isGroupOwner, network]);
     const unread = props.notifications?.unread ?? 0;
     const latest = props.notifications?.latest ?? [];
     const [palette, setPalette] = useState(false);
@@ -150,10 +154,10 @@ export function PortalLayout({ title, actions, children, user = { name: 'Member'
 
             ...(modules?.events !== false ? [{ keys: 'g e', label: 'Go to Events', href: '/app/events' }] : []),
 
-            ...(isGroupOwner ? [{ keys: 'g o', label: 'Go to Owner dashboard', href: '/app/owner/dashboard' }] : []),
+            ...(isGroupOwner || network === 'owner' ? [{ keys: 'g o', label: 'Go to Owner dashboard', href: '/app/owner/dashboard' }] : []),
         ],
 
-        [modules, isGroupOwner],
+        [modules, isGroupOwner, network],
     );
 
     useShortcuts(
@@ -167,7 +171,7 @@ export function PortalLayout({ title, actions, children, user = { name: 'Member'
             ...paletteActions
                 .filter((a) => !a.module || modules?.[a.module] !== false)
                 .map((a) => ({ group: 'Actions', label: a.label, icon: a.icon, shortcut: a.shortcut, onSelect: () => router.visit(a.href) })),
-            ...[...portalNav, ...(isGroupOwner ? ownerNav : [])]
+            ...[...portalNav, ...(runsNetwork ? groupNav : [])]
                 .filter((n) => (!n.module || modules?.[n.module] !== false) && (!n.leaders || role === 'leader') && (!n.brokerage || brokerage))
                 .map((n) => ({
                     group: 'Go to',
@@ -176,7 +180,7 @@ export function PortalLayout({ title, actions, children, user = { name: 'Member'
                     onSelect: () => router.visit(n.href),
                 })),
         ],
-        [isGroupOwner, modules, role, brokerage],
+        [runsNetwork, groupNav, modules, role, brokerage],
     );
 
     return (
@@ -211,10 +215,10 @@ export function PortalLayout({ title, actions, children, user = { name: 'Member'
                         {moreNav.map((g) => (
                             <NavSection key={g.key} group={g} items={g.items.filter(shown)} url={url} />
                         ))}
-                        {isGroupOwner && (
+                        {runsNetwork && (
                             <>
                                 <div className="px-3 pt-5 pb-1 text-xs font-semibold text-subtle">My group</div>
-                                {ownerNav.map((n) => (
+                                {groupNav.map((n) => (
                                     <NavLink key={n.href} item={n} current={isCurrent(url, n.href)} />
                                 ))}
                             </>
@@ -369,7 +373,7 @@ export function PortalLayout({ title, actions, children, user = { name: 'Member'
                             {[
                                 { key: 'everyday', label: 'Everyday', items: primaryNav.filter((n) => !mobileTabs.some((t) => t.href === n.href)) },
                                 ...moreNav,
-                                ...(isGroupOwner ? [{ key: 'owner', label: 'My group', items: ownerNav }] : []),
+                                ...(runsNetwork ? [{ key: 'owner', label: 'My group', items: groupNav }] : []),
                             ].map((g) => {
                                 const items = g.items.filter(shown);
                                 return items.length === 0 ? null : (

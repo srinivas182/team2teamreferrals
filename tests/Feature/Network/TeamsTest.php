@@ -41,7 +41,7 @@ it('invites members by email, who join with the invited email only', function ()
     $this->post($path.'/accept')->assertSessionHasErrors('invite');
 });
 
-it('lets assistants edit the profile but only the leader invite or remove members', function () {
+it('lets assistants edit the profile and invite members, but only the leader add assistants or remove people', function () {
     $leader = User::factory()->create();
     $team = Team::forLeader($leader);
     $asst = User::factory()->create();
@@ -49,7 +49,11 @@ it('lets assistants edit the profile but only the leader invite or remove member
     DB::table('team_members')->insert([['team_id' => $team->id, 'user_id' => $asst->id, 'role' => 'assistant', 'created_at' => now(), 'updated_at' => now()], ['team_id' => $team->id, 'user_id' => $member->id, 'role' => 'member', 'created_at' => now(), 'updated_at' => now()]]);
 
     $this->actingAs($asst)->post('/app/team', ['name' => 'Renamed'])->assertSessionHas('status', 'team-saved');
-    $this->post('/app/team/invites', ['email' => 'a@example.com', 'role' => 'member'])->assertForbidden();
+    $this->post('/app/team/invites', ['email' => 'a@example.com', 'role' => 'member'])->assertSessionHas('status', 'team-invite-sent');
+    $this->post('/app/team/invites', ['email' => 'b@example.com', 'role' => 'assistant'])->assertSessionHasErrors('role');
+    $this->get('/app/team')->assertInertia(fn ($p) => $p->where('canInvite', true)->where('canManage', false)->has('invites', 1));
+    $this->delete("/app/team/members/{$member->ulid}")->assertForbidden();
+    $this->actingAs($member)->post('/app/team/invites', ['email' => 'c@example.com', 'role' => 'member'])->assertForbidden();
     $this->actingAs($member)->post('/app/team', ['name' => 'Nope'])->assertForbidden();
     $this->get('/app/team')->assertInertia(fn ($p) => $p->where('canEdit', false)->where('invites', []));
 

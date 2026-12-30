@@ -39,7 +39,16 @@ import {
  * `leaders`: shown to team leaders only (billing, company, integrations, the API); members still reach their own pages.
  * `brokerage`: shown only to teams in networks where a broker approves the team (real estate).
  */
-export type NavItem = { label: string; href: string; icon: typeof Home; badge?: number; module?: string; leaders?: boolean; brokerage?: boolean };
+export type NavItem = {
+    label: string;
+    href: string;
+    icon: typeof Home;
+    badge?: number;
+    module?: string;
+    leaders?: boolean;
+    brokerage?: boolean;
+    assistant?: boolean;
+};
 export type NavGroup = { key: string; label: string; items: NavItem[] };
 
 /**
@@ -115,9 +124,9 @@ export const portalNav: NavItem[] = [...primaryNav, ...moreNav.flatMap((g) => g.
 /** Owner pages go through /app/owner/…, which opens the owner's network (or asks which, if they own several). */
 export const ownerNav: NavItem[] = [
     { label: 'Owner dashboard', href: '/app/owner/dashboard', icon: Gauge },
-    { label: 'Group overview', href: '/app/owner', icon: Gauge },
-    { label: 'Invite pros and seat map', href: '/app/owner/seat-map', icon: Map },
-    { label: 'Applications', href: '/app/owner/applications', icon: UserPlus },
+    { label: 'Group overview', href: '/app/owner', icon: Gauge, assistant: true },
+    { label: 'Invite pros and seat map', href: '/app/owner/seat-map', icon: Map, assistant: true },
+    { label: 'Applications', href: '/app/owner/applications', icon: UserPlus, assistant: true },
     { label: 'Members and enforcement', href: '/app/owner/challenges', icon: ShieldAlert },
     { label: 'Team performance', href: '/app/owner/team-report', icon: Gauge },
     { label: 'Social posts', href: '/app/owner/social', icon: Megaphone },

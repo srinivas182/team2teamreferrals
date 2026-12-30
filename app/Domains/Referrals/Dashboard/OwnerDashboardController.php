@@ -103,7 +103,12 @@ final class OwnerDashboardController
         $map = ['dashboard' => '/dashboard', 'seat-map' => '/seat-map', 'applications' => '/applications', 'challenges' => '/challenges', 'reports' => '/reports', 'team-report' => '/team-report', 'social' => '/social', 'prospects' => '/prospects', '' => ''];
         $page = (string) $page;
         abort_unless(array_key_exists($page, $map), 404);
-        $groups = $this->owned($this->user($request));
+        $user = $this->user($request);
+        $groups = $this->owned($user);
+        if ($groups->isEmpty() && in_array($page, ['', 'seat-map', 'applications'], true)) {
+            // Network assistants reach the pages they work on: the overview (city board), the seat map and applications.
+            $groups = Group::query()->with('industry')->whereIn('id', DB::table('group_assistants')->where('user_id', $user->id)->pluck('group_id'))->orderBy('name')->get();
+        }
         abort_if($groups->isEmpty(), 403);
         if ($groups->count() === 1 || $request->query('group')) {
             $g = $groups->firstWhere('slug', (string) $request->query('group')) ?? $groups->first();

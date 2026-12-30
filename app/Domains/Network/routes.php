@@ -85,6 +85,15 @@ Route::middleware(['web', 'noindex:always', 'auth', EnsureAccountIsActive::class
 Route::middleware(['web', 'noindex:always', 'auth', EnsureAccountIsActive::class, 'verified'])
     ->get('app/group/{group}', App\Domains\Network\Groups\Http\OwnerGroupController::class)->name('app.group');
 
+// The people who run a network: co-owners and network assistants, invited by email.
+Route::middleware(['web', 'noindex:always', 'auth', EnsureAccountIsActive::class, 'verified'])->group(function (): void {
+    Route::post('app/group/{group}/helpers', [App\Domains\Network\Groups\Helpers\NetworkHelpersController::class, 'invite'])->middleware('throttle:30,60')->name('group.helpers.invite');
+    Route::delete('app/group/{group}/helpers/{user}', [App\Domains\Network\Groups\Helpers\NetworkHelpersController::class, 'remove'])->where('user', '[0-9A-Za-z]{26}')->name('group.helpers.remove');
+    Route::delete('app/group/{group}/helper-invites/{invite}', [App\Domains\Network\Groups\Helpers\NetworkHelpersController::class, 'revoke'])->whereNumber('invite')->name('group.helpers.revoke');
+    Route::post('network-invites/{token}/accept', [App\Domains\Network\Groups\Helpers\NetworkHelpersController::class, 'accept'])->where('token', '[A-Za-z0-9]{48}')->name('group.helpers.accept');
+});
+Route::middleware(['web', 'noindex:always'])->get('network-invites/{token}', [App\Domains\Network\Groups\Helpers\NetworkHelpersController::class, 'show'])->where('token', '[A-Za-z0-9]{48}')->name('group.helpers.show');
+
 // Seats: members apply and answer offers; owners and staff decide applications.
 Route::middleware(['web', 'noindex:always', 'auth', EnsureAccountIsActive::class, 'verified'])->group(function (): void {
     Route::post('invites/{token}/accept', [App\Domains\Network\Seats\Http\SeatController::class, 'acceptInvitation'])->name('seats.invite.accept');

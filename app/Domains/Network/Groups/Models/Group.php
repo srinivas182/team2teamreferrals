@@ -66,6 +66,24 @@ final class Group extends Model
         return $user !== null && $this->owners()->whereKey($user->getKey())->exists();
     }
 
+    /** @return \Illuminate\Database\Eloquent\Relations\BelongsToMany<\App\Domains\Identity\Models\User, $this> */
+    public function assistants(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    {
+        return $this->belongsToMany(\App\Domains\Identity\Models\User::class, 'group_assistants')->withTimestamps();
+    }
+
+    /** A network assistant: the city board, invitations and applications, without the owner's other powers. */
+    public function isAssistedBy(?\App\Domains\Identity\Models\User $user): bool
+    {
+        return $user !== null && $this->assistants()->whereKey($user->getKey())->exists();
+    }
+
+    /** Owners, co-owners and assistants: everyone who helps run the network day to day. */
+    public function isRunBy(?\App\Domains\Identity\Models\User $user): bool
+    {
+        return $this->isOwnedBy($user) || $this->isAssistedBy($user);
+    }
+
     /** A rule with its default, so groups created before a rule existed still behave correctly. */
     public function rule(string $key): int|string|bool|null
     {
