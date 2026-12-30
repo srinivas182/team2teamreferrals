@@ -90,5 +90,24 @@ jobs:
       - name: Recent app errors (read-only)
         if: inputs.task == 'app-errors'
         run: |
-          ssh "$HOST" 'w=$(docker ps --filter label=com.docker.compose.project=t2t --format "{{.Names}}" | grep web | head -n1)
-            docker logs --since 6h "$w" 2>&1 | grep -v "GET /up\|\"GET \|  200  \|  302  " | grep -B12 -A3 "unknown error" | tail -n 70 | cut -c1-1500'
+          ssh "$HOST" 'bash -s' <<'EOS'
+          w=$(docker ps --filter label=com.docker.compose.project=t2t --format "{{.Names}}" | grep web | head -n1)
+          echo "== containers"; docker ps -a --filter label=com.docker.compose.project=t2t --format "{{.Names}}  {{.Status}}"
+          cat > /tmp/t2t-probe.php <<'PHP'
+          <?php
+          require 'vendor/autoload.php';
+          $app = require 'bootstrap/app.php';
+          $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+          $checks = [
+              'cache' => fn () => cache()->put('probe', 1, 5),
+              'db' => fn () => Illuminate\Support\Facades\DB::select('select 1'),
+              'search (meilisearch)' => fn () => app(Laravel\Scout\EngineManager::class)->engine()->search(new App\Domains\Identity\Models\User(), ''),
+              'broadcast (mercure)' => fn () => Illuminate\Support\Facades\Broadcast::connection()->broadcast(['private-probe'], 'probe', ['ok' => 1]),
+          ];
+          foreach ($checks as $k => $f) {
+              try { $f(); echo "$k: ok\n"; } catch (Throwable $e) { echo "$k: FAIL ", get_class($e), ' ', substr($e->getMessage(), 0, 400), "\n"; }
+          }
+          PHP
+          docker cp /tmp/t2t-probe.php "$w":/tmp/t2t-probe.php && docker exec "$w" php /tmp/t2t-probe.php 2>&1 | tail -n 12
+          docker exec "$w" rm -f /tmp/t2t-probe.php; rm -f /tmp/t2t-probe.php
+          EOS
