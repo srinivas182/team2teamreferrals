@@ -4,6 +4,9 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 
 ## [Unreleased]
 
+### Cities board counts follow the filters
+1. The Open / Invited / Applied / Claimed / All counts on the Cities board now count only the cities in the chosen state (and search), so a tab never shows a number the list then hides. An empty list says which filter is on and offers "Clear filters".
+
 ### Deploys make room before pulling
 1. A deploy failed because the server's disk was full while pulling the new image (it rolled back by itself). Every deploy now clears room automatically before pulling: older Team to Team images (keeping the live release and the one before it), dangling layers, Docker build cache older than three days, and all build cache when under 5 GB is free. It logs the free space. Running containers, backups and other apps' images are never touched.
 3. **No lockout while waiting for the broker:** a team whose broker hasn't approved yet can use everything (team page, invitations, sending referrals). A reminder shows at the top with a link to Brokerage. Until the broker approves, new referrals for the team's city still go to its backup.
