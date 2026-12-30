@@ -103,6 +103,12 @@ jobs:
               'db' => fn () => Illuminate\Support\Facades\DB::select('select 1'),
               'search (meilisearch)' => fn () => app(Laravel\Scout\EngineManager::class)->engine()->search(new App\Domains\Identity\Models\User(), ''),
               'broadcast (mercure)' => fn () => Illuminate\Support\Facades\Broadcast::connection()->broadcast(['private-probe'], 'probe', ['ok' => 1]),
+              'broadcast, public audience' => function () {
+                  config(['broadcasting.connections.mercure.claims.aud' => rtrim((string) config('app.url'), '/').'/.well-known/mercure']);
+                  $m = app(Illuminate\Broadcasting\BroadcastManager::class);
+                  $m->purge('mercure');
+                  $m->connection('mercure')->broadcast(['private-probe'], 'probe', ['ok' => 1]);
+              },
           ];
           foreach ($checks as $k => $f) {
               try { $f(); echo "$k: ok\n"; } catch (Throwable $e) { echo "$k: FAIL ", get_class($e), ' ', substr($e->getMessage(), 0, 400), "\n"; }
