@@ -294,7 +294,10 @@ export default function Team({
                                 <Input type="email" value={invite.data.email} onChange={(ev) => invite.setData('email', ev.target.value)} />
                             </Field>
                             {canManage ? (
-                                <Field label="Role" hint="Assistants can edit the profile, help with referrals and invite members; members work referrals.">
+                                <Field
+                                    label="Role"
+                                    hint="Assistants can edit the profile, help with referrals and invite members; members work referrals."
+                                >
                                     <Select value={invite.data.role} onChange={(ev) => invite.setData('role', ev.target.value)}>
                                         <option value="member">Member</option>
                                         <option value="assistant">Assistant</option>
