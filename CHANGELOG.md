@@ -4,6 +4,14 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 
 ## [Unreleased]
 
+### People who run a network, and team assistants inviting members
+1. **Co-owners and network assistants:** on the Group overview, an owner (or HQ, on the admin Owners tab) invites someone by first name, last name, email and role. They get a branded email, sign up or sign in with that email, and accept.
+   - **Co-owner:** everything the owner can do.
+   - **Network assistant:** the Cities board, invitations to open cities (sent in their own name) and deciding applications; no pricing, rules, referrals, settings or people.
+   - Owners and HQ can cancel invitations and remove people; a network always keeps at least one owner.
+2. **Team assistants invite members:** a team's assistant can now invite members (and cancel those invitations). Only the leader adds assistants or removes people.
+3. Fixed: the "My group" menu now shows for network owners everywhere in the app, and for assistants with the pages they work on.
+
 ### HQ chooses the sender name
 1. On the admin Cities tab, "Send invitations from" sets the name the invitation email uses ("… invited you", and the signature). Left empty, it's "Team to Team Referrals". A network owner's invitations always use the owner's own name.
 
