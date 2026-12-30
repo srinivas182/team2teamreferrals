@@ -105,6 +105,18 @@ rollback() {
 }
 trap 'rollback "command failed on line $LINENO"' ERR
 
+# Make room before pulling: keep the live release and the one before it (for a fast rollback); remove older app
+# images and dangling layers. Without this a full disk stops the pull, and the cleanup after a deploy never runs.
+STAGE=space
+keep_now=$({ [ -n "$PREV" ] && echo "$PREV"; [ -f releases.log ] && tail -n 2 releases.log | awk '{print $2}'; } | sort -u || true)
+old_tags=$({ docker image ls "$IMAGE" --format '{{.Tag}}'; docker image ls "$IMAGE-ssr" --format '{{.Tag}}'; } 2>/dev/null | sort -u || true)
+for t in $old_tags; do
+	grep -qx "$t" <<<"$keep_now" || docker image rm "$IMAGE:$t" "$IMAGE-ssr:$t" >/dev/null 2>&1 || true
+done
+docker image prune -f >/dev/null 2>&1 || true
+docker builder prune -f >/dev/null 2>&1 || true
+say "Free disk before pulling: $(df -h --output=avail / 2>/dev/null | tail -n 1 | tr -d ' ' || echo unknown)."
+
 STAGE=pull
 say "Pulling images."
 dc "$TAG" pull --quiet web ssr

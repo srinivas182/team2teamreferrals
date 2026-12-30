@@ -4,6 +4,10 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 
 ## [Unreleased]
 
+### Deploys make room before pulling
+1. A deploy failed because the server's disk was full while pulling the new image (it rolled back by itself). Deploys now remove older app images, dangling layers and build cache before pulling, keeping the live release and the one before it, and log the free space.
+2. New server tasks: **disk-report** (free space, Docker usage, biggest folders) and **disk-cleanup** (old app images, stopped containers, build cache, deploy logs older than 30 days). Backups are never touched.
+
 ### People who run a network, and team assistants inviting members
 1. **Co-owners and network assistants:** on the Group overview, an owner (or HQ, on the admin Owners tab) invites someone by first name, last name, email and role. They get a branded email, sign up or sign in with that email, and accept.
    - **Co-owner:** everything the owner can do.
