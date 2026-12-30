@@ -92,7 +92,7 @@ export default function OwnerDashboard({ group, groups, period, presets, cards, 
                             Anyone with this link signs up (or signs in) and goes straight to claiming their city in {group.name}.
                         </p>
                         <a
-                            href={`/app/group/${group.slug}/seat-map`}
+                            href={`/app/group/${group.slug}/invite`}
                             className="inline-block text-sm font-medium text-primary"
                             data-testid="invite-by-email"
                         >

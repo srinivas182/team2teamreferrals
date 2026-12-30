@@ -6,7 +6,7 @@ namespace App\Domains\Referrals\Events;
 
 use App\Domains\Referrals\Referral;
 use Illuminate\Broadcasting\PrivateChannel;
-use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
+use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
 use Illuminate\Foundation\Events\Dispatchable;
 
 /**
@@ -14,7 +14,7 @@ use Illuminate\Foundation\Events\Dispatchable;
  * time. Deliberately carries no client details or message text: the page reloads its data through the normal,
  * permission-checked request, so masking and privacy rules always apply.
  */
-final class ReferralChanged implements ShouldBroadcastNow
+final class ReferralChanged implements ShouldBroadcast
 {
     use Dispatchable;
 

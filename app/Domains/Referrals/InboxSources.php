@@ -54,8 +54,9 @@ final class InboxSources
     public static function waiting(Team $team, User $user): int
     {
         return (int) Cache::remember("inbox-waiting:{$team->id}:{$user->id}", 60, fn () => (int) DB::selectOne(
-            "select (select count(*) from profile_leads where team_id = ? and status = 'new') + (select count(*) from referral_drafts where user_id = ? and status = 'pending') as n",
-            [$team->id, $user->id],
+            "select (select count(*) from profile_leads where team_id = ? and status = 'new') + (select count(*) from referral_drafts where user_id = ? and status = 'pending')
+                + (select count(*) from referrals where receiver_team_id = ? and status = 'sent') as n",
+            [$team->id, $user->id, $team->id],
         )?->n);
     }
 

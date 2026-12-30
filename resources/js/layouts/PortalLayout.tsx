@@ -52,9 +52,10 @@ function NavLink({ item, current }: { item: NavItem; current: boolean }) {
 const openGroups = new Set<string>();
 
 /** A "More" group in the sidebar: a button that opens or closes its links. Opens itself when you're on one of its pages. */
-function NavSection({ group, items, url }: { group: NavGroup; items: NavItem[]; url: string }) {
+function NavSection({ group, items, url, highlight = false }: { group: NavGroup; items: NavItem[]; url: string; highlight?: boolean }) {
     const here = items.some((n) => isCurrent(url, n.href));
-    const [open, setOpen] = useState(() => here || openGroups.has(group.key));
+    // The highlighted section (My group) starts open; the user can still fold it away.
+    const [open, setOpen] = useState(() => here || openGroups.has(group.key) || (highlight && !openGroups.has(`${group.key}:closed`)));
     if (items.length === 0) return null;
     const id = `nav-group-${group.key}`;
     return (
@@ -67,15 +68,23 @@ function NavSection({ group, items, url }: { group: NavGroup; items: NavItem[]; 
                 onClick={() => {
                     const next = !open;
                     setOpen(next);
-                    if (next) openGroups.add(group.key);
-                    else openGroups.delete(group.key);
+                    if (next) {
+                        openGroups.add(group.key);
+                        openGroups.delete(`${group.key}:closed`);
+                    } else {
+                        openGroups.delete(group.key);
+                        openGroups.add(`${group.key}:closed`);
+                    }
                 }}
-                className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm font-semibold text-muted hover:bg-bg hover:text-ink"
+                className={cn(
+                    'flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm hover:bg-bg hover:text-ink',
+                    highlight ? 'font-bold text-ink' : 'font-semibold text-muted',
+                )}
             >
                 <span className="flex-1">{group.label}</span>
                 <ChevronDown className={cn('size-4 transition-transform', open && 'rotate-180')} aria-hidden />
             </button>
-            <div id={id} hidden={!open} className="space-y-0.5 pb-1 pl-2">
+            <div id={id} hidden={!open} className={cn('space-y-0.5 pb-1 pl-2', highlight && 'ml-3 border-l-2 border-primary/40 pl-1')}>
                 {items.map((n) => (
                     <NavLink key={n.href} item={n} current={isCurrent(url, n.href)} />
                 ))}
@@ -211,18 +220,15 @@ export function PortalLayout({ title, actions, children, user = { name: 'Member'
                         {primaryNav.filter(shown).map((n) => (
                             <NavLink key={n.href} item={withBadge(n)} current={isCurrent(url, n.href)} />
                         ))}
+                        {runsNetwork && (
+                            <div className="mt-4 rounded-lg bg-primary/5 py-1 dark:bg-primary/10" data-testid="my-group-nav">
+                                <NavSection group={{ key: 'my-group', label: 'My group', items: groupNav }} items={groupNav} url={url} highlight />
+                            </div>
+                        )}
                         <div className="px-3 pt-5 pb-1 text-xs font-semibold text-subtle">More</div>
                         {moreNav.map((g) => (
                             <NavSection key={g.key} group={g} items={g.items.filter(shown)} url={url} />
                         ))}
-                        {runsNetwork && (
-                            <>
-                                <div className="px-3 pt-5 pb-1 text-xs font-semibold text-subtle">My group</div>
-                                {groupNav.map((n) => (
-                                    <NavLink key={n.href} item={n} current={isCurrent(url, n.href)} />
-                                ))}
-                            </>
-                        )}
                     </nav>
                     <div className="border-t border-line p-3">
                         <AccountMenu name={user.name} detail={user.team || undefined} />

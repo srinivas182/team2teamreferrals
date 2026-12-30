@@ -4,6 +4,16 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 
 ## [Unreleased]
 
+### Fixes from testing, and a better group-owner menu
+1. **Fixed: sending a message, accepting the referral agreement and moving a pipeline stage failed ("something went wrong").** Live updates were sent during the request and the realtime hub refused them (its tokens named the internal address, not the public one). The tokens now name the public hub address, and live updates go out from the queue, so they can never block what a user is doing.
+2. **Fixed: marking a referral Won** didn't send the earnings you typed, so it kept asking for them.
+3. **Inbox badge** now counts new referrals waiting for you to accept.
+4. **Referral agreement** opens as a clean, full-width document instead of a box inside a box.
+5. **Pipeline** columns wrap onto rows; no sideways scrolling.
+6. **Error page:** "Back to home" goes to your portal home when you're signed in, not the public page.
+7. **My group** (network owners and assistants) is a highlighted, collapsible section near the top of the menu. **Invite pros to cities** comes first: every city of the network, open ones first, filter by state, invite from the row, just like HQ. The seat map keeps the map and CSV upload.
+8. Server task **app-errors** (read-only): checks the cache, database and realtime hub, for diagnosing problems.
+
 ### Cities board counts follow the filters
 1. The Open / Invited / Applied / Claimed / All counts on the Cities board now count only the cities in the chosen state (and search), so a tab never shows a number the list then hides. An empty list says which filter is on and offers "Clear filters".
 

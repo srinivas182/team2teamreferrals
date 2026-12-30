@@ -123,14 +123,15 @@ export const portalNav: NavItem[] = [...primaryNav, ...moreNav.flatMap((g) => g.
 
 /** Owner pages go through /app/owner/…, which opens the owner's network (or asks which, if they own several). */
 export const ownerNav: NavItem[] = [
-    { label: 'Owner dashboard', href: '/app/owner/dashboard', icon: Gauge },
-    { label: 'Group overview', href: '/app/owner', icon: Gauge, assistant: true },
-    { label: 'Invite pros and seat map', href: '/app/owner/seat-map', icon: Map, assistant: true },
+    { label: 'Invite pros to cities', href: '/app/owner/invite', icon: Send, assistant: true },
     { label: 'Applications', href: '/app/owner/applications', icon: UserPlus, assistant: true },
+    { label: 'Group overview', href: '/app/owner', icon: Gauge, assistant: true },
+    { label: 'Owner dashboard', href: '/app/owner/dashboard', icon: Gauge },
+    { label: 'Seat map and CSV invites', href: '/app/owner/seat-map', icon: Map, assistant: true },
     { label: 'Members and enforcement', href: '/app/owner/challenges', icon: ShieldAlert },
     { label: 'Team performance', href: '/app/owner/team-report', icon: Gauge },
-    { label: 'Social posts', href: '/app/owner/social', icon: Megaphone },
     { label: 'Reports', href: '/app/owner/reports', icon: Gauge },
+    { label: 'Social posts', href: '/app/owner/social', icon: Megaphone },
     { label: 'Prospects', href: '/app/owner/prospects', icon: UserPlus },
 ];
 

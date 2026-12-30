@@ -83,6 +83,9 @@ return [
             'secret' => env('MERCURE_JWT_SECRET'),
             'encryption_key' => env('MERCURE_ENCRYPTION_KEY'),
             'claims' => [
+                // The hub (config/octane.php) identifies itself by the public URL, so tokens name that audience, even
+                // when the app publishes to it at the internal address (MERCURE_URL); otherwise the hub answers 401.
+                'aud' => rtrim((string) env('APP_URL', 'http://localhost'), '/').'/.well-known/mercure',
                 'iss' => env('MERCURE_JWT_ISSUER'),
                 'client_id' => env('APP_NAME'),
             ],
