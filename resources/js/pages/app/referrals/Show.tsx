@@ -271,7 +271,7 @@ export default function ReferralShow({
                         </a>
                     )}
                     {closing && <ClosingPanel id={r.id} c={closing} />}
-                    {fee && !waiting && <FeeNegotiation id={r.id} fee={fee} other={other} />}
+                    {fee && !waiting && !(isReceiver && status === 'referral-accepted') && <FeeNegotiation id={r.id} fee={fee} other={other} />}
                     {ag && (
                         <Card className="space-y-3 p-6">
                             <div className="flex items-center gap-2">
