@@ -8,6 +8,7 @@ import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { AcceptedCard, ConfirmAccept, FeeNegotiation, type Fee } from '@/components/referrals/FeeNegotiation';
 import { Dialog, DialogClose, DialogContent, DialogTrigger } from '@/components/ui/dialog';
 import { Field, Input, Select, Textarea } from '@/components/ui/field';
 import { PortalLayout } from '@/layouts/PortalLayout';
@@ -60,7 +61,7 @@ type Props = {
         canCheckIn: boolean;
         touchpoints: { kind: string; source: string; note: string | null; at: string }[];
     };
-    fee: { terms: string; custom: boolean; proposal: { text: string; mine: boolean } | null; canChange: boolean } | null;
+    fee: Fee | null;
     muted: boolean;
     quickReplies: string[];
     messages: {
@@ -164,6 +165,14 @@ export default function ReferralShow({
     const [declining, setDeclining] = useState(false);
     const [reason, setReason] = useState('');
     const waiting = r.status === 'sent';
+    const [confirming, setConfirming] = useState(false);
+    const other = isReceiver ? r.sender : (r.receiver ?? 'the receiving team');
+    const focusMessage = () => {
+        const el = document.querySelector<HTMLTextAreaElement>('[aria-label="Message"]');
+        el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el?.focus();
+    };
+    const summary = [r.territory, ...r.answers.slice(0, 3).map((a) => String(a.value ?? ''))].filter(Boolean).join(' · ');
     return (
         <PortalLayout title={`${r.client} · ${r.territory}`} user={{ name: auth.user?.name ?? '', team: '' }}>
             <SeoHead seo={seo} />
@@ -174,6 +183,18 @@ export default function ReferralShow({
             )}
             <div className="grid max-w-5xl gap-6 lg:grid-cols-[1.4fr_1fr]">
                 <div className="space-y-6">
+                    {isReceiver && status === 'referral-accepted' && (
+                        <AcceptedCard
+                            client={r.client}
+                            summary={summary}
+                            fee={fee}
+                            sender={r.sender}
+                            pdf={ag?.pdf ?? null}
+                            brokers={ag?.flow === 'broker'}
+                            onMessage={focusMessage}
+                        />
+                    )}
+                    {fee && waiting && <FeeNegotiation id={r.id} fee={fee} other={other} />}
                     <Card className="p-6">
                         <div className="flex flex-wrap items-center gap-2">
                             <Badge tone={tone(r.status)}>{r.status}</Badge>
@@ -250,7 +271,7 @@ export default function ReferralShow({
                         </a>
                     )}
                     {closing && <ClosingPanel id={r.id} c={closing} />}
-                    {fee && <FeePanel id={r.id} fee={fee} />}
+                    {fee && !waiting && <FeeNegotiation id={r.id} fee={fee} other={other} />}
                     {ag && (
                         <Card className="space-y-3 p-6">
                             <div className="flex items-center gap-2">
@@ -284,7 +305,10 @@ export default function ReferralShow({
                                         ))}
                                     </ul>
                                     <Dialog>
-                                        <DialogTrigger className="text-left text-sm font-medium text-primary hover:underline">
+                                        <DialogTrigger
+                                            className="text-left text-sm font-medium text-primary hover:underline"
+                                            data-testid="read-agreement"
+                                        >
                                             Read the full agreement (version {ag.version})
                                         </DialogTrigger>
                                         <DialogContent title="Referral agreement" description={`Version ${ag.version}`} className="sm:max-w-3xl">
@@ -414,13 +438,18 @@ export default function ReferralShow({
                                 </div>
                             ) : (
                                 <div className="flex flex-wrap gap-2">
-                                    {ag?.flow === 'broker' ? (
-                                        <SignAndAccept id={r.id} ag={ag} />
+                                    {ag?.flow === 'broker' && ag.status === 'agents' && !ag.sender.at ? (
+                                        <p className="text-sm text-muted">
+                                            The sending team is confirming the referral agreement for your team. You can accept once they have.
+                                        </p>
                                     ) : (
-                                        <Button onClick={() => router.post(`/app/referrals/${r.id}/accept`, {}, { preserveScroll: true })}>
-                                            Accept
+                                        <Button onClick={() => setConfirming(true)} data-testid="accept-at">
+                                            Accept{fee?.label ? ` at ${fee.label}` : ''}
                                         </Button>
                                     )}
+                                    <Button variant="secondary" onClick={focusMessage}>
+                                        Message {r.sender}
+                                    </Button>
                                     {canDecline && (
                                         <Button variant="ghost" onClick={() => setDeclining(true)}>
                                             Decline
@@ -586,67 +615,25 @@ export default function ReferralShow({
                     </Card>
                 </div>
             </div>
-        </PortalLayout>
-    );
-}
-
-function FeePanel({
-    id,
-    fee,
-}: {
-    id: string;
-    fee: { terms: string; custom: boolean; proposal: { text: string; mine: boolean } | null; canChange: boolean };
-}) {
-    const [type, setType] = useState('percent');
-    const [value, setValue] = useState('');
-    return (
-        <Card className="space-y-3 p-6">
-            <h2 className="font-semibold">Referral fee</h2>
-            <p className="text-sm">
-                {fee.terms}
-                {fee.custom ? ' (agreed for this referral)' : ' (the network’s default)'}. Paid directly between the teams after the close is
-                confirmed.
-            </p>
-            {fee.proposal &&
-                (fee.proposal.mine ? (
-                    <p className="text-sm text-muted">You proposed {fee.proposal.text}; waiting for the other team.</p>
-                ) : (
-                    <div className="flex items-center gap-2 text-sm">
-                        The other team proposed {fee.proposal.text}.
-                        {fee.canChange && (
-                            <Button size="sm" onClick={() => router.post(`/app/referrals/${id}/fee/accept`, {}, { preserveScroll: true })}>
-                                Accept
-                            </Button>
-                        )}
-                    </div>
-                ))}
-            {fee.canChange && (
-                <div className="flex flex-wrap items-center gap-2 text-sm">
-                    Propose a different fee:
-                    <Select aria-label="Fee type" className="h-9 w-40" value={type} onChange={(e) => setType(e.target.value)}>
-                        <option value="percent">% of the receiving team’s earnings</option>
-                        <option value="flat">Flat amount ($)</option>
-                    </Select>
-                    <Input
-                        aria-label="Fee value"
-                        type="number"
-                        min="0"
-                        className="h-9 w-28"
-                        value={value}
-                        onChange={(e) => setValue(e.target.value)}
-                    />
-                    <Button
-                        size="sm"
-                        variant="secondary"
-                        disabled={!value}
-                        onClick={() => router.post(`/app/referrals/${id}/fee`, { type, value }, { preserveScroll: true })}
-                    >
-                        Propose
-                    </Button>
-                </div>
+            {isReceiver && waiting && (
+                <ConfirmAccept
+                    id={r.id}
+                    fee={fee}
+                    client={r.client}
+                    parties={`From ${r.sender} to ${r.receiver ?? 'your team'}`}
+                    signs={ag?.flow === 'broker'}
+                    signerName={ag?.signerName ?? auth.user?.name ?? ''}
+                    agreementVersion={ag?.version ?? null}
+                    onReadAgreement={() => {
+                        // Close this, then open the full agreement from its card.
+                        setConfirming(false);
+                        window.setTimeout(() => document.querySelector<HTMLButtonElement>('[data-testid="read-agreement"]')?.click(), 150);
+                    }}
+                    open={confirming}
+                    onOpenChange={setConfirming}
+                />
             )}
-            {!fee.canChange && <p className="text-xs text-muted">The agreement has been signed, so the fee is fixed.</p>}
-        </Card>
+        </PortalLayout>
     );
 }
 
@@ -1043,58 +1030,6 @@ function NotRealBanner({
                     </Button>
                 </div>
             )}
-        </div>
-    );
-}
-
-/** Real estate: read the agreement and its form, then type your name to sign and accept in one step. */
-function SignAndAccept({ id, ag }: { id: string; ag: NonNullable<Props['agreement']> }) {
-    const [name, setName] = useState(ag.signerName);
-    const [consent, setConsent] = useState(false);
-    const [busy, setBusy] = useState(false);
-    const errors = usePage<{ errors: Record<string, string> }>().props.errors;
-    if (ag.status === 'agents' && !ag.sender.at) {
-        return (
-            <p className="text-sm text-muted">The sending team is confirming the referral agreement for your team. You can accept once they have.</p>
-        );
-    }
-    return (
-        <div className="w-full space-y-3 rounded-md border border-line p-4" data-testid="sign-and-accept">
-            <p className="text-sm font-medium">To accept, read and sign the referral agreement.</p>
-            <ol className="max-h-64 space-y-2 overflow-y-auto rounded-md bg-bg p-3 text-sm">
-                {ag.sections.map((x, i) => (
-                    <li key={x.title}>
-                        <strong>
-                            {i + 1}. {x.title}.
-                        </strong>{' '}
-                        {x.text}
-                    </li>
-                ))}
-            </ol>
-            {ag.form && (
-                <a href={ag.form} className="text-sm font-medium text-primary hover:underline">
-                    Read the referral form
-                </a>
-            )}
-            <Input aria-label="Type your full name" value={name} onChange={(e) => setName(e.target.value)} />
-            <label className="flex items-start gap-2 text-sm">
-                <input type="checkbox" className="mt-1" checked={consent} onChange={(e) => setConsent(e.target.checked)} /> I’ve read the agreement
-                and the referral form, and I sign electronically; my typed name is my signature.
-            </label>
-            {errors.agreement && <p className="text-sm text-danger">{errors.agreement}</p>}
-            <Button
-                disabled={!name.trim() || !consent}
-                loading={busy}
-                onClick={() =>
-                    router.post(
-                        `/app/referrals/${id}/accept`,
-                        { agreement_name: name, agreement_consent: consent },
-                        { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false) },
-                    )
-                }
-            >
-                Sign and accept
-            </Button>
         </div>
     );
 }

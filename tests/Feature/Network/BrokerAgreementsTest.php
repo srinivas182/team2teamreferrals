@@ -429,3 +429,42 @@ it('asks real estate teams and their brokers each January whether their referral
     Notification::assertSentToTimes($this->receiver->leader, InAppNotification::class, 1);
     Notification::assertSentTo($this->sender->leader, InAppNotification::class, fn ($n) => str_contains($n->title, 'referral form up to date') && str_contains((string) $n->url, '/app/brokerage'));
 });
+
+it('lets the sender ask for a fee inside the network range, and the teams agree a different % before the receiver signs', function () {
+    $rules = $this->g->rules ?? [];
+    $this->g->forceFill(['rules' => [...$rules, 'referral_fee' => ['type' => 'percent', 'value' => 2500], 'fee_range' => ['min' => 500, 'max' => 5000]]])->save();
+    $city = $this->cities[3];
+    // Outside the range is refused; inside it is asked for, and the agreement says so.
+    $p = $this->actingAs($this->sender->leader)->getJson("/app/send/agreement?group={$this->g->slug}&city_id={$city->id}&client_name=Tom%20Brennan&fee_percent=60")->json();
+    $this->post('/app/send', ($this->payload)($city, ['fee_percent' => 60, 'agreement_name' => 'Jordan Hale', 'agreement_consent' => true, 'agreement_hash' => $p['hash'] ?? 'x']))->assertSessionHasErrors('fee_percent');
+    $p = $this->getJson("/app/send/agreement?group={$this->g->slug}&city_id={$city->id}&client_name=Tom%20Brennan&fee_percent=30")->assertOk()->json();
+    $this->post('/app/send', ($this->payload)($city, ['fee_percent' => 30, 'agreement_name' => 'Jordan Hale', 'agreement_consent' => true, 'agreement_hash' => $p['hash']]))->assertSessionHasNoErrors();
+    $r = Referral::query()->latest('id')->firstOrFail();
+    expect($r->fee_type)->toBe('percent')->and($r->fee_value)->toBe(3000)->and((string) ($this->ag)($r)->sections)->toContain('30%')->and(($this->ag)($r)->sender_signed_at)->not->toBeNull();
+    $url = "/app/referrals/{$r->ulid}";
+    $this->post('/logout');
+    // The receiver sees the requested fee and can ask for another one: the sender is emailed.
+    $this->actingAs($this->receiver->leader)->get($url)->assertInertia(fn ($pg) => $pg->where('fee.label', '30%')->where('fee.canChange', true)->where('fee.range.min', 500));
+    $this->post("{$url}/fee", ['type' => 'percent', 'value' => 2, 'note' => 'x'])->assertSessionHasErrors('value');
+    $this->post("{$url}/fee", ['type' => 'percent', 'value' => 20, 'note' => 'Lower price point'])->assertSessionHas('status', 'fee-proposed');
+    Mail::assertQueued(App\Domains\Referrals\FeeProposalMail::class, fn ($m) => $m->hasTo($this->sender->leader->email) && $m->d['kind'] === 'proposed' && $m->d['to'] === '20%' && $m->d['note'] === 'Lower price point');
+    $this->post("{$url}/fee/accept")->assertStatus(422); // not your own proposal
+    $this->post('/logout');
+    // The sender accepts: the agreement is rewritten at 20%, and their signature stands.
+    $this->actingAs($this->sender->leader)->get($url)->assertInertia(fn ($pg) => $pg->where('fee.proposal.label', '20%')->where('fee.proposal.mine', false)->where('fee.proposal.note', 'Lower price point'));
+    $this->post("{$url}/fee/accept")->assertSessionHas('status', 'fee-agreed');
+    $a = ($this->ag)($r);
+    expect($r->fresh()->fee_value)->toBe(2000)->and($r->fresh()->fee_proposal)->toBeNull()->and((string) $a->sections)->toContain('20%')->not->toContain('30%')
+        ->and($a->sender_signed_at)->not->toBeNull()->and($a->receiver_signed_at)->toBeNull()->and($r->fresh()->status)->toBe('sent');
+    Mail::assertQueued(App\Domains\Referrals\FeeProposalMail::class, fn ($m) => $m->hasTo($this->receiver->leader->email) && $m->d['kind'] === 'agreed');
+    // A proposal the other side won't take is kept as it was.
+    $this->post("{$url}/fee", ['type' => 'percent', 'value' => 25])->assertSessionHas('status', 'fee-proposed');
+    $this->post('/logout');
+    $this->actingAs($this->receiver->leader)->post("{$url}/fee/decline")->assertSessionHas('status', 'fee-kept');
+    expect($r->fresh()->fee_value)->toBe(2000)->and($r->fresh()->fee_proposal)->toBeNull();
+    $this->get($url)->assertInertia(fn ($pg) => $pg->where('fee.label', '20%')->where('fee.history', fn ($h) => collect($h)->pluck('type')->all() === ['sent', 'fee_proposed', 'fee_agreed', 'fee_proposed', 'fee_kept']));
+    // The receiver signs and accepts at 20%; the fee can't change after that.
+    $this->post("{$url}/accept", ['agreement_name' => 'Chris Delgado', 'agreement_consent' => true])->assertSessionHasNoErrors();
+    expect(($this->ag)($r)->receiver_signed_at)->not->toBeNull()->and($r->fresh()->receiver_team_id)->toBe($this->receiver->id);
+    $this->post("{$url}/fee", ['type' => 'percent', 'value' => 30])->assertSessionHasErrors('value');
+});

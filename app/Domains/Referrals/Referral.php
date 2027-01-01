@@ -51,7 +51,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property ?string $protection_until
  * @property ?string $fee_type
  * @property ?int $fee_value
- * @property ?array{type: string, value: int, by: int} $fee_proposal
+ * @property ?array{type: string, value: int, by: int, by_name?: string, note?: ?string, at?: string} $fee_proposal
  * @property ?\Illuminate\Support\Carbon $close_confirmed_at
  * @property ?string $close_dispute
  * @property ?string $thanks_note

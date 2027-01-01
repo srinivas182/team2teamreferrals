@@ -58,7 +58,7 @@ final class Referrals
      * @param  array<string, mixed>  $answers
      * @return array{referral: Referral, duplicate: false}|array{referral: null, duplicate: true}
      */
-    public function send(User $sender, Group $group, City $city, array $answers, bool $consent, ?string $notes, bool $confirmDuplicate = false, bool $textClient = false, ?Group $from = null, ?City $clientCity = null): array
+    public function send(User $sender, Group $group, City $city, array $answers, bool $consent, ?string $notes, bool $confirmDuplicate = false, bool $textClient = false, ?Group $from = null, ?City $clientCity = null, ?int $feeBasisPoints = null): array
     {
         $team = Team::of($sender) ?? Team::forLeader($sender);
         if ($group->industry->tier === \App\Domains\Network\Industries\Tier::Directory) {
@@ -121,7 +121,11 @@ final class Referrals
         $receiver = $route['team'];
         // Sent to a nearby team because no one holds the client's own city: remember where the client is, and how far.
         $away = $clientCity !== null && $clientCity->id !== $city->id ? ['client_city_id' => $clientCity->id, 'distance_miles' => Assist\Matches::between($clientCity->id, $city->id)] : [];
-        $ref = DB::transaction(function () use ($group, $route, $receiver, $team, $sender, $clean, $phone, $email, $notes, $clientName, $from, $away) {
+        // The sender may ask for their own percentage, inside the network's range (else the network's default applies).
+        if ($feeBasisPoints !== null) {
+            Fees::mustBeInRange($group, 'percent', $feeBasisPoints, 'fee_percent');
+        }
+        $ref = DB::transaction(function () use ($group, $route, $receiver, $team, $sender, $clean, $phone, $email, $notes, $clientName, $from, $away, $feeBasisPoints) {
             $ref = Referral::create([
                 'client_token' => \Illuminate\Support\Str::random(40),
                 'group_id' => $group->id, 'introduced_from_group_id' => $from?->id, 'seat_id' => $route['seat']->id, 'sender_team_id' => $team->id, 'sender_user_id' => $sender->id, 'receiver_team_id' => $receiver->id,
@@ -132,7 +136,11 @@ final class Referrals
             if ($away !== []) {
                 $ref->forceFill($away)->save();
             }
-            $this->event($ref, 'sent', $team, $sender, ['to' => $receiver->name, 'role' => $route['role']]);
+            if ($feeBasisPoints !== null && Fees::groupDefault($group) !== ['type' => 'percent', 'value' => $feeBasisPoints] && $group->industry->tier === \App\Domains\Network\Industries\Tier::Open) {
+                $ref->forceFill(['fee_type' => 'percent', 'fee_value' => $feeBasisPoints])->save();
+            }
+            $askFee = Fees::forReferral($ref);
+            $this->event($ref, 'sent', $team, $sender, ['to' => $receiver->name, 'role' => $route['role']] + ($askFee !== null ? ['fee' => Fees::describe($askFee)] : []));
             $ref->forceFill(['temperature' => Nurture::classify($ref)])->save();
 
             return $ref;

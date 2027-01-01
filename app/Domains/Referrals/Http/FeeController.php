@@ -148,8 +148,8 @@ final class FeeController
 
     public function propose(Request $request, Referral $referral): RedirectResponse
     {
-        $d = $request->validate(['type' => ['required', 'in:percent,flat'], 'value' => ['required', 'numeric']]);
-        $this->fees->propose($referral, $this->user($request), (string) $d['type'], (float) $d['value']);
+        $d = $request->validate(['type' => ['required', 'in:percent,flat'], 'value' => ['required', 'numeric'], 'note' => ['nullable', 'string', 'max:500']]);
+        $this->fees->propose($referral, $this->user($request), (string) $d['type'], (float) $d['value'], isset($d['note']) ? (string) $d['note'] : null);
 
         return back()->with('status', 'fee-proposed');
     }
@@ -161,13 +161,23 @@ final class FeeController
         return back()->with('status', 'fee-agreed');
     }
 
+    /** Keep the current fee: turn down the other team's proposal. */
+    public function decline(Request $request, Referral $referral): RedirectResponse
+    {
+        $this->fees->declineProposal($referral, $this->user($request));
+
+        return back()->with('status', 'fee-kept');
+    }
+
     /** Group owners (and admins) set the network's default referral fee. */
     public function groupDefault(Request $request, Group $group): RedirectResponse
     {
         $u = $this->user($request);
         abort_unless($group->isOwnedBy($u) || $u->can('groups.manage'), 403);
-        $d = $request->validate(['type' => ['nullable', 'in:percent,flat'], 'value' => ['nullable', 'required_with:type', 'numeric'], 'due_days' => ['required', 'integer', 'between:1,90']]);
-        $this->fees->setGroupDefault($group, $u, $d['type'] ?? null, isset($d['value']) ? (float) $d['value'] : null, (int) $d['due_days']);
+        $d = $request->validate(['type' => ['nullable', 'in:percent,flat'], 'value' => ['nullable', 'required_with:type', 'numeric'], 'due_days' => ['required', 'integer', 'between:1,90'],
+            'min' => ['nullable', 'numeric', 'min:0.5', 'max:90'], 'max' => ['nullable', 'numeric', 'min:0.5', 'max:90']]);
+        $this->fees->setGroupDefault($group, $u, $d['type'] ?? null, isset($d['value']) ? (float) $d['value'] : null, (int) $d['due_days'],
+            isset($d['min']) ? (float) $d['min'] : null, isset($d['max']) ? (float) $d['max'] : null);
 
         return back()->with('status', 'fee-default-saved');
     }

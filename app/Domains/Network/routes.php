@@ -321,6 +321,7 @@ Route::middleware(['web', 'noindex:always', 'auth', EnsureAccountIsActive::class
     Route::post('app/earnings/{fee}/received', [App\Domains\Referrals\Http\FeeController::class, 'received'])->whereNumber('fee')->name('earnings.received');
     Route::post('app/referrals/{referral}/fee', [App\Domains\Referrals\Http\FeeController::class, 'propose'])->name('referrals.fee.propose');
     Route::post('app/referrals/{referral}/fee/accept', [App\Domains\Referrals\Http\FeeController::class, 'accept'])->name('referrals.fee.accept');
+    Route::post('app/referrals/{referral}/fee/decline', [App\Domains\Referrals\Http\FeeController::class, 'decline'])->name('referrals.fee.decline');
     Route::post('app/group/{group}/fee', [App\Domains\Referrals\Http\FeeController::class, 'groupDefault'])->name('group.fee');
     // W-9s for the side that's paid referral fees, and the paying side's year summary.
     Route::get('app/tax-form', [App\Domains\Referrals\Http\TaxFormController::class, 'show'])->name('tax-form');

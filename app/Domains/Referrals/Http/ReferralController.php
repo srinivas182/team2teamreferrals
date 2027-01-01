@@ -38,6 +38,8 @@ final class ReferralController
                 'canText' => $g->industry->client_texting_approved,
                 // Real estate: the sender reads and signs the agreement (on the receiving city's form) before it's sent.
                 'signs' => \App\Domains\Referrals\BrokerAgreements::applies($g),
+                // The fee the sender asks for: the network's default, changeable inside its range.
+                'fee' => ($d = \App\Domains\Referrals\Fees::groupDefault($g)) !== null && $d['type'] === 'percent' ? ['default' => $d['value'] / 100, 'range' => array_map(fn (int $v) => $v / 100, \App\Domains\Referrals\Fees::range($g))] : null,
             ], $groups),
             'refresher' => $firstTime && $groups !== [] ? $groups[0]->industry->slug : null,
             // From a team's public profile: their network and city chosen already.
@@ -146,10 +148,15 @@ final class ReferralController
             'from_profile' => ['nullable', 'string', 'max:80'],
             'draft' => ['nullable', 'string', 'size:26'], 'client_city_id' => ['nullable', 'integer', 'exists:cities,id'],
             'agreement_name' => ['nullable', 'string', 'max:160'], 'agreement_consent' => ['nullable', 'boolean'], 'agreement_hash' => ['nullable', 'string', 'size:64'],
+            'fee_percent' => ['nullable', 'numeric', 'min:0.5', 'max:90'],
         ], ['consent.accepted' => 'Your client must agree to be contacted before you send a referral.']);
         $user = $this->user($request);
         $group = Group::query()->where('slug', $d['group'])->firstOrFail();
         $city = City::query()->findOrFail((int) $d['city_id']);
+        $feeBp = isset($d['fee_percent']) ? (int) round((float) $d['fee_percent'] * 100) : null;
+        if ($feeBp !== null) {
+            \App\Domains\Referrals\Fees::mustBeInRange($group, 'percent', $feeBp, 'fee_percent');
+        }
         // Real estate: the sender reads and signs the agreement (on the receiving city's form) before it's sent.
         $signs = \App\Domains\Referrals\BrokerAgreements::applies($group);
         if ($signs) {
@@ -157,13 +164,13 @@ final class ReferralController
                 throw \Illuminate\Validation\ValidationException::withMessages(['agreement' => 'Read the referral agreement, then type your name and agree to sign, to send.']);
             }
             $route = $this->referrals->route($group, $city);
-            $read = $route['team'] !== null ? app(\App\Domains\Referrals\BrokerAgreements::class)->preview($user, $group, $route['seat'], $route['team'], (string) ($d['answers']['client_name'] ?? 'Client'))['hash'] : null;
+            $read = $route['team'] !== null ? app(\App\Domains\Referrals\BrokerAgreements::class)->preview($user, $group, $route['seat'], $route['team'], (string) ($d['answers']['client_name'] ?? 'Client'), $feeBp)['hash'] : null;
             if ($read !== null && ! hash_equals($read, (string) $d['agreement_hash'])) {
                 throw \Illuminate\Validation\ValidationException::withMessages(['agreement' => 'The agreement changed while you were reading it (the receiving team or the fee changed). Please read it again.']);
             }
         }
         $r = $this->referrals->send($user, $group, $city, (array) $d['answers'], true, $d['notes'] ?? null, (bool) ($d['confirm_duplicate'] ?? false), (bool) ($d['text_client'] ?? false),
-            clientCity: ! empty($d['client_city_id']) ? City::query()->find((int) $d['client_city_id']) : null);
+            clientCity: ! empty($d['client_city_id']) ? City::query()->find((int) $d['client_city_id']) : null, feeBasisPoints: $feeBp);
         if ($r['duplicate']) {
             return back()->with('duplicate', true);
         }
@@ -291,12 +298,7 @@ final class ReferralController
                     'canThank' => $mine === 'receiver' && $referral->close_status !== null && $referral->thanks_note === null,
                 ];
             })(),
-            'fee' => $referral->group->industry->tier === \App\Domains\Network\Industries\Tier::Open ? [
-                'terms' => \App\Domains\Referrals\Fees::describe(\App\Domains\Referrals\Fees::forReferral($referral)),
-                'custom' => $referral->fee_type !== null,
-                'proposal' => $referral->fee_proposal ? ['text' => \App\Domains\Referrals\Fees::describe(['type' => $referral->fee_proposal['type'], 'value' => (int) $referral->fee_proposal['value']]), 'mine' => (int) $referral->fee_proposal['by'] === $team?->id] : null,
-                'canChange' => in_array($team?->roleOf($user), ['leader', 'assistant'], true) && ! DB::table('referral_agreements')->where('referral_id', $referral->id)->where(fn ($q) => $q->whereNotNull('sender_signed_at')->orWhereNotNull('receiver_signed_at')->orWhere('status', 'signed'))->exists(),
-            ] : null,
+            'fee' => $referral->group->industry->tier === \App\Domains\Network\Industries\Tier::Open ? $this->feeFor($referral, $team, $user) : null,
             'nurture' => [
                 'temperature' => $referral->temperature, 'nextAt' => $referral->nurture_next_at, 'protectedUntil' => $referral->protection_until,
                 'canCheckIn' => $team?->id === $referral->receiver_team_id && $referral->status === 'accepted' && $referral->closed_at === null,
@@ -706,16 +708,53 @@ final class ReferralController
     /** Real estate: the agreement the sender reads before sending, for this city's team and this client. */
     public function agreementPreview(Request $request): JsonResponse
     {
-        $d = $request->validate(['group' => ['required', 'exists:groups,slug'], 'city_id' => ['required', 'integer', 'exists:cities,id'], 'client_name' => ['nullable', 'string', 'max:160']]);
+        $d = $request->validate(['group' => ['required', 'exists:groups,slug'], 'city_id' => ['required', 'integer', 'exists:cities,id'], 'client_name' => ['nullable', 'string', 'max:160'], 'fee_percent' => ['nullable', 'numeric', 'min:0.5', 'max:90']]);
         $group = Group::query()->where('slug', $d['group'])->firstOrFail();
         abort_unless(\App\Domains\Referrals\BrokerAgreements::applies($group), 404);
         $route = $this->referrals->route($group, City::query()->findOrFail((int) $d['city_id']));
         if ($route['team'] === null) {
             throw \Illuminate\Validation\ValidationException::withMessages(['city_id' => "No verified pro can take referrals in {$route['territory']} yet."]);
         }
-        $p = app(\App\Domains\Referrals\BrokerAgreements::class)->preview($this->user($request), $group, $route['seat'], $route['team'], trim((string) ($d['client_name'] ?? '')) ?: 'Client');
+        $p = app(\App\Domains\Referrals\BrokerAgreements::class)->preview($this->user($request), $group, $route['seat'], $route['team'], trim((string) ($d['client_name'] ?? '')) ?: 'Client', isset($d['fee_percent']) ? (int) round((float) $d['fee_percent'] * 100) : null);
 
         return response()->json($p + ['signer' => $this->user($request)->name]);
+    }
+
+    /**
+     * The referral fee as both teams see it: the current fee, any open proposal, the history, the network's range, and
+     * whether this person can still propose one (leaders and assistants, until the receiving team has accepted).
+     *
+     * @return array<string, mixed>
+     */
+    private function feeFor(Referral $referral, ?Team $team, User $user): array
+    {
+        $F = \App\Domains\Referrals\Fees::class;
+        $fee = $F::forReferral($referral);
+        $p = is_array($referral->fee_proposal) ? $referral->fee_proposal : null;
+        $a = DB::table('referral_agreements')->where('referral_id', $referral->id)->first();
+        $broker = $a !== null && ($a->flow ?? null) === 'broker';
+        $open = $referral->status === 'sent' && ($a === null || ($a->receiver_signed_at === null && $a->status !== 'signed' && ($broker || $a->sender_signed_at === null)));
+        $example = 2500000;
+
+        return [
+            'terms' => $F::describe($fee), 'custom' => $referral->fee_type !== null,
+            'label' => $fee !== null ? $F::label($fee) : null, 'type' => $fee['type'] ?? null, 'value' => $fee['value'] ?? null,
+            'range' => $F::range($referral->group),
+            'example' => $fee !== null && $fee['type'] === 'percent' ? ['commission' => $example, 'amount' => (int) round($example * $fee['value'] / 10000)] : null,
+            'proposal' => $p !== null ? [
+                'text' => $F::describe(['type' => $p['type'], 'value' => (int) $p['value']]), 'label' => $F::label(['type' => (string) $p['type'], 'value' => (int) $p['value']]),
+                'value' => (int) $p['value'], 'type' => (string) $p['type'], 'mine' => (int) $p['by'] === $team?->id, 'byName' => (string) ($p['by_name'] ?? ''), 'note' => $p['note'] ?? null, 'at' => $p['at'] ?? null,
+                'exampleAmount' => $p['type'] === 'percent' ? (int) round($example * (int) $p['value'] / 10000) : null,
+            ] : null,
+            'history' => DB::table('referral_events as e')->leftJoin('users as u', 'u.id', '=', 'e.actor_id')->where('e.referral_id', $referral->id)
+                ->whereIn('e.event', ['sent', 'fee_proposed', 'fee_agreed', 'fee_kept'])->orderBy('e.id')->get(['e.event', 'e.meta', 'e.created_at', 'u.first_name', 'u.last_name'])
+                ->map(function ($e) {
+                    $m = json_decode((string) $e->meta, true) ?: [];
+
+                    return ['type' => (string) $e->event, 'at' => (string) $e->created_at, 'who' => trim($e->first_name.' '.$e->last_name), 'fee' => (string) ($m['fee'] ?? ''), 'note' => $m['note'] ?? null];
+                })->filter(fn ($e) => $e['type'] !== 'sent' || $e['fee'] !== '')->values(),
+            'canChange' => $open && in_array($team?->roleOf($user), ['leader', 'assistant'], true),
+        ];
     }
 
     /** @return array<string, mixed>|null */
