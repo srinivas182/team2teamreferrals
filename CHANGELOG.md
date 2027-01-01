@@ -11,7 +11,7 @@ All notable changes are recorded here. Versions follow Semantic Versioning once 
 4. **Confirm and accept:** accepting opens a confirmation showing the agreed % highlighted, with an example amount, the agreement, consent and typed name. Confirm signs the agreement, accepts the referral and assigns the client.
 5. **Accepted:** the receiver sees "the client is now yours", the agreed fee, the agreement status and next steps.
 6. The fee can’t change once the receiving team has signed.
-7. Security: cbor-php 3.5.2.
+7. Security: cbor-php 3.5.2, ws 8.23.4.
 
 ### Fixes from testing, and a better group-owner menu
 1. **Fixed: sending a message, accepting the referral agreement and moving a pipeline stage failed ("something went wrong").** Live updates were sent during the request and the realtime hub refused them (its tokens named the internal address, not the public one). The tokens now name the public hub address, and live updates go out from the queue, so they can never block what a user is doing.
