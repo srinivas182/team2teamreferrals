@@ -58,11 +58,12 @@ final class BrokerAgreements
      *
      * @return array{sections: list<array{title: string, text: string}>, form: array{name: string, brokerage: string, version: int, url: string}, hash: string}
      */
-    public function preview(User $sender, Group $group, Seat $seat, Team $receiver, string $client): array
+    public function preview(User $sender, Group $group, Seat $seat, Team $receiver, string $client, ?int $feeBasisPoints = null): array
     {
         $form = BrokerageForms::forTeamIn($receiver, $group);
         $team = Team::of($sender) ?? Team::forLeader($sender);
-        $sections = $this->sections($group, $seat, $team, $receiver, $sender, $client, (string) $form->brokerage_name, (int) $form->version, (string) $form->file_hash, null);
+        $fee = $feeBasisPoints !== null ? ['type' => 'percent', 'value' => $feeBasisPoints] : null;
+        $sections = $this->sections($group, $seat, $team, $receiver, $sender, $client, (string) $form->brokerage_name, (int) $form->version, (string) $form->file_hash, null, $fee);
 
         return ['sections' => $sections, 'form' => self::formInfo($form), 'hash' => ReferralAgreements::contentHash($sections)];
     }
@@ -159,6 +160,30 @@ final class BrokerAgreements
         }
         $this->stamp($a, $side, $user, $name, $ip, $device);
         ReferralEvents::record($ref, 'signed', $team?->id, $user->id, ['side' => $side]);
+        $this->advance($ref);
+    }
+
+    /**
+     * The two teams agreed a different fee before the receiving team accepted: rewrite the agreement at that fee. The
+     * referring agent's signature is carried over (they proposed or accepted this fee), so only the receiving team
+     * signs, when accepting.
+     */
+    public function feeChanged(Referral $ref): void
+    {
+        $a = $this->row($ref);
+        if ($a === null || $a->status !== 'agents' || $a->receiver_signed_at !== null) {
+            return;
+        }
+        $form = $ref->receiver !== null ? BrokerageForms::forTeamIn($ref->receiver, $ref->group) : null;
+        if ($form === null) {
+            return;
+        }
+        $this->archive($ref, $a, 'fee_changed');
+        DB::table('referral_agreements')->where('id', $a->id)->update(['updated_at' => now()] + $this->fresh($ref, $form));
+        if ($a->sender_signed_at !== null && $a->sender_signer_id !== null && ($signer = User::query()->find((int) $a->sender_signer_id)) !== null) {
+            $this->stamp($this->row($ref) ?? $a, 'sender', $signer, (string) $a->sender_signed_name, (string) $a->sender_ip, (string) $a->sender_device);
+            ReferralEvents::record($ref, 'signed', $ref->sender_team_id, $signer->id, ['side' => 'sender', 'reason' => 'fee agreed']);
+        }
         $this->advance($ref);
     }
 

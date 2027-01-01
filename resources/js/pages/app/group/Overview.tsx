@@ -1,9 +1,9 @@
-import { useState } from 'react';
 import { router, usePage } from '@inertiajs/react';
 import { CalendarClock } from 'lucide-react';
 import { SeoHead } from '@/components/seo/SeoHead';
 import { Badge } from '@/components/ui/badge';
 import { CitiesBoard, type CityBoard } from '@/components/owner/CitiesBoard';
+import { FeeDefault } from '@/components/owner/FeeDefault';
 import { NetworkPeople, type Helpers } from '@/components/owner/NetworkPeople';
 import { Card } from '@/components/ui/card';
 import { Kpi } from '@/components/ui/data';
@@ -19,6 +19,7 @@ type Props = {
         flaggedTeams: { team: string; balance: number }[];
         feeDefault: { type: string; value: number } | null;
         feeDueDays: number;
+        feeRange?: { min: number; max: number };
         trainingRequired: boolean;
         trainingLocked: boolean;
         trainingFrom: string;
@@ -193,7 +194,7 @@ export default function GroupOverview({
                         </ul>
                     </Card>
                 )}
-                {group.feeAllowed && <FeeDefault slug={group.slug} fee={group.feeDefault} dueDays={group.feeDueDays} />}
+                {group.feeAllowed && <FeeDefault slug={group.slug} fee={group.feeDefault} dueDays={group.feeDueDays} range={group.feeRange} />}
                 <Card className="p-6">
                     <a href={`/app/group/${group.slug}/messages`} className="float-right text-sm font-medium text-primary">
                         Message wording
@@ -248,61 +249,5 @@ export default function GroupOverview({
                 </Card>
             </div>
         </PortalLayout>
-    );
-}
-
-function FeeDefault({ slug, fee, dueDays }: { slug: string; fee: { type: string; value: number } | null; dueDays: number }) {
-    const [type, setType] = useState(fee?.type ?? 'percent');
-    const [value, setValue] = useState(fee ? String(fee.value / 100) : '');
-    const [days, setDays] = useState(String(dueDays));
-    return (
-        <Card className="p-6">
-            <h2 className="font-semibold">Default referral fee</h2>
-            <p className="mt-1 text-sm text-muted">
-                Stated in every agreement in this network. Two teams can agree a different fee for one referral before signing.
-            </p>
-            <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
-                <select
-                    aria-label="Fee type"
-                    className="h-9 rounded-md border border-line bg-surface px-2"
-                    value={type}
-                    onChange={(e) => setType(e.target.value)}
-                >
-                    <option value="percent">% of the receiving team’s earnings from the referral</option>
-                    <option value="flat">Flat amount ($) per referral that closes</option>
-                </select>
-                <input
-                    aria-label="Fee value"
-                    type="number"
-                    min="0"
-                    className="h-9 w-28 rounded-md border border-line bg-surface px-2"
-                    value={value}
-                    onChange={(e) => setValue(e.target.value)}
-                />
-                due within
-                <input
-                    aria-label="Days to pay"
-                    type="number"
-                    min="1"
-                    max="90"
-                    className="h-9 w-20 rounded-md border border-line bg-surface px-2"
-                    value={days}
-                    onChange={(e) => setDays(e.target.value)}
-                />
-                days
-                <button
-                    className="h-9 rounded-md bg-primary px-3 font-medium text-on-primary"
-                    onClick={() =>
-                        router.post(
-                            `/app/group/${slug}/fee`,
-                            { type: value ? type : null, value: value || null, due_days: days },
-                            { preserveScroll: true },
-                        )
-                    }
-                >
-                    Save
-                </button>
-            </div>
-        </Card>
     );
 }

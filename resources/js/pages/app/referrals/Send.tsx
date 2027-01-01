@@ -24,6 +24,7 @@ type G = {
     trainingUrl: string;
     canText: boolean;
     signs?: boolean;
+    fee?: { default: number; range: { min: number; max: number } } | null;
 };
 type AgreementPreview = {
     sections: { title: string; text: string }[];
@@ -81,6 +82,7 @@ export default function Send({
         agreement_name: '',
         agreement_consent: false,
         agreement_hash: '',
+        fee_percent: null as number | null,
     });
     // Real estate: the agreement the sender reads and signs before sending.
     const [agreement, setAgreement] = useState<AgreementPreview | null>(null);
@@ -167,9 +169,12 @@ export default function Send({
         setLoadingAgreement(true);
         setAgreementError(null);
         const client = String(form.data.answers.client_name ?? '');
-        fetch(`/app/send/agreement?group=${form.data.group}&city_id=${form.data.city_id}&client_name=${encodeURIComponent(client)}`, {
-            headers: { Accept: 'application/json' },
-        })
+        fetch(
+            `/app/send/agreement?group=${form.data.group}&city_id=${form.data.city_id}&client_name=${encodeURIComponent(client)}${form.data.fee_percent !== null ? `&fee_percent=${form.data.fee_percent}` : ''}`,
+            {
+                headers: { Accept: 'application/json' },
+            },
+        )
             .then(async (r) => {
                 const body = await r.json();
                 if (!r.ok)
@@ -259,6 +264,28 @@ export default function Send({
                                 />
                             </Field>
                         ))}
+                    {g?.fee && (
+                        <Field
+                            label="Referral fee you’re asking for"
+                            error={e.fee_percent}
+                            hint={`Network default ${g.fee.default}%. Allowed ${g.fee.range.min}%–${g.fee.range.max}%. The receiving team can accept it or ask to change it before they accept.`}
+                        >
+                            <div className="flex items-center gap-2">
+                                <Input
+                                    aria-label="Referral fee %"
+                                    type="number"
+                                    step="0.5"
+                                    min={g.fee.range.min}
+                                    max={g.fee.range.max}
+                                    className="w-28 text-lg font-bold"
+                                    value={form.data.fee_percent ?? g.fee.default}
+                                    onChange={(ev) => form.setData('fee_percent', ev.target.value === '' ? null : Number(ev.target.value))}
+                                    data-testid="fee-percent"
+                                />
+                                <span className="font-semibold">% of the receiving agent’s commission</span>
+                            </div>
+                        </Field>
+                    )}
                     <Field label="Note for the receiving pro (optional)" error={e.notes}>
                         <Textarea rows={2} value={form.data.notes} onChange={(ev) => form.setData('notes', ev.target.value)} />
                     </Field>

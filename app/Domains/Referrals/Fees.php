@@ -34,6 +34,33 @@ final class Fees
         return $group->industry->tier === Tier::Open && is_array($f) && isset($f['type'], $f['value']) ? ['type' => (string) $f['type'], 'value' => (int) $f['value']] : null;
     }
 
+    /**
+     * The percentages a network allows for one referral, in basis points (default 5%–50%).
+     *
+     * @return array{min: int, max: int}
+     */
+    public static function range(Group $group): array
+    {
+        $r = data_get($group->rules, 'fee_range');
+
+        return ['min' => (int) (data_get($r, 'min') ?? 500), 'max' => (int) (data_get($r, 'max') ?? 5000)];
+    }
+
+    /** A percentage fee (basis points) must sit inside the network's range. */
+    public static function mustBeInRange(Group $group, string $type, int $value, string $field = 'value'): void
+    {
+        $r = self::range($group);
+        if ($type === 'percent' && ($value < $r['min'] || $value > $r['max'])) {
+            throw ValidationException::withMessages([$field => 'This network allows referral fees from '.self::pct($r['min']).' to '.self::pct($r['max']).'.']);
+        }
+    }
+
+    /** 2500 → "25%", 2250 → "22.5%". */
+    public static function pct(int $basisPoints): string
+    {
+        return rtrim(rtrim(number_format($basisPoints / 100, 2), '0'), '.').'%';
+    }
+
     /** @return array{type: string, value: int}|null */
     public static function forReferral(Referral $ref): ?array
     {
@@ -68,38 +95,118 @@ final class Fees
         };
     }
 
-    public function setGroupDefault(Group $group, User $user, ?string $type, ?float $value, int $dueDays): void
+    public function setGroupDefault(Group $group, User $user, ?string $type, ?float $value, int $dueDays, ?float $minPct = null, ?float $maxPct = null): void
     {
         if ($group->industry->tier !== Tier::Open) {
             throw ValidationException::withMessages(['type' => 'Referral fees aren’t allowed in this industry.']);
         }
+        $range = self::range($group);
+        if ($minPct !== null || $maxPct !== null) {
+            $range = ['min' => self::units('percent', (float) ($minPct ?? $range['min'] / 100)), 'max' => self::units('percent', (float) ($maxPct ?? $range['max'] / 100))];
+            if ($range['min'] >= $range['max']) {
+                throw ValidationException::withMessages(['min' => 'The lowest fee must be below the highest.']);
+            }
+        }
         $fee = $type === null ? null : ['type' => $type, 'value' => self::units($type, (float) $value)];
-        $group->forceFill(['rules' => [...$group->rules, 'referral_fee' => $fee, 'fee_due_days' => $dueDays, 'fee_terms' => self::describe($fee)]])->save();
-        activity('group')->causedBy($user)->performedOn($group)->event('fee-default')->withProperties(['fee' => $fee, 'due_days' => $dueDays])->log('Set the referral fee for '.$group->name.': '.self::describe($fee));
+        if ($fee !== null && $fee['type'] === 'percent' && ($fee['value'] < $range['min'] || $fee['value'] > $range['max'])) {
+            throw ValidationException::withMessages(['value' => 'The default must be inside the range ('.self::pct($range['min']).' to '.self::pct($range['max']).').']);
+        }
+        $group->forceFill(['rules' => [...$group->rules, 'referral_fee' => $fee, 'fee_due_days' => $dueDays, 'fee_terms' => self::describe($fee), 'fee_range' => $range]])->save();
+        activity('group')->causedBy($user)->performedOn($group)->event('fee-default')->withProperties(['fee' => $fee, 'due_days' => $dueDays, 'range' => $range])->log('Set the referral fee for '.$group->name.': '.self::describe($fee));
     }
 
-    /** Either team proposes a fee for this referral; only before anyone has signed its agreement. */
-    public function propose(Referral $ref, User $user, string $type, float $value): void
+    /**
+     * Either team proposes a different fee for this referral, inside the network's range, until the receiving team has
+     * accepted (and so signed). The other team is told in the app and by email.
+     */
+    public function propose(Referral $ref, User $user, string $type, float $value, ?string $note = null): void
     {
         $team = $this->side($ref, $user);
         $this->mustBeBeforeSigning($ref);
-        $ref->forceFill(['fee_proposal' => ['type' => $type, 'value' => self::units($type, $value), 'by' => $team->id]])->save();
+        $units = self::units($type, $value);
+        self::mustBeInRange($ref->group, $type, $units);
+        $current = self::forReferral($ref);
+        if ($current !== null && $current['type'] === $type && $current['value'] === $units) {
+            throw ValidationException::withMessages(['value' => 'That’s already the fee on this referral.']);
+        }
+        $note = $note !== null && trim($note) !== '' ? mb_substr(trim(strip_tags($note)), 0, 500) : null;
+        $ref->forceFill(['fee_proposal' => ['type' => $type, 'value' => $units, 'by' => $team->id, 'by_name' => $user->name, 'note' => $note, 'at' => now()->toIso8601String()]])->save();
+        ReferralEvents::record($ref, 'fee_proposed', $team->id, $user->id, ['fee' => self::describe(['type' => $type, 'value' => $units]), 'note' => $note]);
+        Events\ReferralChanged::dispatch($ref, 'referral');
         $other = $team->id === $ref->sender_team_id ? $ref->receiver : $ref->sender;
         if ($other !== null) {
-            $this->notifier->send($other->leader, 'referral.message', ['headline' => "{$team->name} proposed a fee for {$ref->client_name}", 'body' => self::describe(['type' => $type, 'value' => self::units($type, $value)]).'. Accept it on the referral before signing the agreement.'], url('/app/referrals/'.$ref->ulid), $ref->group->industry, $ref->group_id);
+            $this->notifier->send($other->leader, 'referral.message', ['headline' => "{$user->name} proposed ".self::describe(['type' => $type, 'value' => $units])." for {$ref->client_name}", 'body' => 'Accept it, counter, or keep the current fee, before the referral is accepted.'], url('/app/referrals/'.$ref->ulid), $ref->group->industry, $ref->group_id);
+            Mail::to($other->leader->email)->queue(new FeeProposalMail($this->mailData($ref, $team, $other, $user->name, $current, ['type' => $type, 'value' => $units], $note, 'proposed')));
         }
     }
 
+    /**
+     * Accept the other team's proposal. The agreement is rewritten at the new fee; in real estate the referring agent's
+     * signature carries over, because they either proposed this fee or are accepting it now.
+     */
     public function acceptProposal(Referral $ref, User $user): void
     {
         $team = $this->side($ref, $user);
         $p = $ref->fee_proposal;
         abort_unless(is_array($p) && (int) $p['by'] !== $team->id, 422, 'There is no proposal from the other team to accept.');
         $this->mustBeBeforeSigning($ref);
+        $before = self::forReferral($ref);
         $ref->forceFill(['fee_type' => $p['type'], 'fee_value' => (int) $p['value'], 'fee_proposal' => null])->save();
-        ReferralEvents::record($ref, 'fee_agreed', $team->id, $user->id, ['fee' => self::describe(self::forReferral($ref))]);
-        // The agreement nobody has signed yet is regenerated, so it states the fee actually agreed.
-        app(ReferralAgreements::class)->regenerate($ref);
+        $fee = self::forReferral($ref);
+        ReferralEvents::record($ref, 'fee_agreed', $team->id, $user->id, ['fee' => self::describe($fee)]);
+        if (BrokerAgreements::applies($ref->group)) {
+            app(BrokerAgreements::class)->feeChanged($ref);
+        } else {
+            app(ReferralAgreements::class)->regenerate($ref);
+        }
+        Events\ReferralChanged::dispatch($ref, 'agreement');
+        $other = $team->id === $ref->sender_team_id ? $ref->receiver : $ref->sender;
+        if ($other !== null) {
+            $this->notifier->send($other->leader, 'referral.message', ['headline' => "{$user->name} accepted ".self::describe($fee)." for {$ref->client_name}", 'body' => 'The agreement now states this fee.'], url('/app/referrals/'.$ref->ulid), $ref->group->industry, $ref->group_id);
+            Mail::to($other->leader->email)->queue(new FeeProposalMail($this->mailData($ref, $team, $other, $user->name, $before, $fee, null, 'agreed')));
+        }
+    }
+
+    /** Keep the current fee: the other team's proposal is turned down (they're told). */
+    public function declineProposal(Referral $ref, User $user): void
+    {
+        $team = $this->side($ref, $user);
+        $p = $ref->fee_proposal;
+        abort_unless(is_array($p) && (int) $p['by'] !== $team->id, 422, 'There is no proposal from the other team to answer.');
+        $ref->forceFill(['fee_proposal' => null])->save();
+        ReferralEvents::record($ref, 'fee_kept', $team->id, $user->id, ['fee' => self::describe(self::forReferral($ref))]);
+        Events\ReferralChanged::dispatch($ref, 'referral');
+        $other = $team->id === $ref->sender_team_id ? $ref->receiver : $ref->sender;
+        if ($other !== null) {
+            $this->notifier->send($other->leader, 'referral.message', ['headline' => "{$user->name} kept ".self::describe(self::forReferral($ref))." for {$ref->client_name}", 'body' => 'Your proposal wasn’t accepted. You can still message them or accept at the current fee.'], url('/app/referrals/'.$ref->ulid), $ref->group->industry, $ref->group_id);
+        }
+    }
+
+    /**
+     * @param  array{type: string, value: int}|null  $from
+     * @param  array{type: string, value: int}|null  $toFee
+     * @return array<string, mixed>
+     */
+    private function mailData(Referral $ref, Team $by, Team $to, string $byName, ?array $from, ?array $toFee, ?string $note, string $kind): array
+    {
+        $ref->loadMissing(['seat', 'group']);
+        $example = 2500000; // a $25,000 commission, in cents
+        $amount = fn (?array $f): ?int => $f !== null && $f['type'] === 'percent' ? (int) round($example * $f['value'] / 10000) : ($f['value'] ?? null);
+
+        return ['kind' => $kind, 'client' => $ref->shortClientName(), 'city' => (string) $ref->seat->territory_name, 'byName' => $byName, 'byTeam' => $by->name, 'toTeam' => $to->name,
+            'from' => $from !== null ? self::label($from) : null, 'to' => $toFee !== null ? self::label($toFee) : '', 'fromAmount' => $amount($from), 'toAmount' => $amount($toFee),
+            'percent' => ($toFee['type'] ?? null) === 'percent', 'note' => $note, 'url' => url('/app/referrals/'.$ref->ulid),
+            'hoursLeft' => max(0, (int) now()->diffInHours($ref->respond_by, false))];
+    }
+
+    /**
+     * "25%" or "$1,500".
+     *
+     * @param  array{type: string, value: int}  $fee
+     */
+    public static function label(array $fee): string
+    {
+        return $fee['type'] === 'percent' ? self::pct($fee['value']) : '$'.number_format($fee['value'] / 100);
     }
 
     /** When a Won close is confirmed: calculate the fee and send a statement to both teams. */
@@ -312,7 +419,10 @@ final class Fees
             throw ValidationException::withMessages(['value' => 'Referral fees aren’t allowed in this industry.']);
         }
         $a = DB::table('referral_agreements')->where('referral_id', $ref->id)->first();
-        if ($a !== null && ($a->sender_signed_at !== null || $a->receiver_signed_at !== null || $a->status === 'signed')) {
+        // Real estate: the referring agent signs when sending, so the fee stays open until the receiving team accepts.
+        $broker = $a !== null && ($a->flow ?? null) === 'broker';
+        $locked = $a !== null && ($a->receiver_signed_at !== null || $a->status === 'signed' || (! $broker && $a->sender_signed_at !== null));
+        if ($locked || ($broker && $ref->status !== 'sent')) {
             throw ValidationException::withMessages(['value' => 'The agreement has been signed, so the fee can’t change.']);
         }
     }

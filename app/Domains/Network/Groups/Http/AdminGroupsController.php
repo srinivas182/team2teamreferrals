@@ -72,6 +72,7 @@ final class AdminGroupsController
             'affected' => GroupSettings::affected($group),
             'health' => GroupSettings::health($group),
             'cities' => \App\Domains\Network\Groups\OwnerCities::board($group),
+            'fee' => $group->industry->tier === \App\Domains\Network\Industries\Tier::Open ? ['default' => \App\Domains\Referrals\Fees::groupDefault($group), 'dueDays' => (int) data_get($group->rules, 'fee_due_days', 10), 'range' => \App\Domains\Referrals\Fees::range($group)] : null,
             'helpers' => app(\App\Domains\Network\Groups\Helpers\NetworkHelpers::class)->list($group),
             'inviteNote' => request()->session()->get('inviteNote'),
             'status' => session('status'),

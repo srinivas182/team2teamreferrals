@@ -1,4 +1,5 @@
 import { CitiesBoard, type CityBoard } from '@/components/owner/CitiesBoard';
+import { FeeDefault } from '@/components/owner/FeeDefault';
 import { NetworkPeople, type Helpers } from '@/components/owner/NetworkPeople';
 import { CopyLink } from '@/components/share/CopyLink';
 import { Link, router, useForm } from '@inertiajs/react';
@@ -61,6 +62,7 @@ type SeatRow = {
 };
 
 type Props = {
+    fee?: { default: { type: string; value: number } | null; dueDays: number; range: { min: number; max: number } } | null;
     helpers?: Helpers | null;
     cities?: CityBoard | null;
     inviteNote?: string | null;
@@ -139,6 +141,7 @@ export default function GroupShow({
     cities = null,
     inviteNote = null,
     helpers = null,
+    fee = null,
     status,
     seo,
 }: Props) {
@@ -275,6 +278,7 @@ export default function GroupShow({
                 </Card>
             )}
 
+            {tab === 'pricing' && fee && <FeeDefault slug={g.slug} fee={fee.default} dueDays={fee.dueDays} range={fee.range} />}
             {tab === 'pricing' && (
                 <div className="grid gap-6 xl:grid-cols-[1.3fr_1fr]">
                     <Card className="space-y-5 p-6">
